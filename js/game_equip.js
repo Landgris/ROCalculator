@@ -116,6 +116,11 @@
         return [...new Set(it[2].map(s => SLOT_LABEL[s] || s))].join('/');
     }
 
+    // 名稱比對不分大小寫（Global 版是英文名稱，Sword / sword 都要找得到）
+    function nameMatch(name, q) {
+        return name.toLowerCase().includes(q.toLowerCase());
+    }
+
     // 依關鍵字篩選：數字 = 依 id 找（不受部位限制）；文字 = 名稱包含
     function filterItems(all, allowed, query, currentId, allowCostume) {
         const q = (query || '').trim();
@@ -124,7 +129,7 @@
             list = all.filter(x => String(x[0]).startsWith(q) && (allowCostume || !isCostumeItem(x)));
         } else {
             const pool = allowed;
-            list = q ? pool.filter(x => x[1].includes(q)) : pool;
+            list = q ? pool.filter(x => nameMatch(x[1], q)) : pool;
         }
         list = list.slice(0, MAX_OPTIONS);
         if (currentId && !list.some(x => x[0] === currentId)) {
@@ -521,7 +526,7 @@
                 const q = this.query.trim();
                 if (!q) return [];
                 const pool = this.items.filter(x => !isCostumeItem(x));
-                const list = /^\d+$/.test(q) ? pool.filter(x => String(x[0]).startsWith(q)) : pool.filter(x => x[1].includes(q));
+                const list = /^\d+$/.test(q) ? pool.filter(x => String(x[0]).startsWith(q)) : pool.filter(x => nameMatch(x[1], q));
                 return list.slice(0, 80);
             },
         },
