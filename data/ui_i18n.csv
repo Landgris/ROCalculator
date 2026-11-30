@@ -23,8 +23,8 @@ robe,披肩,Garment,Capa,Umhang,ผ้าคลุม,Cape
 shoes,靴子,Footgear,Calzado,Schuhe,รองเท้า,Chaussures
 acc1,飾品,Accessory,Accesorio,Accessoire,เครื่องประดับ,Accessoire
 acc2,飾品,Accessory,Accesorio,Accessoire,เครื่องประดับ,Accessoire
-shadow,影子,Shadow Gear,Equipo sombrío,Schattenausrüstung,อุปกรณ์ชาโดว์,Équipement de l'ombre
-costume,服飾,Costume,Traje,Kostüm,คอสตูม,Costume
+shadow,影子衣服,Shadow Armor,Armadura sombría,Schattenrüstung,ชุดเกราะชาโดว์,Armure de l'ombre
+costume,服飾頭上,Costume Top,Traje superior,Kostüm oben,คอสตูมหัวบน,Costume haut
 cardset,套卡,Card Set,Conjunto de cartas,Kartenset,ชุดการ์ด,Ensemble de cartes
 other,自訂,Custom,Personalizado,Benutzerdefiniert,กำหนดเอง,Personnalisé
 weaponrcard,武器卡片,Weapon Card,Carta de arma,Waffenkarte,การ์ดอาวุธ,Carte d'arme
@@ -252,7 +252,7 @@ ui.equip.overrefineatkmatk,過度精鍊Atk / Matk,Over Refine Atk / Matk,Sobre-r
 ui.equip.jumptoslot,快速跳轉部位,Jump to Slot,Ir rápidamente a la ranura,Schnell zum Slot,ไปยังช่องอย่างรวดเร็ว,Aller à l'emplacement
 ui.equip.title,裝備,Equipment,Equipo,Ausrüstung,อุปกรณ์,Équipement
 ui.equip.dbtooltip,讀取已經儲存的裝備,Load Saved Equipment,Cargar equipo guardado,Gespeicherte Ausrüstung laden,โหลดอุปกรณ์ที่บันทึกไว้,Charger un équipement enregistré
-ui.equip.dblist,裝備清單,Equipment List,Lista de equipo,Ausrüstungsliste,รายการอุปกรณ์,Liste d'équipement
+ui.equip.dblist,自訂裝備,Custom Equipment,Equipo personalizado,Eigene Ausrüstung,อุปกรณ์กำหนดเอง,Équipement personnalisé
 ui.equip.search,搜尋,Search,Buscar,Suchen,ค้นหา,Rechercher
 ui.equip.filterall,全部,All,Todos,Alle,ทั้งหมด,Tous
 ui.equip.slot,部位,Slot,Ranura,Slot,ช่อง,Emplacement
@@ -655,3 +655,79 @@ ui.compare.diff.enemy,敵人,Enemy,Enemigo,Gegner,ศัตรู,Ennemi
 ui.compare.diff.enemychanged,敵人設定變更,Enemy settings changed,Ajustes del enemigo cambiados,Gegnereinstellungen geändert,เปลี่ยนการตั้งค่าศัตรู,Paramètres de l'ennemi modifiés
 ui.compare.diff.skilloption,技能選項變更,Skill options changed,Opciones de habilidad cambiadas,Skill-Optionen geändert,เปลี่ยนตัวเลือกสกิล,Options de compétence modifiées
 ui.compare.nameph,備註名稱（選填）,Note (optional),Nota (opcional),Notiz (optional),บันทึก (ไม่บังคับ),Note (facultatif)
+costumemid,服飾頭中,Costume Mid,Traje medio,Kostüm Mitte,คอสตูมหัวกลาง,Costume milieu
+costumelow,服飾頭下,Costume Low,Traje inferior,Kostüm unten,คอสตูมหัวล่าง,Costume bas
+costumegarment,服飾斗篷,Costume Garment,Capa de traje,Kostümumhang,คอสตูมผ้าคลุม,Cape de costume
+ui.gameitem.search,遊戲道具（輸入名稱或 ID）,Game item (name or ID),Objeto del juego (nombre o ID),Spielgegenstand (Name oder ID),ไอเทมในเกม (ชื่อหรือ ID),Objet du jeu (nom ou ID)
+ui.gameitem.refine,精煉,Refine,Refinamiento,Verfeinerung,ตีบวก,Raffinage
+ui.gameitem.grade,階級,Grade,Grado,Grad,เกรด,Grade
+ui.gameitem.slot,洞,Slot ,Ranura ,Slot ,ช่อง ,Emplacement 
+ui.gameitem.ammo,彈藥（遊戲道具）,Ammo (game item),Munición (objeto del juego),Munition (Spielgegenstand),กระสุน (ไอเทมในเกม),Munitions (objet du jeu)
+ui.gameitem.runeopen,開啟格數,Opened slots,Ranuras abiertas,Geöffnete Slots,ช่องที่เปิด,Emplacements ouverts
+ui.gameitem.runerefine,石碑精煉,Tablet refine,Refinamiento de tablilla,Tafel-Verfeinerung,ตีบวกแผ่นศิลา,Raffinage de tablette
+ui.gameitem.total,裝備（合計）,Equipment (total),Equipo (total),Ausrüstung (gesamt),อุปกรณ์ (รวม),Équipement (total)
+ui.gameitem.set,套裝,Set,Conjunto,Set,เซ็ต,Ensemble
+ui.gameitem.sets,已達成套裝,Completed sets,Conjuntos completados,Abgeschlossene Sets,เซ็ตที่ครบ,Ensembles complétés
+ui.gameitem.unmappedtitle,遊戲道具：無對應詞條,Game items: unmapped effects,Objetos: efectos sin correspondencia,Spielgegenstände: nicht zugeordnete Effekte,ไอเทม: เอฟเฟกต์ที่ไม่มีช่องรองรับ,Objets : effets non pris en charge
+ui.gameitem.error,裝備效果連線失敗，目前顯示上次的結果,Equipment effect request failed; showing last result,Error al calcular efectos; se muestra el último resultado,Effektberechnung fehlgeschlagen; letztes Ergebnis wird angezeigt,คำนวณเอฟเฟกต์ไม่สำเร็จ แสดงผลล่าสุด,Échec du calcul des effets ; dernier résultat affiché
+ui.gameitem.allmapped,所有效果都已對應,All effects mapped,Todos los efectos asignados,Alle Effekte zugeordnet,เอฟเฟกต์ทั้งหมดมีช่องรองรับ,Tous les effets sont pris en charge
+ui.gameitem.typetosearch,輸入名稱或 ID 搜尋,Type a name or ID to search,Escribe un nombre o ID,Name oder ID eingeben,พิมพ์ชื่อหรือ ID เพื่อค้นหา,Saisir un nom ou un ID
+ui.gameitem.unmapped,無對應詞條,Unmapped,Sin correspondencia,Nicht zugeordnet,ไม่มีช่องรองรับ,Non pris en charge
+ui.gameitem.settitle,遊戲道具：套裝效果,Game items: set effects,Objetos: efectos de conjunto,Spielgegenstände: Set-Effekte,ไอเทม: เอฟเฟกต์เซ็ต,Objets : effets d'ensemble
+ui.gameitem.affix,詞條,Affix,Afijo,Affix,ออปชัน,Affixe
+ui.gameitem.desc,裝備說明,Item description,Descripción,Beschreibung,คำอธิบายไอเทม,Description
+ui.gameitem.nodesc,沒有說明,No description,Sin descripción,Keine Beschreibung,ไม่มีคำอธิบาย,Aucune description
+ui.gameitem.refineatk,精煉ATK,Refine ATK,ATK de refinamiento,Verfeinerungs-ATK,ATK ตีบวก,ATK de raffinage
+ui.gameitem.refinematk,精煉MATK,Refine MATK,MATK de refinamiento,Verfeinerungs-MATK,MATK ตีบวก,MATK de raffinage
+ui.gameitem.elementsuffix,屬性, element, elemental,-Element, ธาตุ, élément
+ui.gameitem.setdone,達成套裝,Set completed,Conjunto completado,Set vollständig,ครบเซ็ต,Ensemble complété
+ui.gameitem.loading,載入,Loading,Cargando,Lade,กำลังโหลด,Chargement
+ui.gameitem.loaditeminfo,道具名稱與說明,item names & descriptions,nombres y descripciones,Namen & Beschreibungen,ชื่อและคำอธิบาย,noms et descriptions
+ui.gameitem.loadequip,裝備效果,equipment effects,efectos de equipo,Ausrüstungseffekte,เอฟเฟกต์อุปกรณ์,effets d'équipement
+ui.radial.cancel,放開取消,Release to cancel,Suelta para cancelar,Loslassen zum Abbrechen,ปล่อยเพื่อยกเลิก,Relâcher pour annuler
+ui.radial.accr,飾品右,Acc. R,Acc. D,Acc. R,เครื่องประดับขวา,Acc. D
+ui.radial.accl,飾品左,Acc. L,Acc. I,Acc. L,เครื่องประดับซ้าย,Acc. G
+ui.radial.hint,在裝備區空白處按住左鍵（手機長按），叫出跳轉輪盤，移到部位上放開即可跳轉,"Hold the left mouse button (long-press on mobile) on an empty spot in the equipment area to open the jump wheel, then release over a slot","Mantén pulsado el botón izquierdo (o pulsación larga) en un espacio vacío del equipo para abrir la rueda y suelta sobre una ranura","Linke Maustaste (mobil: lange tippen) auf freier Fläche im Ausrüstungsbereich halten, um das Sprungrad zu öffnen; über einem Slot loslassen",กดค้างเมาส์ซ้าย (มือถือ: กดค้าง) ที่พื้นที่ว่างในส่วนอุปกรณ์เพื่อเปิดวงล้อ แล้วปล่อยบนช่องที่ต้องการ,"Maintenez le clic gauche (appui long sur mobile) sur une zone vide de l'équipement pour ouvrir la roue, puis relâchez sur un emplacement"
+ui.gameitem.setarea,套裝效果,Set effects,Efectos de conjunto,Set-Effekte,เอฟเฟกต์เซ็ต,Effets d'ensemble
+ui.gameitem.noset,目前沒有達成的套裝,No completed sets,Ningún conjunto completado,Keine vollständigen Sets,ยังไม่มีเซ็ตที่ครบ,Aucun ensemble complété
+shadowglove,影子手套,Shadow Gloves,Guantes sombríos,Schattenhandschuhe,ถุงมือชาโดว์,Gants de l'ombre
+shadowshoes,影子戰靴,Shadow Boots,Botas sombrías,Schattenstiefel,รองเท้าชาโดว์,Bottes de l'ombre
+shadowshield,影子盾牌,Shadow Shield,Escudo sombrío,Schattenschild,โล่ชาโดว์,Bouclier de l'ombre
+shadowearring,影子耳環,Shadow Earring,Pendiente sombrío,Schattenohrring,ต่างหูชาโดว์,Boucle d'oreille de l'ombre
+shadowpendant,影子墜子,Shadow Pendant,Colgante sombrío,Schattenanhänger,จี้ชาโดว์,Pendentif de l'ombre
+ui.gameitem.searchtitle,裝備查詢,Item Search,Buscar objeto,Gegenstandssuche,ค้นหาไอเทม,Recherche d'objet
+ui.gameitem.searchph,輸入裝備名稱或 ID（不含服飾）,Item name or ID (costumes excluded),Nombre o ID (sin trajes),Name oder ID (ohne Kostüme),ชื่อหรือ ID (ไม่รวมคอสตูม),Nom ou ID (hors costumes)
+ui.gameitem.noresult,找不到符合的裝備,No matching items,Sin resultados,Keine Treffer,ไม่พบไอเทม,Aucun résultat
+ui.gameitem.wear,穿上,Equip,Equipar,Anlegen,สวมใส่,Équiper
+ui.gameitem.wearset,整套穿上,Equip set,Equipar conjunto,Set anlegen,สวมทั้งเซ็ต,Équiper l'ensemble
+ui.gameitem.cardhint,卡片/附魔請在裝備的洞裡選擇,Insert cards/enchants into an item's slot,Inserta cartas/encantamientos en una ranura,Karten/Verzauberungen in einen Slot einsetzen,ใส่การ์ด/เอนชานต์ในช่องของอุปกรณ์,Insérez cartes/enchantements dans un emplacement
+ui.gameitem.worn,已穿上,Equipped,Equipado,Angelegt,สวมแล้ว,Équipé
+ui.gameitem.skipped,請自行插入洞中,Insert into a slot manually,Insértalo manualmente en una ranura,Bitte manuell in einen Slot einsetzen,โปรดใส่ในช่องเอง,À insérer manuellement dans un emplacement
+settings.equipdata,裝備資料更新日期,Equipment data date,Fecha de datos de equipo,Datenstand Ausrüstung,วันที่อัปเดตข้อมูลอุปกรณ์,Date des données d'équipement
+ui.startup.skills,技能資料,Skills,Skills,Skills,Skills,Skills
+ui.startup.supportskills,輔助技能,Support skills,Support skills,Support skills,Support skills,Support skills
+ui.startup.enemies,敵人資料,Monsters,Monsters,Monsters,Monsters,Monsters
+ui.startup.consumables,消耗品,Consumables,Consumables,Consumables,Consumables,Consumables
+ui.startup.classes,職業資料,Classes,Classes,Classes,Classes,Classes
+ui.startup.classhpsp,職業 HP/SP,Class HP/SP,Class HP/SP,Class HP/SP,Class HP/SP,Class HP/SP
+ui.startup.skillnames,技能名稱對照,Skill name map,Skill name map,Skill name map,Skill name map,Skill name map
+ui.startup.uitext,介面文字,Interface text,Interface text,Interface text,Interface text,Interface text
+ui.startup.skilli18n,技能名稱翻譯,Skill names,Skill names,Skill names,Skill names,Skill names
+ui.startup.jobi18n,職業名稱翻譯,Job names,Job names,Job names,Job names,Job names
+ui.startup.consumablei18n,消耗品名稱翻譯,Consumable names,Consumable names,Consumable names,Consumable names,Consumable names
+ui.startup.enemyi18n,敵人名稱翻譯,Monster names,Monster names,Monster names,Monster names,Monster names
+ui.startup.updatelog,更新日誌,Update log,Update log,Update log,Update log,Update log
+ui.startup.welcome,歡迎畫面內容,Welcome content,Welcome content,Welcome content,Welcome content,Welcome content
+ui.startup.skilldelay,技能延遲,Skill delays,Skill delays,Skill delays,Skill delays,Skill delays
+SkillSPCost,技能SP消耗,Skill SP cost,Costo de SP de habilidad,Skill-SP-Kosten,SP ที่ใช้ของสกิล,Coût en SP de compétence
+ui.general.skillspcost,目前技能SP消耗,Current skill SP cost,Costo de SP actual,Aktuelle Skill-SP-Kosten,SP ที่ใช้ของสกิลปัจจุบัน,Coût en SP actuel
+settings.equipdata.current,使用中,In use,En uso,Aktiv,ใช้งานอยู่,Actif
+settings.equipdata.none,尚無資料,No data yet,Sin datos,Keine Daten,ยังไม่มีข้อมูล,Pas de données
+ui.skill.othereffects,其他技能效果,Other skills' effects,Efectos de otras habilidades,Effekte anderer Skills,เอฟเฟกต์ของสกิลอื่น,Effets des autres compétences
+settings.uii.count,道具,Items,Objetos,Gegenstände,ไอเทม,Objets
+settings.uii.default,使用網站附的英文版,Using the bundled English version,Usando la versión en inglés incluida,Mitgelieferte englische Version,ใช้เวอร์ชันภาษาอังกฤษที่มาพร้อมเว็บ,Version anglaise fournie
+settings.uii.upload,上傳 iteminfo,Upload iteminfo,Subir iteminfo,iteminfo hochladen,อัปโหลด iteminfo,Importer iteminfo
+settings.uii.reset,改回英文,Back to English,Volver a inglés,Zurück zu Englisch,กลับเป็นภาษาอังกฤษ,Revenir à l'anglais
+"settings.uii.hint","可上傳遊戲資料夾 System/iteminfo_xxXX.lub（例如 iteminfo_thTH.lub），名稱與說明會改用該語言。檔案只在你的瀏覽器解析與保存，不會上傳到伺服器。","Upload System/iteminfo_xxXX.lub from your game folder (e.g. iteminfo_thTH.lub) to show item names and descriptions in that language. The file is parsed and stored only in your browser, never sent to a server.","Sube System/iteminfo_xxXX.lub de la carpeta del juego (p. ej. iteminfo_thTH.lub) para ver nombres y descripciones en ese idioma. El archivo solo se procesa y guarda en tu navegador.","Lade System/iteminfo_xxXX.lub aus dem Spielordner hoch (z. B. iteminfo_thTH.lub), um Namen und Beschreibungen in dieser Sprache zu sehen. Die Datei bleibt nur in deinem Browser.","อัปโหลด System/iteminfo_xxXX.lub จากโฟลเดอร์เกม (เช่น iteminfo_thTH.lub) เพื่อแสดงชื่อและคำอธิบายเป็นภาษานั้น ไฟล์จะถูกอ่านและเก็บไว้ในเบราว์เซอร์ของคุณเท่านั้น","Importez System/iteminfo_xxXX.lub depuis le dossier du jeu (ex. iteminfo_thTH.lub) pour afficher noms et descriptions dans cette langue. Le fichier reste uniquement dans votre navigateur."
+settings.uii.done,已套用上傳的 iteminfo,Uploaded iteminfo applied,iteminfo aplicado,iteminfo übernommen,ใช้ iteminfo ที่อัปโหลดแล้ว,iteminfo appliqué
+settings.uii.fail,iteminfo 讀取失敗,Failed to read iteminfo,Error al leer iteminfo,iteminfo konnte nicht gelesen werden,อ่าน iteminfo ไม่สำเร็จ,Échec de lecture d'iteminfo

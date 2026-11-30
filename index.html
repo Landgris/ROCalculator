@@ -58,7 +58,7 @@
             });
         }
     </script>
-    <link rel='stylesheet' href='./css/styles.css?v=10' />
+    <link rel='stylesheet' href='./css/styles.css?v=32' />
 </head>
 
 <body>
@@ -224,6 +224,46 @@
                                 </el-button>
                             </el-col>
                         </el-row>
+                    </div>
+
+                    <!-- 裝備資料更新日期：三個版本各一列，目前使用的版本標示出來 -->
+                    <el-row class="titlebox" type="flex" align="middle" style="height:20px; padding: 0px 5px; margin-top:12px;">
+                        <el-col class="textcenter">{{ t('settings.equipdata', '裝備資料更新日期') }}</el-col>
+                    </el-row>
+                    <table class="settings-data-dates">
+                        <thead>
+                            <tr><th></th><th>equipmentproperties</th><th>iteminfo</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="v in gameAllVersions" :key="v.key" :class="{ 'sdd-current': v.key === gameEquipVersion }">
+                                <td class="sdd-label">{{ v.label }}<span v-if="v.key === gameEquipVersion" class="sdd-tag">{{ t('settings.equipdata.current', '使用中') }}</span></td>
+                                <template v-if="gameDataDatesByVersion[v.key]">
+                                    <td class="sdd-date">{{ gameDataDatesByVersion[v.key].equipDate || '—' }}</td>
+                                    <td class="sdd-date">{{ gameDataDatesByVersion[v.key].iteminfoDate || '—' }}</td>
+                                </template>
+                                <td v-else colspan="2" class="sdd-none">{{ t('settings.equipdata.none', '尚無資料') }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <!-- Global iteminfo 語言：網站只附英文，其他語言由使用者上傳自己遊戲資料夾的檔案（只存在自己的瀏覽器） -->
+                    <div v-for="v in userItemInfoVersions" :key="'uii-' + v.key" class="settings-user-iteminfo">
+                        <div class="sui-title">{{ v.label }} iteminfo</div>
+                        <div class="sui-status">
+                            <template v-if="userItemInfoMeta[v.key]">
+                                <i class="el-icon-document-checked"></i>
+                                <span class="sui-file">{{ userItemInfoMeta[v.key].fileName }}</span>
+                                <span class="sui-sub">{{ t('settings.uii.count', '道具') }} {{ userItemInfoMeta[v.key].count }} · {{ (userItemInfoMeta[v.key].uploadedAt || '').slice(0, 10) }}</span>
+                            </template>
+                            <span v-else>{{ t('settings.uii.default', '使用網站附的英文版') }}</span>
+                        </div>
+                        <div class="sui-actions">
+                            <el-button size="mini" type="primary" plain icon="el-icon-upload2" :loading="userItemInfoBusy === v.key"
+                                @click="$refs['uiiFile-' + v.key][0].click()">{{ t('settings.uii.upload', '上傳 iteminfo') }}</el-button>
+                            <el-button v-if="userItemInfoMeta[v.key]" size="mini" @click="resetUserItemInfo(v.key)">{{ t('settings.uii.reset', '改回英文') }}</el-button>
+                            <input :ref="'uiiFile-' + v.key" type="file" accept=".lub" style="display:none" @change="onUserItemInfoFile(v.key, $event)">
+                        </div>
+                        <div class="sui-hint">{{ t('settings.uii.hint', '可上傳遊戲資料夾 System/iteminfo_xxXX.lub（例如 iteminfo_thTH.lub），名稱與說明會改用該語言。檔案只在你的瀏覽器解析與保存，不會上傳到伺服器。') }}</div>
                     </div>
 
                     <!-- 技能版本選擇器：改成唯讀顯示，版本是跟著網址(?zero)自動決定，不開放手動切換 -->
@@ -1978,6 +2018,29 @@
             </el-row>
         </el-dialog>
 
+        <!-- 圓環快速跳轉：在裝備區空白處左鍵按住（手機長按）叫出，移到部位上放開即跳轉 -->
+        <radial-jump-menu container=".EquipBlock, .equip-jump-hint" :inner="radialJumpInner" :outer="radialJumpOuter" :extra="radialJumpExtra" :t="t"
+            v-on:select="onJumpToEquipPart"></radial-jump-menu>
+
+        <!-- 裝備查詢：搜尋道具/套裝，「穿上」直接填進對應部位 -->
+        <game-item-search-dialog v-if="gameItemEnabled" :visible.sync="gameSearchVisible" :items="gameItemNames" :t="t"
+            :version="gameEquipVersion" :api-base-url="apiBaseUrl" :item-name="gameItemName"
+            v-on:desc="toggleGameDesc" v-on:equip="equipGameItems"></game-item-search-dialog>
+
+        <!-- 開頁載入畫面：初始資料逐行打勾，全部完成後淡出並開歡迎畫面 -->
+        <game-data-loader v-if="startupVisible" centered :rows="startupRows" :leaving="startupLeaving" :t="t"
+            :title="t('nav.title', 'RO 計算機')" :subtitle="startupVersionLabel"></game-data-loader>
+
+        <!-- 遊戲道具資料載入進度（只有載入超過 0.3 秒才會出現，完成後打勾並自動淡出） -->
+        <game-data-loader v-if="gameLoadVisible" :rows="gameLoadRows" :leaving="gameLoadLeaving" :t="t"></game-data-loader>
+
+        <!-- 遊戲道具「裝備說明」小視窗（可拖曳、可同時開多個） -->
+        <game-item-desc-window v-for="w in gameDescWindows" v-if="gameDescItemId(w.key)" :key="w.key"
+            :name="gameItemName(gameDescItemId(w.key))" :item-id="gameDescItemId(w.key)"
+            :lines="gameDescLines(gameDescItemId(w.key))" :x="w.x" :y="w.y" :z="w.z" :t="t"
+            v-on:move="moveGameDesc(w, $event)" v-on:focus="focusGameDesc(w)" v-on:close="closeGameDesc(w.key)">
+        </game-item-desc-window>
+
         <ai-equip-parser-dialog
             :visible.sync="UIPanel['AiEquipParserDialog']"
             :effect-type-list="effecttypelist"
@@ -2000,7 +2063,7 @@
         </ai-equip-parser-dialog>
 
         <!-- 技能樹配點（純規劃工具，v-if 讓每次打開都是全新實體，關閉即重置配點） -->
-        <skill-tree-dialog v-if="UIPanel['SkillTreeDialog']"
+        <skill-tree-dialog v-if="UIPanel['SkillTreeDialog']" v-on:hook:beforeDestroy="requestGameEquip"
             :visible.sync="UIPanel['SkillTreeDialog']"
             :t="t"
             :data-path="dataPath"
@@ -2051,6 +2114,15 @@
                                             size="small" :min="0" :max="99" :precision="1" :step="0.1"
                                             controls-position="right" style="width: 100%;"
                                             @input="setSkillCdReductionValue(scope.row, $event)">
+                                        </el-input-number>
+                                    </template>
+                                </el-table-column>
+                                <el-table-column :label="t('SkillSPCost', '技能SP消耗')" width="120">
+                                    <template slot-scope="scope">
+                                        <el-input-number :value="getSkillSpCostValue(scope.row)"
+                                            size="small" :min="-999" :max="999" :precision="0"
+                                            controls-position="right" style="width: 100%;"
+                                            @input="setSkillSpCostValue(scope.row, $event)">
                                         </el-input-number>
                                     </template>
                                 </el-table-column>
@@ -2288,7 +2360,7 @@
 
         <el-dialog :visible.sync="UIPanel['EquipDBDialog']" v-on:close="ClosePanel('EquipDBDialog')"
             custom-class="Dialogue-container" width="70%" top="50px" center>
-            <span slot="title">{{ t('ui.equip.dblist', '裝備清單') }}</span>
+            <span slot="title">{{ t('ui.equip.dblist', '自訂裝備') }}</span>
             <el-row :gutter="6">
                 <div class="statusbox titlebox" style="padding: 8px 8px;">
                     <el-row :gutter="4" type="flex" align="middle">
@@ -3836,7 +3908,7 @@
                                     <div v-show="UIPanel['EnemyPanel']">
                                         <div class="enemy-reduce-group">
                                             <span class="enemy-reduce-group-title">Stat</span>
-                                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex"
+                                            <el-row class="statusbox bg-purple-light elem-tint" :class="'elem-' + enemyattribute.elemental" :gutter="4" type="flex"
                                                 align="middle">
                                                 <el-col :span="6" class="textcenter"><span>{{ t('ui.enemy.elementlevel', '屬性等級') }}</span>
                                                 </el-col>
@@ -4371,29 +4443,38 @@
                                 </div>
                                 <el-collapse-transition>
                                     <div v-show="UIPanel['SkillPanel']==false">
-                                        <el-row class="statusbox" :gutter="4" type="flex"
-                                            align="middle">
-                                            <el-col class="textcenter" :span="12">{{ t('damagetype_' + (DamageType[skill.DamageTypeIdx] || {}).id, (DamageType[skill.DamageTypeIdx] || {}).label) }}</el-col>
-                                            <el-tooltip class="item" effect="dark" :content="t('ui.skill.hitnumbertooltip', '傷害次數, 負數時為分段傷害不會增加總傷害')"
-                                                placement="bottom-start">
-                                                <el-col class="textcenter" :span="6">{{ t('ui.skill.hitnumber', '傷害次數') }}</el-col>
-                                            </el-tooltip>
-                                            <el-col class="textcenter" :span="6">{{ EvalFormula(skill.hitnumber) }}</el-col>
-                                        </el-row>
-                                        <el-row class="statusbox" :gutter="4" type="flex"
-                                            align="middle">
-                                            <el-col class="textcenter" :span="6">{{ t('ui.skill.fixedcast', '固定詠唱') }}</el-col>
-                                            <el-col class="textcenter" :span="6">{{ EvalFormula(skill.FCT) }} s</el-col>
-                                            <el-col class="textcenter" :span="6">{{ t('ui.skill.variablecast', '變動詠唱') }}</el-col>
-                                            <el-col class="textcenter" :span="6">{{ EvalFormula(skill.VCT) }} s</el-col>
-                                        </el-row>
-                                        <el-row class="statusbox" :gutter="4" type="flex"
-                                            align="middle">
-                                            <el-col class="textcenter" :span="6">{{ t('ui.skill.independentdelay', '獨立延遲') }}</el-col>
-                                            <el-col class="textcenter" :span="6">{{ EvalFormula(skill.CD) }} s</el-col>
-                                            <el-col class="textcenter" :span="6">{{ t('ui.skill.globaldelay', '共通延遲') }}</el-col>
-                                            <el-col class="textcenter" :span="6">{{ EvalFormula(skill.GCD) }} s</el-col>
-                                        </el-row>
+                                        <!-- 技能資訊卡：樣式同主手武器資訊卡（game-weapon-card 的 gwc-* class） -->
+                                        <div class="game-weapon-card skill-info-card">
+                                            <div class="gwc-head">
+                                                <div class="gwc-tags">
+                                                    <span class="gwc-chip gwc-chip-type">{{ t('damagetype_' + (DamageType[skill.DamageTypeIdx] || {}).id, (DamageType[skill.DamageTypeIdx] || {}).label) }}</span>
+                                                </div>
+                                                <el-tooltip effect="dark" :content="t('ui.skill.hitnumbertooltip', '傷害次數, 負數時為分段傷害不會增加總傷害')" placement="bottom-end">
+                                                    <div class="skill-hit">
+                                                        <span class="skill-hit-label">{{ t('ui.skill.hitnumber', '傷害次數') }}</span>
+                                                        <span class="gwc-refine">{{ EvalFormula(skill.hitnumber) }}</span>
+                                                    </div>
+                                                </el-tooltip>
+                                            </div>
+                                            <div class="gwc-grid">
+                                                <div class="gwc-stat">
+                                                    <div class="gwc-stat-label">{{ t('ui.skill.fixedcast', '固定詠唱') }}</div>
+                                                    <div class="gwc-stat-value">{{ EvalFormula(skill.FCT) }} <small>s</small></div>
+                                                </div>
+                                                <div class="gwc-stat">
+                                                    <div class="gwc-stat-label">{{ t('ui.skill.variablecast', '變動詠唱') }}</div>
+                                                    <div class="gwc-stat-value">{{ EvalFormula(skill.VCT) }} <small>s</small></div>
+                                                </div>
+                                                <div class="gwc-stat">
+                                                    <div class="gwc-stat-label">{{ t('ui.skill.independentdelay', '獨立延遲') }}</div>
+                                                    <div class="gwc-stat-value">{{ EvalFormula(skill.CD) }} <small>s</small></div>
+                                                </div>
+                                                <div class="gwc-stat">
+                                                    <div class="gwc-stat-label">{{ t('ui.skill.globaldelay', '共通延遲') }}</div>
+                                                    <div class="gwc-stat-value">{{ EvalFormula(skill.GCD) }} <small>s</small></div>
+                                                </div>
+                                            </div>
+                                        </div>
                                     </div>
                                 </el-collapse-transition>
 
@@ -4404,7 +4485,7 @@
                                         </el-col>
                                     </el-row>
                                 </div>
-                                <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                                <el-row class="statusbox bg-purple-light elem-tint" :class="'elem-' + skilloption.AttackElementalIdx" :gutter="4" type="flex" align="middle">
                                     <el-col class="textcenter" :span="6">
                                         <span>{{ t('ui.skill.attackelement', '攻擊屬性') }}</span>
                                     </el-col>
@@ -4424,8 +4505,9 @@
                                         </el-button>
                                     </el-col>
                                 </el-row>
-                                <div v-for="(skillEffect, index) in equipmentSkillEffects" :key="index">
-                                    <el-row class="statusbox" :gutter="4" type="flex" align="middle">
+                                <!-- 目前技能吃得到的效果：正常大小 -->
+                                <div v-for="(skillEffect, index) in skillEffectsSplit.current" :key="'cur-' + index">
+                                    <el-row class="statusbox skill-effect-current" :gutter="4" type="flex" align="middle">
                                         <el-col class="textcenter" :span="12">
                                             {{ skillEffect.skillName }} {{ skillEffect.type }}
                                         </el-col>
@@ -4436,6 +4518,19 @@
                                             {{ skillEffect.unit }}
                                         </el-col>
                                     </el-row>
+                                </div>
+                                <!-- 其他技能的效果：收起來，點開以小字列出 -->
+                                <div v-if="skillEffectsSplit.others.length" class="skill-effect-others">
+                                    <div class="seo-toggle" @click="showOtherSkillEffects = !showOtherSkillEffects">
+                                        <i :class="showOtherSkillEffects ? 'el-icon-arrow-down' : 'el-icon-arrow-right'"></i>
+                                        {{ t('ui.skill.othereffects', '其他技能效果') }}（{{ skillEffectsSplit.others.length }}）
+                                    </div>
+                                    <div v-if="showOtherSkillEffects" class="seo-list">
+                                        <div v-for="(e, i) in skillEffectsSplit.others" :key="'oth-' + i" class="seo-row">
+                                            <span class="seo-name">{{ e.skillName }} {{ e.type }}</span>
+                                            <span class="seo-value">{{ e.value }}{{ e.unit }}</span>
+                                        </div>
+                                    </div>
                                 </div>
                                 <el-row  v-show="skill.cart === true" class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
                                     <el-col class="textcenter" :span="8">{{ t('ui.skill.cartweight', '手推車重量') }}</el-col>
@@ -4641,22 +4736,22 @@
                             <span class="textcenter">{{ t('ui.equip.title', '裝備') }}</span>
                         </el-col>
                         <el-col class="textcenter" :span="16" style="text-align: right;">
+                            <el-button v-if="gameItemEnabled" v-on:click="gameSearchVisible = true" size="mini" type="success" plain icon="el-icon-search">
+                                {{ t('ui.gameitem.searchtitle', '裝備查詢') }}
+                            </el-button>
                             <el-button v-on:click="OpenAiParserFromMain" size="mini" type="primary" plain>
                                 {{ t('ui.equip.aiparse', 'AI解析') }}
                             </el-button>
                             <el-button v-on:click="onOpenEquipDB" size="mini">
-                                {{ t('ui.equip.dblist', '裝備清單') }}
+                                {{ t('ui.equip.dblist', '自訂裝備') }}
                             </el-button>
                         </el-col>
                     </el-row>
                     <el-row type="flex" align="middle" class="equip-jump-row" style="padding: 4px 5px;">
-                        <el-col :span="24">
-                            <el-select v-model="equipJumpTarget" v-on:change="onJumpToEquipPart" size="small"
-                                :placeholder="t('ui.equip.jumptoslot', '快速跳轉部位')" style="width:100%;" clearable>
-                                <el-option v-for="item in equipJumpOptions" :key="item.id"
-                                    :label="t(item.id, item.label)" :value="item.id">
-                                </el-option>
-                            </el-select>
+                        <!-- 原本的快速跳轉下拉改由圓環取代（js/radial_jump.js）；這一行本身也能按住叫出圓環 -->
+                        <el-col :span="24" class="equip-jump-hint">
+                            <i class="el-icon-aim"></i>
+                            {{ t('ui.radial.hint', '在裝備區空白處按住左鍵（手機長按），叫出跳轉輪盤，移到部位上放開即可跳轉') }}
                         </el-col>
                     </el-row>
                     <el-scrollbar wrap-class="body2col-container-equip" :native="true" :noresize="false">
@@ -4687,7 +4782,23 @@
                                             </el-button>
                                         </el-col>
                                     </el-row>
-                                    <el-row class="bg-purple" :gutter="4" style="padding: 2px 4px;">
+                                    <game-item-picker :show-grade="gameShowGrade" v-if="gameItemEnabled" :value="equipspartlist[0].gameItem" :game-slot="4"
+                                        :items="gameItemNames" :t="t" desc-key="0" v-on:desc="toggleGameDesc"
+                                        v-on:input="onGameItemInput(0, $event)"></game-item-picker>
+                                    <game-item-effects v-if="gameItemEnabled" :rows="gameEquipPartRows(0)" v-on:set-click="jumpToGameSet"></game-item-effects>
+                                    <el-row v-if="gameItemEnabled" :gutter="4" type="flex" align="middle" class="effectline">
+                                        <el-col :span="24">
+                                            <game-ammo-picker :value="gameAmmo" :items="gameItemNames" :t="t" v-on:desc="toggleGameDesc" v-on:input="onGameAmmoInput($event)"></game-ammo-picker>
+                                        </el-col>
+                                    </el-row>
+                                    <game-item-effects v-if="gameItemEnabled" :rows="gameEquipAmmoRows"></game-item-effects>
+                                    <game-weapon-card v-if="gameMainWeaponCard" :info="gameMainWeaponCard" :t="t"
+                                        v-on:size-table="onOpenWeaponSizeTable"></game-weapon-card>
+                                    <el-row v-if="gameMainWeaponCard && (status.classid=='ME'|status.classid=='GE')" class="effectline" :gutter="4" type="flex" align="middle">
+                                        <el-col :span="12" style="text-align: right;"><span>{{ t('ui.equip.shellatk', '砲彈ATK') }}:</span></el-col>
+                                        <el-col :span="12"><el-input v-model.number="weapon.BulletATK" size="small" :placeholder="t('ui.equip.shellatk', '砲彈ATK')"></el-input></el-col>
+                                    </el-row>
+                                    <el-row v-if="!gameMainWeaponCard" class="bg-purple" :gutter="4" style="padding: 2px 4px;">
                                         <el-row :gutter="4" type="flex" align="middle" justify="start">
                                             <el-col :span="4" style="text-align: right;">
                                                 <span>{{ t('ui.equip.type', '類型') }}</span>
@@ -4832,14 +4943,14 @@
                                     </el-row>
                                     <el-row class="effectline" type="flex" align="middle">
                                         <el-col class="textcenter" :span="24">
-                                            <span class="equip-slot-label">{{ t('ui.equip.cardenchant', '卡片/附魔') }}</span>
+                                            <span class="equip-slot-label">{{ gameItemEnabled ? t('ui.gameitem.affix', '詞條') : t('ui.equip.cardenchant', '卡片/附魔') }}</span>
                                         </el-col>
                                     </el-row>
                                     <el-row class="effectline" :gutter="4" type="flex" align="middle">
                                         <el-col class="textcenter">
                                             <div>
                                                 <el-input v-model="equipspartlist[14].equipname"
-                                                    :placeholder="t('ui.equip.itemname', '名稱')">
+                                                    :placeholder="gameItemEnabled ? t('ui.gameitem.affix', '詞條') : t('ui.equip.itemname', '名稱')">
                                                 </el-input>
                                             </div>
                                         </el-col>
@@ -4855,7 +4966,8 @@
                                         </el-col>
                                     </el-row>
                                     <!-- 擴增武器卡片欄位 -->
-                                    <div class="Item" v-for="(item, eqindex) in equipspartlist.slice(30, 33)">
+                                    <div class="Item" v-for="(item, eqindex) in equipspartlist.slice(30, 33)"
+                                        v-if="!gameItemEnabled || item.equipname || item.effectlist.length">
                                         <el-row class="effectline" type="flex" align="middle">
                                             <el-col class="textcenter" :span="24">
                                                 <span class="equip-slot-label">{{ t('ui.equip.cardenchant', '卡片/附魔') }}</span>
@@ -4975,6 +5087,12 @@
                                             </el-button>
                                         </el-col>
                                     </el-row>
+                                    <game-item-picker :show-grade="gameShowGrade" v-if="gameItemEnabled" :value="equipspartlist[1].gameItem" :game-slot="3"
+                                        :items="gameItemNames" :t="t" desc-key="1" v-on:desc="toggleGameDesc"
+                                        v-on:input="onGameItemInput(1, $event)"></game-item-picker>
+                                    <game-item-effects v-if="gameItemEnabled" :rows="gameEquipPartRows(1)" v-on:set-click="jumpToGameSet"></game-item-effects>
+                                    <game-weapon-card v-if="gameSubWeaponCard" :info="gameSubWeaponCard" :t="t"></game-weapon-card>
+                                    <template v-if="!gameSubWeaponCard">
                                     <el-row class="statusbox bg-purple" :gutter="4" type="flex" align="middle"
                                         justify="start" v-show="weapon.type.isTwohand?false:true">
                                         <el-col :span="6" style="text-align: right;">
@@ -5087,16 +5205,17 @@
                                             </el-col>
                                         </el-row>
                                     </div>
+                                    </template>
                                     <el-row class="effectline" type="flex" align="middle">
                                         <el-col class="textcenter" :span="24">
-                                            <span class="equip-slot-label">{{ t('ui.equip.cardenchant', '卡片/附魔') }}</span>
+                                            <span class="equip-slot-label">{{ gameItemEnabled ? t('ui.gameitem.affix', '詞條') : t('ui.equip.cardenchant', '卡片/附魔') }}</span>
                                         </el-col>
                                     </el-row>
                                     <el-row class="effectline" :gutter="4" type="flex" align="middle">
                                         <el-col class="textcenter">
                                             <div>
                                                 <el-input v-model="equipspartlist[1+14].equipname"
-                                                    :placeholder="t('ui.equip.cardname', '卡片名稱')">
+                                                    :placeholder="gameItemEnabled ? t('ui.gameitem.affix', '詞條') : t('ui.equip.cardname', '卡片名稱')">
                                                 </el-input>
                                             </div>
                                         </el-col>
@@ -5159,53 +5278,59 @@
                                     </el-row>
                                 </div>
                                 <!--裝備-->
-                                <div class="Item" v-for="(item,eqindex) in equipspartlist.slice(2,14)">
-                                    <div class="bg-purple-light" :id="'equip-anchor-' + item.id" style="padding: 0px 4px;">
+                                <!-- 主列表部位：mainEquipPartIndexes（服飾 4 格排在一起；33~35 沒有對應的卡片部位） -->
+                                <div class="Item" v-for="pi in mainEquipPartIndexes" :key="'part-' + pi">
+                                    <div class="bg-purple-light" :id="'equip-anchor-' + equipspartlist[pi].id" style="padding: 0px 4px;">
                                         <el-row class="effectline" type="flex" align="middle">
                                             <el-col class="textcenter" :span="24">
-                                                <span class="equip-slot-label">{{t(item.id, item.label)}}</span>
+                                                <span class="equip-slot-label">{{t(equipspartlist[pi].id, equipspartlist[pi].label)}}</span>
                                             </el-col>
                                         </el-row>
                                         <el-row class="effectline" :gutter="4" type="flex" align="middle">
                                             <el-col class="textcenter">
                                                 <div>
-                                                    <el-input v-model="equipspartlist[eqindex+2].equipname"
+                                                    <el-input v-model="equipspartlist[pi].equipname"
                                                         :placeholder="t('ui.equip.equipnamecol', '裝備名稱')">
                                                     </el-input>
                                                 </div>
                                             </el-col>
                                             <el-col class="textcenter" :span="5">
-                                                <el-button v-on:click="onClearEquipPart(eqindex+2)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
+                                                <el-button v-on:click="onClearEquipPart(pi)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
                                             </el-button>
                                             </el-col>
                                             <el-col class="textcenter" :span="5">
-                                                <el-button v-on:click="OpenEditEquipDialogue(eqindex+2)" type="success"
+                                                <el-button v-on:click="OpenEditEquipDialogue(pi)" type="success"
                                                     plain>
                                                     {{ t('ui.common.edit', '編輯') }}
                                                 </el-button>
                                             </el-col>
                                         </el-row>
-                                        <el-row class="effectline" :gutter="4" type="flex" align="middle">
+                                        <game-item-picker :show-grade="gameShowGrade" v-if="gameItemEnabled && partGameSlot(pi)" :value="equipspartlist[pi].gameItem"
+                                            :game-slot="partGameSlot(pi)" :items="gameItemNames" :t="t"
+                                            :desc-key="String(pi)" v-on:desc="toggleGameDesc"
+                                            v-on:input="onGameItemInput(pi, $event)"></game-item-picker>
+                                        <game-item-effects v-if="gameItemEnabled && partGameSlot(pi)" :rows="gameEquipPartRows(pi)" v-on:set-click="jumpToGameSet"></game-item-effects>
+                                        <el-row v-if="pi <= 13" class="effectline" :gutter="4" type="flex" align="middle">
                                             <el-col class="textcenter">
                                                 <div>
-                                                    <el-input v-model="equipspartlist[eqindex+2+14].equipname"
-                                                        :placeholder="t('ui.equip.cardname', '卡片名稱')">
+                                                    <el-input v-model="equipspartlist[pi+14].equipname"
+                                                        :placeholder="isAffixPart(pi+14) ? t('ui.gameitem.affix', '詞條') : t('ui.equip.cardname', '卡片名稱')">
                                                     </el-input>
                                                 </div>
                                             </el-col>
                                             <el-col class="textcenter" :span="5">
-                                                <el-button v-on:click="onClearEquipPart(eqindex+2+14)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
+                                                <el-button v-on:click="onClearEquipPart(pi+14)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
                                             </el-button>
                                             </el-col>
                                             <el-col class="textcenter" :span="5">
-                                                <el-button v-on:click="OpenEditEquipDialogue(eqindex+2+14)" type="success"
+                                                <el-button v-on:click="OpenEditEquipDialogue(pi+14)" type="success"
                                                     plain>
                                                     {{ t('ui.common.edit', '編輯') }}
                                                 </el-button>
                                             </el-col>
                                         </el-row>
                                         <el-row>
-                                            <div v-for="(item, index) in equipspartlist[eqindex+2].effectlist"
+                                            <div v-for="(item, index) in equipspartlist[pi].effectlist"
                                                 v-bind:key="item.effecttypelist">
                                                 <el-row class="effectline" :gutter="4" type="flex" align="middle"
                                                     justify="end" style="height:40px;">
@@ -5222,13 +5347,13 @@
                                                         <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
                                                     </el-col>
                                                     <el-col class="textcenter"  :span="5">
-                                                        <el-checkbox v-model="item.Enable" @change="EnableEffect(eqindex+2, index)"></el-checkbox>
+                                                        <el-checkbox v-model="item.Enable" @change="EnableEffect(pi, index)"></el-checkbox>
                                                     </el-col>
                                                 </el-row>
                                             </div>
                                         </el-row>
-                                        <el-row>
-                                            <div v-for="(item, index) in equipspartlist[eqindex+2+14].effectlist"
+                                        <el-row v-if="pi <= 13">
+                                            <div v-for="(item, index) in equipspartlist[pi+14].effectlist"
                                                 v-bind:key="item.effecttypelist" class="bg-purple-light2">
                                                 <el-row class="effectline" :gutter="4" type="flex" align="middle"
                                                     justify="end" style="height:40px;">
@@ -5245,7 +5370,7 @@
                                                         <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
                                                     </el-col>
                                                     <el-col class="textcenter"  :span="5">
-                                                        <el-checkbox v-model="item.Enable" @change="EnableEffect(eqindex+2+14, index)"></el-checkbox>
+                                                        <el-checkbox v-model="item.Enable" @change="EnableEffect(pi+14, index)"></el-checkbox>
                                                     </el-col>
                                                 </el-row>
                                             </div>
@@ -5278,6 +5403,11 @@
                                                 </el-button>
                                             </el-col>
                                         </el-row>
+                                        <game-item-picker :show-grade="gameShowGrade" v-if="gameItemEnabled && partGameSlot(eqindex+28)" :value="equipspartlist[eqindex+28].gameItem"
+                                            :game-slot="partGameSlot(eqindex+28)" :items="gameItemNames" :t="t"
+                                            :desc-key="String(eqindex+28)" v-on:desc="toggleGameDesc"
+                                            v-on:input="onGameItemInput(eqindex+28, $event)"></game-item-picker>
+                                        <game-item-effects v-if="gameItemEnabled && partGameSlot(eqindex+28)" :rows="gameEquipPartRows(eqindex+28)" v-on:set-click="jumpToGameSet"></game-item-effects>
                                         <el-row>
                                             <div v-for="(item, index) in equipspartlist[eqindex+28].effectlist" v-bind:key="item.effecttypelist">
                                                 <el-row class="effectline" :gutter="4" type="flex" align="middle" justify="end" style="height:40px;">
@@ -5300,6 +5430,26 @@
                                             </div>
                                         </el-row>
                                     </div>
+                                </div>
+
+                                <!-- 套裝效果區：每個已達成的套裝各一塊；部位底下的綠字「達成套裝」點了會跳到這裡 -->
+                                <div v-if="gameItemEnabled" class="Item">
+                                    <div class="bg-purple-light" id="equip-anchor-gamesets" style="padding: 0px 4px;">
+                                        <el-row class="effectline" type="flex" align="middle">
+                                            <el-col class="textcenter" :span="24">
+                                                <span class="equip-slot-label">{{ t('ui.gameitem.setarea', '套裝效果') }}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <div v-if="!gameSetBlocks().length" class="game-equip-note game-set-empty">{{ t('ui.gameitem.noset', '目前沒有達成的套裝') }}</div>
+                                        <div v-for="b in gameSetBlocks()" :key="'set-' + b.id" :id="'equip-anchor-gameset-' + b.id" class="game-set-block">
+                                            <game-item-effects :rows="[{ set: true, text: b.title }].concat(b.rows)"></game-item-effects>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- 遊戲道具：Worker 回傳的狀態與無對應詞條 -->
+                                <div v-if="gameItemEnabled && gameEquipError" class="bg-purple-light game-equip-summary">
+                                    <div class="game-equip-error">{{ t('ui.gameitem.error', '裝備效果連線失敗，目前顯示上次的結果') }}</div>
                                 </div>
                             </div>
                         </el-row>
@@ -7349,6 +7499,15 @@
                                                 <span>{{attritube['SPConsume']}} %</span>
                                             </el-col>
                                         </el-row>
+                                        <el-row v-if="attritube['SkillSPCost']" class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.general.skillspcost', '目前技能SP消耗') }}:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{ attritube['SkillSPCost'] > 0 ? '+' : '' }}{{ attritube['SkillSPCost'] }}</span>
+                                            </el-col>
+                                        </el-row>
                                         <!-- HP自然恢復合併顯示 -->
                                         <el-row class="statusbox" type="flex" align="middle" justify="space-around" style="height:48px;">
                                             <el-col class="bg-purple-light" :span="8" style="text-align: right; padding-right: 16px;">
@@ -7659,6 +7818,9 @@
     <script src="js/ai_equip_parser.js?v=32"></script>
     <script src="js/stat_change_flash.js?v=4"></script>
     <script src="js/quick_compare.js?v=1"></script>
+    <script src="js/lua51_bytecode.js?v=1"></script>
+    <script src="js/game_equip.js?v=20"></script>
+    <script src="js/radial_jump.js?v=4"></script>
     <script src="js/lua_table_parser.js?v=2"></script>
     <script src="js/skill_tree_data.js?v=3"></script>
     <script src="js/skill_tree_view.js?v=7"></script>
@@ -7851,7 +8013,8 @@
                 supportEffectDetails: [], // 存儲輔助技能增傷明細
                 skillEffectOverrides: {
                     damage: {},
-                    cd: {}
+                    cd: {},
+                    sp: {}
                 },
                 baseSkillsCache: [],
                 sizeSelectRows: [],
@@ -7881,7 +8044,7 @@
                     { id: 'shoes', label: '靴子', equipname: '', effectlist: [] },
                     { id: 'acc1', label: '飾品', equipname: '', effectlist: [] },
                     { id: 'acc2', label: '飾品', equipname: '', effectlist: [] },
-                    { id: 'shadow', label: '影子', equipname: '', effectlist: [] },
+                    { id: 'shadow', label: '影子衣服', equipname: '', effectlist: [] }, // 影子拆成 4 格：這格當影子衣服，其餘在 36~38
                     { id: 'costume', label: '服飾', equipname: '', effectlist: [] },
                     { id: 'cardset', label: '套卡', equipname: '', effectlist: [] },
                     { id: 'other', label: '自訂', equipname: '', effectlist: [] },
@@ -7906,7 +8069,51 @@
                     { id: 'weaponrcard', label: '武器卡片', equipname: '', effectlist: [] },
                     { id: 'weaponrcard', label: '武器卡片', equipname: '', effectlist: [] },
                     { id: 'weaponrcard', label: '武器卡片', equipname: '', effectlist: [] },
+                    //index33~35：服飾拆成 4 格（index 11 = 服飾頭上）。只能加在尾端，舊存檔依 index 讀取，缺的會當成空的
+                    { id: 'costumemid', label: '服飾頭中', equipname: '', effectlist: [] },
+                    { id: 'costumelow', label: '服飾頭下', equipname: '', effectlist: [] },
+                    { id: 'costumegarment', label: '服飾斗篷', equipname: '', effectlist: [] },
+                    //index36~38：影子拆成 4 格（index 10 = 影子衣服）。一樣只能加在尾端
+                    { id: 'shadowglove', label: '影子手套', equipname: '', effectlist: [] },
+                    { id: 'shadowshoes', label: '影子戰靴', equipname: '', effectlist: [] },
+                    { id: 'shadowshield', label: '影子盾牌', equipname: '', effectlist: [] },
+                    //index39~40：影子耳環、影子墜子
+                    { id: 'shadowearring', label: '影子耳環', equipname: '', effectlist: [] },
+                    { id: 'shadowpendant', label: '影子墜子', equipname: '', effectlist: [] },
                 ],
+                // ===== 遊戲道具選裝（Worker /compute-equip）=====
+                // 每個部位可選填 gameItem: { id, refine, grade, slots[4], runeOpen }，效果由 Worker 依 equipmentproperties 算；
+                // 結果（已與所有部位的手動效果合併）存在 gameEquipResult，gameEquipEffectList 是轉成 effectlist 格式的版本，
+                // 透過 equipEffectParts() 取代原本直接掃 equipspartlist 的地方。
+                gameItemNames: [],
+                gameItemNamesVersion: '',
+                gameAmmo: null,
+                gameEquipResult: null,
+                gameEquipEffectList: [],
+                gameEquipError: false,
+                gameEquipLoading: false,
+                lastGameEquipSig: '',
+                lastGameWeaponSig: '',
+                showGameUnmapped: false, // 無對應詞條先不顯示（Worker 仍會回傳）
+                // 遊戲道具資料載入進度（iteminfo 名稱+說明、Worker 的 equipmentproperties）；載入超過 0.3 秒才顯示
+                gameLoadRows: [],
+                // 開頁載入畫面（畫面中央）：所有初始資料一行一行打勾，全部完成才開歡迎畫面
+                startupRows: [],
+                startupVisible: true,
+                startupLeaving: false,
+                startupActive: true,
+                gameSearchVisible: false,
+                showOtherSkillEffects: false, // 技能區「其他技能效果」展開狀態
+                gameDataDates: { equip: '', iteminfo: '' },
+                gameDataDatesByVersion: {}, // { twro: { equipDate, iteminfoDate }, ... }（設定頁用）
+                userItemInfoMeta: {},       // { 'roz-global': { fileName, uploadedAt, count } }（使用者上傳的 iteminfo）
+                userItemInfoBusy: '',
+                gameLoadVisible: false,
+                gameLoadLeaving: false,
+                // 「裝備說明」小視窗：[{ key, x, y, z }]；key = '<部位index>:main' / '<部位index>:slot<0~3>' / 'ammo'
+                gameDescWindows: [],
+                gameItemDesc: null,      // { id: [說明行] }，第一次開視窗才載入
+                gameDescZ: 3000,
                 effecttypelist: [
                     { label: 'STR', id: 'STR', totalvalue: '0', opersymbol: '\+', suffixsymbol: '' },
                     { label: 'AGI', id: 'AGI', totalvalue: '0', opersymbol: '\+', suffixsymbol: '' },
@@ -7956,6 +8163,8 @@
 
                     { label: '技能增傷 %', id: 'SkillDamagePercent', totalvalue: '0', opersymbol: '\+', suffixsymbol: '\%' },
                     { label: '技能獨延', id: 'CDTime', totalvalue: '0', opersymbol: '\-', suffixsymbol: '\s' },
+                    // 指定技能的 SP 消耗（固定值，可正可負；遊戲函數 AddSkillSP/SubSkillSP）。全域的 % 版本是 SPConsume
+                    { label: '技能SP消耗', id: 'SkillSPCost', totalvalue: '0', opersymbol: '\+', suffixsymbol: '' },
                     { label: '技能後(共)延%', id: 'GCDPercent', totalvalue: '0', opersymbol: '\-', suffixsymbol: '\%' },
                     { label: '屬性耐性減少 %', id: 'ElementDamageDealtIncreasedPercent', totalvalue: '0', opersymbol: '\-', suffixsymbol: '\%' },
                     { label: '變詠 %', id: 'VariableCastPercent', totalvalue: '0', opersymbol: '\-', suffixsymbol: '\%' },
@@ -8133,7 +8342,7 @@
                     StatusATK: 0, WeaponATK: 0, StatusMATK: 0, WeaponMATK: 0,
                     ATK: 0, MATK: 0, ATKP: 0, MATKP: 0,
                     SoftDEF: 0, HardDEF: 0, SoftMDEF:0, HardMDEF: 0, HP: 0, HPP: 0, SP: 0, SPP: 0,
-                    HIT: 0, FLEE: 0, PerfectFlee: 0, SPRegen: 0, HPRegen: 0, SPRegenPercent: 0, HPRegenPercent: 0, SPConsume: 0,
+                    HIT: 0, FLEE: 0, PerfectFlee: 0, SPRegen: 0, HPRegen: 0, SPRegenPercent: 0, HPRegenPercent: 0, SPConsume: 0, SkillSPCost: 0,
                     HPPotionRate: 0, SPPotionRate: 0,
                     PATK: 0, SMATK: 0, CRIDR: 0, RES: 0, MRES: 0,
                     ASPD: 0, SkillASPDFlat: 0, ZeroSkillASPDFlat: 0, ASPDP: 0, CRI: 0, CRIDP: 0, RNGDP: 0, MELDP: 0, HITAtkDP: 0, // HITAtkDP 命中物理傷害增加%　ZeroSkillASPDFlat：Zero模式限定的Potion/Skill Modifier固定值
@@ -8637,6 +8846,7 @@
                     this.skillPage = 1;
                     const damage = {};
                     const cd = {};
+                    const sp = {};
                     this.PreviewETL.forEach(item => {
                         if (!item || !item.targetId) return;
                         const baseId = this.normalizeSkillId(item.targetId);
@@ -8646,8 +8856,11 @@
                         if (item.id === 'CDTime') {
                             cd[baseId] = Number(item.totalvalue) || 0;
                         }
+                        if (item.id === 'SkillSPCost') {
+                            sp[baseId] = Number(item.totalvalue) || 0;
+                        }
                     });
-                    this.skillEffectOverrides = { damage, cd };
+                    this.skillEffectOverrides = { damage, cd, sp };
                     this.OpenPanel('SkillSelectDialog');
                 },
                 getSkillDamageValue(row) {
@@ -8661,6 +8874,19 @@
                     const baseId = row.baseSkillId || this.normalizeSkillId(row.skill.id);
                     const nextValue = value === '' || value === null || value === undefined ? null : Number(value);
                     this.$set(this.skillEffectOverrides.damage, baseId, nextValue);
+                },
+                getSkillSpCostValue(row) {
+                    if (!row || !row.skill) return null;
+                    const baseId = row.baseSkillId || this.normalizeSkillId(row.skill.id);
+                    const value = (this.skillEffectOverrides.sp || {})[baseId];
+                    return value === undefined ? null : value;
+                },
+                setSkillSpCostValue(row, value) {
+                    if (!row || !row.skill) return;
+                    const baseId = row.baseSkillId || this.normalizeSkillId(row.skill.id);
+                    const nextValue = value === '' || value === null || value === undefined ? null : Number(value);
+                    if (!this.skillEffectOverrides.sp) this.$set(this.skillEffectOverrides, 'sp', {});
+                    this.$set(this.skillEffectOverrides.sp, baseId, nextValue);
                 },
                 getSkillCdReductionValue(row) {
                     if (!row || !row.skill) return null;
@@ -8742,14 +8968,31 @@
                 applySkillEffect(row) {
                     const damageValue = this.getSkillDamageValue(row);
                     const cdValue = this.getSkillCdReductionValue(row);
+                    const spValue = this.getSkillSpCostValue(row);
                     // 檢查是否至少輸入了一個數值（允許0，用於刪除）
                     if ((damageValue === null || damageValue === undefined) && 
-                        (cdValue === null || cdValue === undefined)) {
+                        (cdValue === null || cdValue === undefined) &&
+                        (spValue === null || spValue === undefined)) {
                         this.$message.warning('請至少輸入一個數值（技能增傷% 或 獨延減少）');
                         return;
                     }
                     
                     // 處理技能增傷%
+                    // 指定技能 SP 消耗（固定值，可為負；0 = 刪除）
+                    if (spValue !== null && spValue !== undefined) {
+                        const spIdx = this.PreviewETL.findIndex(x => x.id === 'SkillSPCost' && x.targetId === row.skill.id);
+                        if (spValue !== 0) {
+                            if (spIdx > -1) {
+                                this.PreviewETL[spIdx].totalvalue = spValue;
+                            } else {
+                                const et = this.effecttypelist.find(x => x.id === 'SkillSPCost');
+                                this.PreviewETL.push({ id: et.id, label: et.label, opersymbol: et.opersymbol, suffixsymbol: et.suffixsymbol,
+                                    EffectType: et, totalvalue: spValue, targetId: row.skill.id, targetName: row.skill.name });
+                            }
+                        } else if (spIdx > -1) {
+                            this.PreviewETL.splice(spIdx, 1);
+                        }
+                    }
                     if (damageValue !== null && damageValue !== undefined) {
                         let damageIdx = this.PreviewETL.findIndex(x => 
                             x.id === 'SkillDamagePercent' && x.targetId === row.skill.id
@@ -8902,7 +9145,7 @@
                 },
                 formatEffectLabel(item) {
                     if (!item) return '';
-                    if (item.id === 'SkillDamagePercent' || item.id === 'CDTime') {
+                    if (item.id === 'SkillDamagePercent' || item.id === 'CDTime' || item.id === 'SkillSPCost') {
                         return `${this.getTargetSkillLabel(item.targetId)} ${this.t(item.id, item.label)}`.trim();
                     }
                     if (item.id === 'SizeAtkPercent' || item.id === 'SizeMatkPercent') {
@@ -9245,7 +9488,7 @@
                 getEquipEffectItems(effectId, targetId) {
                     const normalizedTargetId = this.normalizeTargetId(targetId);
                     const map = new Map();
-                    this.equipspartlist.forEach(equip => {
+                    this.equipEffectParts().forEach(equip => {
                         if (!equip.effectlist) return;
                         const sourceLabel = this.t(equip.id, equip.label || '裝備');
                         equip.effectlist.forEach(effect => {
@@ -9276,7 +9519,7 @@
                 },
                 getTargetedEffectRows(effectId, targetKind) {
                     const map = new Map();
-                    this.equipspartlist.forEach(equip => {
+                    this.equipEffectParts().forEach(equip => {
                         if (!equip.effectlist) return;
                         equip.effectlist.forEach(effect => {
                             if (!effect.Enable) return;
@@ -9710,11 +9953,558 @@
                     this.ElementTableLastest = !this.ElementTableLastest;
                     this.elementalmap = this.ElementTableLastest? this.elementalmap_fix : this.elementalmap_old;
                 },
+                // ===== 遊戲道具選裝（效果由 Worker /compute-equip 算，見 js/game_equip.js）=====
+                // 所有讀「裝備效果」的地方都走這裡：有遊戲道具時回傳 Worker 合併後的結果（已含所有部位的手動效果），
+                // 否則回傳原本的 equipspartlist。回傳的物件形狀跟 equipspartlist 的元素一樣（id/label/effectlist）。
+                equipEffectParts() {
+                    if (this.gameEquipResult) {
+                        return [{ id: 'ui.gameitem.total', label: '裝備（合計）', equipname: '', effectlist: this.gameEquipEffectList }];
+                    }
+                    return this.equipspartlist;
+                },
+                // 某部位的遊戲道具效果（本體 + 4 個洞），以及該部位的無對應詞條
+                gameEquipPartRows(pi) {
+                    const slot = this.partGameSlot(pi);
+                    if (!slot) return [];
+                    // 先列這件（本體 + 洞）自己的效果，再列達成的套裝與套裝效果
+                    return [...this.gameEquipRowsFor(String(slot),
+                        u => u.source && u.source.slot === slot && (u.source.kind === 'equip' || u.source.kind === 'slot')),
+                        ...this.gameEquipPartSetRows(pi)];
+                },
+                // 這個部位的道具（本體 + 4 個洞）有參與、且已達成的套裝：「達成套裝（各裝備名）」
+                gameEquipPartSetRows(pi) {
+                    const r = this.gameEquipResult;
+                    const g = this.equipspartlist[pi] && this.equipspartlist[pi].gameItem;
+                    if (!r || !r.sets || !g) return [];
+                    const mine = new Set([g.id, ...g.slots].filter(x => x));
+                    // 只列「達成套裝（各裝備名）」綠字，點了跳到最下方「套裝效果」區的該套裝；效果本身只在套裝效果區顯示
+                    return r.sets.filter(s => s.items && s.items.some(id => mine.has(id)))
+                        .map(s => ({ set: true, setId: s.id, text: this.gameSetTitle(s) }));
+                },
+                gameSetTitle(s) {
+                    return this.t('ui.gameitem.setdone', '達成套裝') + '（' + [...new Set(s.items)].map(id => this.gameItemName(id)).join('、') + '）';
+                },
+                // 套裝效果區：每個已達成的套裝各一塊（效果相同的兩個套裝也分開，兩個都會算）
+                gameSetBlocks() {
+                    const r = this.gameEquipResult;
+                    if (!r || !r.sets) return [];
+                    return r.sets.map(s => ({
+                        id: s.id,
+                        title: this.gameSetTitle(s),
+                        rows: this.gameEquipRowsFor('set:' + s.id, u => u.source && u.source.kind === 'set' && u.source.itemId === s.id),
+                    }));
+                },
+                jumpToGameSet(setId) {
+                    this.onJumpToEquipPart('gameset-' + setId);
+                },
+                // 「套卡」部位已移除；舊存檔若在套卡（12）或它的第二欄（26）還有內容就照樣顯示，避免效果仍在計算卻看不到
+                hasLegacyCardSet() {
+                    return [12, 26].some(i => {
+                        const p = this.equipspartlist[i];
+                        return p && ((p.equipname && p.equipname.trim()) || (p.effectlist && p.effectlist.length));
+                    });
+                },
+                gameEquipRowsFor(group, unmappedFilter) {
+                    const r = this.gameEquipResult;
+                    if (!r) return [];
+                    const rows = ((r.parts || {})[group] || []).map(x => {
+                        const et = this.effecttypelist.find(e => e.id === x.id) || { id: x.id, label: x.id, opersymbol: '+', suffixsymbol: '' };
+                        const eff = { EffectType: et, EffectNumber: x.value, targetId: x.targetId, Enable: true };
+                        return { label: this.formatEffectLabelForEffect(eff), oper: et.opersymbol, value: x.value,
+                            suffix: et.suffixsymbol, tagClass: this.getEffectTagClass(eff) };
+                    });
+                    if (!this.showGameUnmapped) return rows;
+                    (r.unmapped || []).filter(unmappedFilter).forEach(u => {
+                        const src = u.source || {};
+                        const owner = src.kind === 'set' ? this.t('ui.gameitem.set', '套裝') + ' ' + src.itemId : this.gameItemName(src.itemId);
+                        const args = (u.args || []).join(', ');
+                        rows.push({ unmapped: true,
+                            text: this.t('ui.gameitem.unmapped', '無對應詞條') + '｜' + owner + '：' + (u.note ? u.note + ' ' : '')
+                                + u.fn + '(' + args + ')' + (u.value != null ? ' = ' + u.value : '') });
+                    });
+                    return rows;
+                },
+                // 卡片部位（14~27、30~32）在有遊戲道具選擇的部位上，Zero 模式改當「詞條」（自訂裝備效果）用——
+                // 卡片/附魔已經改由 4 個洞選道具。資料結構不變，只改顯示名稱。
+                cardPartHost(idx) {
+                    if (idx === 14 || (idx >= 30 && idx <= 32)) return 0;
+                    if (idx >= 15 && idx <= 27) return idx - 14;
+                    return -1;
+                },
+                isAffixPart(idx) {
+                    const host = this.cardPartHost(idx);
+                    return this.gameItemEnabled && host > -1 && this.partGameSlot(host) > 0;
+                },
+                // 「裝備說明」視窗：同一個 key（同一顆按鈕）再按一次就關掉
+                toggleGameDesc(ev) {
+                    const i = this.gameDescWindows.findIndex(w => w.key === ev.key);
+                    if (i > -1) { this.gameDescWindows.splice(i, 1); return; }
+                    if (!ev.id) return;
+                    const n = this.gameDescWindows.length;
+                    const x = Math.min(Math.max((ev.x || 200) + 16 + n * 12, 0), window.innerWidth - 340);
+                    const y = Math.min(Math.max((ev.y || 120) - 20 + n * 12, 0), window.innerHeight - 200);
+                    this.gameDescWindows.push({ key: ev.key, x, y, z: ++this.gameDescZ });
+                    this.loadGameItemDesc();
+                },
+                gameDescItemId(key) {
+                    if (key === 'ammo') return (this.gameAmmo && this.gameAmmo.id) || 0;
+                    if (key.startsWith('item:')) return Number(key.slice(5)) || 0;
+                    const [pi, which] = key.split(':');
+                    const g = this.equipspartlist[Number(pi)] && this.equipspartlist[Number(pi)].gameItem;
+                    if (!g) return 0;
+                    return which === 'main' ? g.id : (g.slots[Number(which.slice(4))] || 0);
+                },
+                gameDescLines(id) {
+                    if (!this.gameItemDesc) return null;
+                    return this.gameItemDesc[id] || [];
+                },
+                moveGameDesc(w, pos) { w.x = pos.x; w.y = pos.y; },
+                focusGameDesc(w) { w.z = ++this.gameDescZ; },
+                closeGameDesc(key) {
+                    const i = this.gameDescWindows.findIndex(w => w.key === key);
+                    if (i > -1) this.gameDescWindows.splice(i, 1);
+                },
+                loadGameItemDesc() {
+                    if (this.gameItemDesc) return Promise.resolve(this.gameItemDesc);
+                    if (this._gameDescPromise) return this._gameDescPromise;
+                    this._gameDescPromise = fetch(this.dataPath('item_desc_' + this.gameEquipVersion + '.json'))
+                        .then(res => res.json())
+                        .then(map => { this.gameItemDesc = Object.freeze(map); return this.gameItemDesc; })
+                        .catch(e => { console.warn('[game-item] 道具說明載入失敗:', e); this.gameItemDesc = Object.freeze({}); return this.gameItemDesc; })
+                        .finally(() => { this._gameDescPromise = null; });
+                    return this._gameDescPromise;
+                },
+                // 遊戲屬性編號（0無 1水 2地 3火 4風…）→ 前端屬性名稱
+                gameElementLabel(roElement) {
+                    if (roElement === null || roElement === undefined) return '';
+                    const RO_TO_FE_ELEMENT = { 0: 0, 1: 2, 2: 4, 3: 1, 4: 3, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9 };
+                    const fe = this.elementtypelist.find(x => x.id === RO_TO_FE_ELEMENT[roElement]);
+                    return fe ? this.t('elementtype_' + fe.id, fe.label) + this.t('ui.gameitem.elementsuffix', '屬性') : '';
+                },
+                // 從道具說明讀「重量 : 120」，填進武器重量 / 盾牌重量（技能公式的 WGT / SHW 會用到）
+                fillGameItemWeights() {
+                    const main = this.equipspartlist[0].gameItem, sub = this.equipspartlist[1].gameItem;
+                    if (!(main && main.id) && !(sub && sub.id)) return;
+                    this.loadGameItemDesc().then(loaded => {
+                        const desc = this._gameItemBaseDesc || loaded;
+                        const weightOf = id => {
+                            const lines = (desc && desc[id]) || [];
+                            for (const l of lines) {
+                                const m = /(?:重量|Weight)\s*[:：︰]\s*([\d.]+)/i.exec(l.replace(/\^[0-9a-fA-F]{6}/g, ''));
+                                if (m) return Number(m[1]);
+                            }
+                            return null;
+                        };
+                        let changed = false;
+                        if (main && main.id && this.gameEquipWeapons().right) {
+                            const wgt = weightOf(main.id);
+                            if (wgt !== null && this.weapon.Weight !== wgt) { this.weapon.Weight = wgt; changed = true; }
+                        }
+                        if (sub && sub.id && !this.gameEquipWeapons().left) {
+                            const wgt = weightOf(sub.id);
+                            if (wgt !== null && this.subweapon.ShieldWeight !== wgt) { this.subweapon.ShieldWeight = wgt; changed = true; }
+                        }
+                        if (changed) this.onOption();
+                    });
+                },
+                // 「穿上」：依道具可裝部位放進對應的部位（有多個可選時優先放空的，都有東西就覆蓋第一個）。
+                // 覆蓋時保留原本的精煉與 4 個洞。卡片/附魔不知道要插在哪件，略過並提示。
+                equipGameItems(ids) {
+                    const slotToPart = {};
+                    Object.keys(GameEquip.PART_GAME_SLOT).forEach(k => { slotToPart[GameEquip.PART_GAME_SLOT[k]] = Number(k); });
+                    const byId = new Map(this.gameItemNames.map(x => [x[0], x]));
+                    const used = new Set();
+                    const done = [], skipped = [];
+                    [...new Set(ids)].forEach(id => {
+                        const it = byId.get(id);
+                        if (!it) return;
+                        if (it[2].includes(-2)) { this.onGameAmmoInput({ id }); done.push(it[1]); return; }
+                        const parts = it[2].map(s => slotToPart[s]).filter(p => p !== undefined && !used.has(p));
+                        if (!parts.length) { skipped.push(it[1]); return; }
+                        const pi = parts.find(p => !(this.equipspartlist[p].gameItem && this.equipspartlist[p].gameItem.id)) ?? parts[0];
+                        used.add(pi);
+                        const prev = this.equipspartlist[pi].gameItem || GameEquip.emptyGameItem();
+                        this.onGameItemInput(pi, GameEquip.normalizeGameItem({ ...prev, id }));
+                        done.push(it[1]);
+                    });
+                    if (done.length) this.$message.success(this.t('ui.gameitem.worn', '已穿上') + '：' + done.join('、'));
+                    if (skipped.length) this.$message.warning(this.t('ui.gameitem.skipped', '請自行插入洞中') + '：' + skipped.join('、'));
+                },
+                // 技能樹（js/skill_tree_view.js）存在 localStorage 的配點：只取目前職業那條轉職線上各頁的技能
+                skillTreeLevels() {
+                    const out = {};
+                    try {
+                        const all = JSON.parse(localStorage.getItem('ROCalculator_SkillTreeLevels') || '{}');
+                        const dataset = this.isZeroMode ? 'zero' : 'standard';
+                        const levels = (all && all[dataset]) || {};
+                        const info = window.SkillTreeData && SkillTreeData.DATASETS && SkillTreeData.DATASETS[dataset];
+                        const line = info && (info.lineage || []).find(e => e.finalClass === this.status.classid);
+                        const pages = line ? line.stages : [];
+                        pages.forEach(p => Object.keys(levels[p] || {}).forEach(skid => {
+                            out[skid] = Math.max(out[skid] || 0, Number(levels[p][skid]) || 0);
+                        }));
+                    } catch (e) { /* localStorage 不可用就當沒有配點 */ }
+                    return out;
+                },
+                // 目前技能吃得到的「指定技能」效果目標：目前技能本身；魔力拳另含目前攻擊屬性對應的箭矢技能
+                // （火→火箭術、水→冰箭術、風→雷擊術，只算一種，避免三種增傷同時疊加）
+                currentLinkedSkillIds() {
+                    const current = this.normalizeSkillId(this.skill && this.skill.id);
+                    const ids = [current];
+                    if (current === 'SO_SPELLFIST') {
+                        const bolt = { 1: 'MG_FIREBOLT', 2: 'MG_COLDBOLT', 3: 'MG_LIGHTNINGBOLT' }[Number(this.skilloption.AttackElementalIdx)];
+                        if (bolt) ids.push(bolt);
+                    }
+                    return ids;
+                },
+                gameEquipWeapons() {
+                    return (this.gameEquipResult && this.gameEquipResult.weapon) || {};
+                },
+                partGameSlot(pi) {
+                    const slot = GameEquip.PART_GAME_SLOT[pi];
+                    return slot === undefined ? 0 : slot;
+                },
+                gameItemName(id) {
+                    return (this._gameItemNameMap && this._gameItemNameMap.get(Number(id))) || String(id);
+                },
+                hasAnyGameItem() {
+                    if (this.gameAmmo && this.gameAmmo.id) return true;
+                    return this.equipspartlist.some(p => p.gameItem && (p.gameItem.id || p.gameItem.slots.some(x => x)));
+                },
+                // ===== 開頁載入畫面 =====
+                // 把一個載入 promise 登記成一行；完成時依序打勾（就算瞬間完成也一行一行打勾）。回傳原 promise。
+                trackLoad(labelKey, label, sub, promise) {
+                    const row = { key: labelKey, labelKey, label, sub, progress: null, done: false, error: false };
+                    this.startupRows.push(row);
+                    if (!this._startupWaits) this._startupWaits = [];
+                    this._startupWaits.push(Promise.resolve(promise).then(() => this.markLoadDone(row), () => this.markLoadError(row)));
+                    return promise;
+                },
+                markLoadDone(row) {
+                    this._tickChain = (this._tickChain || Promise.resolve()).then(() => new Promise(res => setTimeout(() => {
+                        row.progress = 1; row.done = true; res();
+                    }, 110)));
+                    return this._tickChain;
+                },
+                markLoadError(row) {
+                    this._tickChain = (this._tickChain || Promise.resolve()).then(() => new Promise(res => setTimeout(() => {
+                        row.error = true; res();
+                    }, 110)));
+                    return this._tickChain;
+                },
+                // 全部載完（含依序打勾的動畫）→ 停一下 → 淡出 → 開歡迎畫面。出錯的那行打紅叉，但流程照樣走完。
+                async finishStartup() {
+                    const sleep = ms => new Promise(r => setTimeout(r, ms));
+                    await Promise.allSettled(this._startupWaits || []);
+                    await this._tickChain;
+                    await sleep(500);
+                    this.startupLeaving = true;
+                    await sleep(400);
+                    this.startupVisible = false;
+                    this.startupActive = false;
+                    if (this._welcomePending) {
+                        this._welcomePending = false;
+                        this.TogglePanel('UpdateLogDialog');
+                    }
+                },
+                openWelcomeAfterStartup() {
+                    if (this.startupActive) this._welcomePending = true;
+                    else this.TogglePanel('UpdateLogDialog');
+                },
+                // 進入有遊戲道具資料的版本時載入：
+                //   1. iteminfo：道具名稱清單 + 道具說明（前端下載，有實際下載進度）
+                //   2. equipmentproperties：資料打包在 Worker 裡，前端不下載；這裡打一次空請求讓 Worker 先啟動，完成後打勾
+                // 瀏覽器有快取時通常 0.3 秒內就完成，面板不會出現（等於只有第一次或資料更新後才看得到）。
+                loadGameDataDates() {
+                    GameEquip.GAME_ITEM_VERSIONS.forEach(v => {
+                        if (this.gameDataDatesByVersion[v]) return;
+                        fetch(this.dataPath('item_meta_' + v + '.json')).then(r => r.json())
+                            .then(m => this.$set(this.gameDataDatesByVersion, v, { equipDate: m.equipDate || '', iteminfoDate: m.iteminfoDate || '' }))
+                            .catch(() => {});
+                    });
+                },
+                loadUserItemInfoMeta() {
+                    GameEquip.USER_ITEMINFO_VERSIONS.forEach(v => GameEquip.userItemInfo.get(v).then(rec => {
+                        this.$set(this.userItemInfoMeta, v, rec ? { fileName: rec.fileName, uploadedAt: rec.uploadedAt, count: rec.count } : null);
+                    }));
+                },
+                // 上傳 / 改回英文後：目前就是這個版本的話立刻重新套用名稱與說明
+                reloadGameItemTexts(v) {
+                    if (this.gameEquipVersion !== v) return;
+                    this.gameItemNamesVersion = '';
+                    this.gameItemDesc = null;
+                    this.gameDescWindows = [];
+                    this.startGameDataLoad();
+                },
+                async onUserItemInfoFile(v, ev) {
+                    const file = ev.target.files && ev.target.files[0];
+                    ev.target.value = '';
+                    if (!file) return;
+                    this.userItemInfoBusy = v;
+                    try {
+                        const base = await fetch(this.dataPath('item_names_' + v + '.json')).then(r => r.json());
+                        const rec = await GameEquip.userItemInfo.fromFile(v, file, base);
+                        await GameEquip.userItemInfo.put(rec);
+                        this.$set(this.userItemInfoMeta, v, { fileName: rec.fileName, uploadedAt: rec.uploadedAt, count: rec.count });
+                        this.$message.success(this.t('settings.uii.done', '已套用上傳的 iteminfo') + '：' + rec.count);
+                        this.reloadGameItemTexts(v);
+                    } catch (e) {
+                        console.warn('[game-item] iteminfo 上傳失敗:', e);
+                        this.$message.error(this.t('settings.uii.fail', 'iteminfo 讀取失敗') + '：' + (e && e.message || e));
+                    } finally {
+                        this.userItemInfoBusy = '';
+                    }
+                },
+                async resetUserItemInfo(v) {
+                    await GameEquip.userItemInfo.remove(v).catch(() => {});
+                    this.$set(this.userItemInfoMeta, v, null);
+                    this.reloadGameItemTexts(v);
+                },
+                async startGameDataLoad() {
+                    const v = this.gameEquipVersion;
+                    if (!GameEquip.GAME_ITEM_VERSIONS.includes(v)) return;
+                    if (this.gameItemNamesVersion === v && this.gameItemDesc) return;
+                    const rows = [
+                        { key: 'iteminfo', label: 'iteminfo', sub: this.t('ui.gameitem.loaditeminfo', '道具名稱與說明'), progress: 0, done: false, error: false },
+                        { key: 'equip', label: 'equipmentproperties', sub: this.t('ui.gameitem.loadequip', '裝備效果'), progress: null, done: false, error: false },
+                    ];
+                    const startup = this.startupActive;
+                    if (startup) {
+                        this.startupRows.push(...rows);
+                    } else {
+                        this.gameLoadRows = rows;
+                        this.gameLoadLeaving = false;
+                        clearTimeout(this._gameLoadShowTimer);
+                        clearTimeout(this._gameLoadHideTimer);
+                        this._gameLoadShowTimer = setTimeout(() => { if (rows.some(r => !r.done && !r.error)) this.gameLoadVisible = true; }, 300);
+                    }
+
+                    // iteminfo：兩個檔案合併成一條進度
+                    const parts = { names: [0, 1], desc: [0, 1] };
+                    const report = (k) => (got, total) => {
+                        parts[k] = [got, total];
+                        rows[0].progress = (parts.names[0] + parts.desc[0]) / Math.max(parts.names[1] + parts.desc[1], 1);
+                    };
+                    fetch(this.dataPath('item_meta_' + v + '.json')).then(r => r.json())
+                        .then(m => { this.gameDataDates.iteminfo = (m && m.iteminfoDate) || ''; }).catch(() => {});
+                    const itemInfo = Promise.all([
+                        GameEquip.fetchJsonWithProgress(this.dataPath('item_names_' + v + '.json'), report('names')),
+                        GameEquip.fetchJsonWithProgress(this.dataPath('item_desc_' + v + '.json'), report('desc')),
+                        GameEquip.USER_ITEMINFO_VERSIONS.includes(v) ? GameEquip.userItemInfo.get(v) : null,
+                    ]).then(([baseList, baseDesc, userRec]) => {
+                        // 有上傳自己語言的 iteminfo 就用上傳的名稱/說明，沒有就用網站附的（英文）
+                        const { list, desc } = GameEquip.userItemInfo.merge(baseList, baseDesc, userRec);
+                        this._gameItemBaseDesc = baseDesc; // 讀重量等欄位用原始版本（格式固定）
+                        this._gameItemNameMap = new Map(list.map(x => [x[0], x[1]]));
+                        this.gameItemNames = Object.freeze(list);
+                        this.gameItemNamesVersion = v;
+                        this.gameItemDesc = Object.freeze(desc);
+                        rows[0].progress = 1;
+                        this.markLoadDone(rows[0]);
+                    }).catch(e => { console.warn('[game-item] iteminfo 載入失敗:', e); this.markLoadError(rows[0]); });
+
+                    const equip = fetch(this.apiBaseUrl + '/compute-equip', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ version: v, equips: [] }),
+                    }).then(res => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+                      .then(json => { this.gameDataDates.equip = (json && json.dataDate) || ''; this.markLoadDone(rows[1]); })
+                      .catch(e => { console.warn('[game-item] equipmentproperties（Worker）連線失敗:', e); this.markLoadError(rows[1]); });
+
+                    await Promise.all([itemInfo, equip]);
+                    if (startup) return;
+                    await this._tickChain;
+                    clearTimeout(this._gameLoadShowTimer);
+                    if (!this.gameLoadVisible) return;
+                    const failed = rows.some(r => r.error);
+                    this._gameLoadHideTimer = setTimeout(() => {
+                        this.gameLoadLeaving = true;
+                        this._gameLoadHideTimer = setTimeout(() => { this.gameLoadVisible = false; this.gameLoadLeaving = false; }, 400);
+                    }, failed ? 5000 : 1200);
+                },
+                loadGameItemNames() {
+                    const v = this.gameEquipVersion;
+                    if (!GameEquip.GAME_ITEM_VERSIONS.includes(v) || this.gameItemNamesVersion === v) return;
+                    fetch(this.dataPath('item_names_' + v + '.json'))
+                        .then(res => res.json())
+                        .then(list => {
+                            // 4000+ 筆唯讀清單，凍結避免 Vue 對每一筆建立響應式
+                            this._gameItemNameMap = new Map(list.map(x => [x[0], x[1]]));
+                            this.gameItemNames = Object.freeze(list);
+                            this.gameItemNamesVersion = v;
+                        })
+                        .catch(e => console.warn('[game-item] 道具名稱清單載入失敗:', e));
+                },
+                buildGameEquipRequest() {
+                    const equips = [];
+                    let runeOpen = 0, runeRefine = 0;
+                    Object.keys(GameEquip.PART_GAME_SLOT).forEach(k => {
+                        const pi = Number(k);
+                        const part = this.equipspartlist[pi];
+                        const g = part && part.gameItem;
+                        if (!g) return;
+                        const slot = GameEquip.PART_GAME_SLOT[pi];
+                        if (slot === 100) { runeOpen = g.runeOpen || 0; runeRefine = g.refine || 0; }
+                        if (!g.id && !g.slots.some(x => x)) return;
+                        equips.push({ slot, id: g.id, refine: g.refine, grade: g.grade, slots: g.slots });
+                    });
+                    // 所有部位的手動效果一起送，由 Worker 跟遊戲道具效果合併
+                    const manual = [];
+                    this.equipspartlist.forEach(part => (part.effectlist || []).forEach(e => {
+                        if (!e || !e.EffectType || e.Enable === false) return;
+                        manual.push({ id: e.EffectType.id, value: Number(e.EffectNumber) || 0, targetId: this.normalizeTargetId(e.targetId) });
+                    }));
+                    // 腳本的 GetSkillLevel：目前選的技能 + 已開啟的輔助/被動技能；兩者都沒有的技能用技能樹的配點
+                    const skills = Object.assign({}, this.skillTreeLevels());
+                    const explicit = {};
+                    if (this.skill && this.skill.id) explicit[this.normalizeSkillId(this.skill.id)] = Number(this.skill.level) || 0;
+                    (this.DefaultDB_SupportSkill || []).forEach(x => {
+                        if (x && x.skill && x.skill.active) explicit[x.skill.id] = Math.max(explicit[x.skill.id] || 0, Number(x.skill.lv) || 0);
+                    });
+                    Object.assign(skills, explicit); // 主動/輔助技能有設定的，優先於技能樹
+                    const st = this.status;
+                    const pure = v => this.GetPureStats(v) || 0;
+                    return {
+                        version: this.gameEquipVersion,
+                        equips,
+                        ammo: this.gameAmmo && this.gameAmmo.id ? { id: this.gameAmmo.id } : null,
+                        // get(32~37)/get(255~260) 是「基礎」能力值（不含裝備加成）
+                        char: {
+                            baseLv: st.Level, jobLv: st.JOBLevel, jobId: GameEquip.jobIdOf(st),
+                            // 能力值欄位可輸入「60+30」：get(N) 的「基本屬性」只取 + 號最左邊的純素質（同 GetPureStats）
+                            str: pure(st.STR), agi: pure(st.AGI), vit: pure(st.VIT), int: pure(st.INT), dex: pure(st.DEX), luk: pure(st.LUK),
+                            pow: pure(st.POW), sta: pure(st.STA), wis: pure(st.WIS), spl: pure(st.SPL), con: pure(st.CON), crt: pure(st.CRT),
+                            runeOpen, runeRefine, skills,
+                        },
+                        equipmentEffects: manual,
+                    };
+                },
+                // 依目前狀態決定要不要呼叫 Worker；請求內容跟上次一樣就不送（onOption 每次都會呼叫這裡）
+                requestGameEquip() {
+                    if (!this.gameItemEnabled || !this.hasAnyGameItem()) {
+                        if (this.gameEquipResult) {
+                            this.gameEquipResult = null;
+                            this.gameEquipEffectList = [];
+                            this.lastGameEquipSig = '';
+                            this.lastGameWeaponSig = '';
+                            this.ComputRefineATK();
+                            this.CombineEquipsAttribute();
+                        }
+                        return;
+                    }
+                    const req = this.buildGameEquipRequest();
+                    const sig = JSON.stringify(req);
+                    if (sig === this.lastGameEquipSig) return;
+                    this.lastGameEquipSig = sig;
+                    this.fetchGameEquip(req, sig);
+                },
+                fetchGameEquip: debouncePromise(async function(req, sig) {
+                    this.gameEquipLoading = true;
+                    try {
+                        const res = await fetch(this.apiBaseUrl + '/compute-equip', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(req),
+                        });
+                        const result = await res.json();
+                        if (!res.ok || result.error) throw new Error(result.error || ('HTTP ' + res.status));
+                        if (sig !== this.lastGameEquipSig) return; // 已有更新的請求
+                        this.applyGameEquipResult(result);
+                        this.gameEquipError = false;
+                    } catch (e) {
+                        console.warn('[compute-equip] 呼叫失敗:', e);
+                        this.gameEquipError = true;
+                        this.lastGameEquipSig = ''; // 下次變動時重試；畫面沿用上次成功的結果
+                    } finally {
+                        this.gameEquipLoading = false;
+                    }
+                }, 300),
+                applyGameEquipResult(result) {
+                    const mk = (id, value, targetId) => ({
+                        EffectType: this.effecttypelist.find(x => x.id === id) || { id: id, label: id },
+                        EffectNumber: value,
+                        targetId: targetId || null,
+                        Enable: true,
+                    });
+                    const list = [];
+                    Object.keys(result.totals || {}).forEach(id => list.push(mk(id, result.totals[id], null)));
+                    (result.targeted || []).forEach(t => list.push(mk(t.id, t.value, t.targetId)));
+                    this.gameEquipResult = Object.freeze(result);
+                    if (result.sets && result.sets.length) this.loadGameItemDesc();
+                    this.gameEquipEffectList = list;
+                    if (this.applyGameWeapons(result)) {
+                        this.ChangeWeapon(); // 內含 ComputRefineATK + onOption
+                    } else {
+                        this.ComputRefineATK();
+                    }
+                    this.CombineEquipsAttribute();
+                },
+                // 主手/副手/彈藥選了遊戲道具時，把武器基本資料帶進武器欄位；只在道具或精煉有變時套用，
+                // 之後使用者手動改武器欄位不會被每次重算蓋掉
+                applyGameWeapons(result) {
+                    const w = result.weapon || {};
+                    const leftItem = this.equipspartlist[1].gameItem;
+                    const sig = JSON.stringify([
+                        w.right ? [w.right.itemId, w.right.refine, w.right.grade] : 0,
+                        w.left ? [w.left.itemId, w.left.refine, w.left.grade] : (leftItem && leftItem.id) || 0,
+                        result.ammo ? result.ammo.itemId : 0,
+                    ]);
+                    if (sig === this.lastGameWeaponSig) return false;
+                    this.lastGameWeaponSig = sig;
+                    const typeOf = n => this.weapontypelist.find(x => x.id === GameEquip.WEAPON_TYPE_BY_NUM[n]);
+                    const levelOf = n => this.weaponlevellist.find(x => x.id === n) || this.weaponlevellist[0];
+                    if (w.right) {
+                        const t = typeOf(w.right.weaponType);
+                        if (t) this.weapon.type = t;
+                        this.weapon.ATK = w.right.atk || 0;
+                        this.weapon.MATK = w.right.matk || 0;
+                        this.weapon.level = levelOf(w.right.level);
+                        this.weapon.refinelevel = w.right.refine || 0;
+                        this.weapon.grade = this.weapongradelist.find(x => x.id === (w.right.grade || 0)) || this.weapongradelist[0];
+                    }
+                    if (w.left) {
+                        this.subweapon.type = this.subhandtype[2];
+                        const t = typeOf(w.left.weaponType);
+                        if (t) this.subweapon.weapontype = t;
+                        this.subweapon.ATK = w.left.atk || 0;
+                        this.subweapon.MATK = w.left.matk || 0;
+                        this.subweapon.level = levelOf(w.left.level);
+                        this.subweapon.refinelevel = w.left.refine || 0;
+                        this.subweapon.grade = this.weapongradelist.find(x => x.id === (w.left.grade || 0)) || this.weapongradelist[0];
+                    } else if (leftItem && leftItem.id) {
+                        this.subweapon.type = this.subhandtype[1]; // 副手選了非武器道具 → 盾牌
+                        this.subweapon.refinelevel = leftItem.refine || 0;
+                    }
+                    if (result.ammo) {
+                        if (this.isGunType(this.weapon.type.id)) this.weapon.BulletATK = result.ammo.atk || 0;
+                        else this.weapon.ArrowATK = result.ammo.atk || 0;
+                    }
+                    this.fillGameItemWeights();
+                    return true;
+                },
+                onGameItemInput(pi, val) {
+                    const part = this.equipspartlist[pi];
+                    const prev = part.gameItem;
+                    // 沒有階級的裝備（五級武器、二級防具以外）階級一律為 0，換裝備時不留下前一件的階級
+                    if (val && val.grade && !GameEquip.itemHasGrade(this.gameItemNames, val.id)) val = Object.assign({}, val, { grade: 0 });
+                    // 名稱欄是空的、或還是上一個自動帶入的道具名稱時，換成新道具名稱
+                    if (val && val.id && (!part.equipname || (prev && prev.id && part.equipname === this.gameItemName(prev.id)))) {
+                        part.equipname = this.gameItemName(val.id);
+                    }
+                    this.$set(part, 'gameItem', val);
+                    this.requestGameEquip();
+                    this.scheduleAutoSave();
+                },
+                onGameAmmoInput(val) {
+                    this.gameAmmo = val;
+                    this.requestGameEquip();
+                    this.scheduleAutoSave();
+                },
                 CombineEquipsAttribute() {
                     // 效能優化：只遍歷一次所有裝備和效果
                     let effectSums = {};
                     let fixedCastMax = 0;
-                    for (let equip of this.equipspartlist) {
+                    for (let equip of this.equipEffectParts()) {
                         for (let eff of equip.effectlist) {
                             if (!eff.Enable) continue;
                             if (eff.EffectType.id === 'SizeAtkPercent' || eff.EffectType.id === 'SizeMatkPercent') {
@@ -9862,7 +10652,9 @@
                 // 同步成指定部位——不負責顯示裝備編輯 dialog，單純資料同步，讓套用效果時寫進正確的部位。
                 syncEditEquipData(eqindex) {
                     this.EquipSelectId = eqindex;
-                    this.EquipSelectLabel = this.t(this.equipspartlist[eqindex].id, this.equipspartlist[eqindex].label);
+                    this.EquipSelectLabel = this.isAffixPart(eqindex)
+                        ? this.t(this.equipspartlist[this.cardPartHost(eqindex)].id, this.equipspartlist[this.cardPartHost(eqindex)].label) + ' ' + this.t('ui.gameitem.affix', '詞條')
+                        : this.t(this.equipspartlist[eqindex].id, this.equipspartlist[eqindex].label);
                     this.resetPreviewETL();
                     this.PreviewEN = this.equipspartlist[eqindex].equipname;
                     const effectTypeMap = this.effectTypeMap || {};
@@ -10170,37 +10962,47 @@
                     return _BuildString;
                 },
                 ComputRefineATK() {
-                    if (this.weapon.level.id == 5){
-                        this.weapon.refineatk =  Math.floor(this.weapon.refinelevel *this.weaponlevellist[this.weapon.level.id - 1].upgradeatk[this.weapon.grade.id]);
+                    const lvList = this.weaponlevellist;
+                    // 單手的精煉值：5級=無條件捨去(精煉×Grade每級值)，1~4級=查表
+                    const refineValue = (w) => {
+                        const lv = lvList[w.level.id - 1];
+                        if (!lv) return 0;
+                        if (w.level.id == 5) return Math.floor(w.refinelevel * lv.upgradeatk[w.grade.id || 0]);
+                        return lv.refineatk[w.refinelevel] || 0;
+                    };
 
-                        this.weapon.refinematk = this.weapon.refineatk;
+                    //主手：一般精煉ATK/MATK
+                    this.weapon.refineatk = refineValue(this.weapon);
+                    let mainRefineMatk = this.weapon.refineatk;
+                    //過度精煉ATK(>安定值)，5級武器沒有
+                    const mainLv = lvList[this.weapon.level.id - 1];
+                    this.weapon.refineatk2 = (this.weapon.level.id != 5 && mainLv) ? (mainLv.overrefineatk[this.weapon.refinelevel] || 0) : 0;
+                    //1~4級的弓、槍沒有過度精煉，也沒有精煉魔攻
+                    if (this.weapon.level.id != 5 && ['Bows', 'Pistol', 'Shotgun', 'Gatling', 'Rifle'].includes(this.weapon.type.id)) {
+                        mainRefineMatk = 0;
                         this.weapon.refineatk2 = 0;
-                    }else{
-                        //一般精煉ATK
-                        this.weapon.refineatk = this.weaponlevellist[this.weapon.level.id - 1].refineatk[this.weapon.refinelevel];
-                        this.weapon.refinematk = this.weapon.refineatk;
-                        this.subweapon.refineatk = this.weaponlevellist[this.subweapon.level.id - 1].refineatk[this.subweapon.refinelevel];
+                    }
+
+                    //副手武器：精煉ATK不計算，精煉MATK計算(1~5級都算)；盾牌/空手沒有
+                    this.subweapon.refineatk = 0;
+                    this.subweapon.refinematk = 0;
+                    if (this.subweapon.type.id == 2) {
+                        this.subweapon.refineatk = refineValue(this.subweapon);
                         this.subweapon.refinematk = this.subweapon.refineatk;
-                        
-                        //過度精煉ATK(>安定值)
-                        this.weapon.refineatk2 = this.weaponlevellist[this.weapon.level.id - 1].overrefineatk[this.weapon.refinelevel];
-                        //弓沒有過度，沒有一般精煉魔攻
-                        if (this.weapon.type.id === 'Bows' || this.weapon.type.id === 'Pistol' || this.weapon.type.id === 'Shotgun' || this.weapon.type.id === 'Gatling' || this.weapon.type.id === 'Rifle') {
-                            this.weapon.refinematk = 0;
-                            this.weapon.refineatk2 = 0;
-                        }
-                        //只有魔攻要計算雙手
-                        this.weapon.refinematk = this.weapon.refinematk + this.subweapon.refinematk;
                     }
-                    //副手
-                    if (this.subweapon.type.id == 2)
-                    {
-                        this.subweapon.refinematk = 0;
-                        if (this.subweapon.level.id == 5){
-                            this.subweapon.refinematk = this.subweapon.refinelevel * this.weaponlevellist[this.subweapon.level.id - 1].upgradeatk[this.subweapon.grade.id];
-                        }
-                        this.weapon.refinematk = this.weapon.refineatk + this.subweapon.refinematk;
+                    // 遊戲道具模式：精煉 ATK/MATK 改用 Worker 依該版本精煉表算的值（Zero 的表與 TwRO 不同）
+                    const gw = this.gameEquipWeapons();
+                    if (gw.right && gw.right.level !== 5 && gw.right.refineAtk != null) {
+                        // 一般精煉 ATK/MATK 用該版本精煉表；過度精煉（refineatk2）沿用上面原本的計算。
+                        // 5 級武器的精煉值依階級變化，Worker 的精煉表沒有階級倍率，所以沿用上面前端原本的階級表
+                        this.weapon.refineatk = gw.right.refineAtk || 0;
+                        mainRefineMatk = gw.right.refineMatk || 0;
                     }
+                    if (gw.left && gw.left.level !== 5 && gw.left.refineMatk != null && this.subweapon.type.id == 2) {
+                        this.subweapon.refineatk = 0;
+                        this.subweapon.refinematk = gw.left.refineMatk || 0;
+                    }
+                    this.weapon.refinematk = mainRefineMatk + this.subweapon.refinematk;
                 },
                 onSelectedWeaponLevel(item) {
                     console.log("onSelectedWeaponLevel" + item);
@@ -11850,6 +12652,8 @@
                 onOption() {
                     // 所有設定變動最後都會走到這裡重算，順便排一次自動暫存（有 debounce，連續變動只會存一次）
                     this.scheduleAutoSave();
+                    // 遊戲道具效果依角色狀態（能力值/等級/職業/技能）重算；請求內容沒變就不會重送
+                    this.requestGameEquip();
                     if (!this.status.classid) {
                         console.log("未選擇職業，跳過計算");
                         return;
@@ -13965,7 +14769,7 @@
 
                     // 裝備體型倍率（指定體型）
                     const enemySize = this.enemyattribute.size;
-                    this.equipspartlist.forEach(equip => {
+                    this.equipEffectParts().forEach(equip => {
                         if (!equip.effectlist) return;
                         equip.effectlist.forEach(effect => {
                             if (!effect.Enable) return;
@@ -13998,7 +14802,7 @@
 
                     // 裝備階級倍率（指定階級）
                     const enemyLevelType = this.enemyattribute.leveltype;
-                    this.equipspartlist.forEach(equip => {
+                    this.equipEffectParts().forEach(equip => {
                         if (!equip.effectlist) return;
                         equip.effectlist.forEach(effect => {
                             if (!effect.Enable) return;
@@ -14026,7 +14830,7 @@
 
                     // 裝備種族倍率（指定種族）
                     const enemyRace = this.enemyattribute.race;
-                    this.equipspartlist.forEach(equip => {
+                    this.equipEffectParts().forEach(equip => {
                         if (!equip.effectlist) return;
                         equip.effectlist.forEach(effect => {
                             if (!effect.Enable) return;
@@ -14055,7 +14859,7 @@
                     // 裝備無視防禦倍率（指定階級／種族）：BypassDEFPercent/BypassMDEFPercent 的"全"部分已在前面
                     // 併入 attritube['BYPASSDEF']/['BYPASSMDEF']，這裡只再疊加符合當前敵人階級/種族的指定條目，
                     // 加總後要重新套用100%上限（避免全域值先前已clamp過100，疊加後又超過）。
-                    this.equipspartlist.forEach(equip => {
+                    this.equipEffectParts().forEach(equip => {
                         if (!equip.effectlist) return;
                         equip.effectlist.forEach(effect => {
                             if (!effect.Enable) return;
@@ -14096,7 +14900,7 @@
                     // 裝備屬性倍率（指定屬性）
                     const enemyElement = this.enemyattribute.elemental;
                     const skillElement = this.skilloption.AttackElementalIdx;
-                    this.equipspartlist.forEach(equip => {
+                    this.equipEffectParts().forEach(equip => {
                         if (!equip.effectlist) return;
                         equip.effectlist.forEach(effect => {
                             if (!effect.Enable) return;
@@ -14143,13 +14947,14 @@
 
                     // 僅計算裝備的技能增傷（不包含輔助技能的，已在onOption中處理）
                     var currentSkillId = this.normalizeSkillId(this.skill.id);  // 去除變異技能的括號部分
-                    this.equipspartlist.forEach(equip => {
+                    var linkedSkillIds = this.currentLinkedSkillIds();
+                    this.equipEffectParts().forEach(equip => {
                         if (!equip.effectlist) return;
                         equip.effectlist.forEach(effect => {
                             // 需要啟動才處理
                             if (effect.Enable && effect.EffectType.id === 'SkillDamagePercent' && effect.EffectNumber && effect.EffectNumber !== 0) {
-                                // 如果targetId為null/空（對所有技能生效）或匹配當前技能ID
-                                if (!effect.targetId || effect.targetId === '' || this.normalizeSkillId(effect.targetId) === currentSkillId) {
+                                // 如果targetId為null/空（對所有技能生效）或匹配當前技能ID（魔力拳另含對應的箭矢技能）
+                                if (!effect.targetId || effect.targetId === '' || linkedSkillIds.includes(this.normalizeSkillId(effect.targetId))) {
                                     this.option.EquipSkillAddDamage += Number(effect.EffectNumber);
                                 }
                             }
@@ -14158,7 +14963,7 @@
 
                     // 僅計算裝備的技能獨延（不包含輔助技能的）
                     let equipSkillCdReduction = 0;
-                    this.equipspartlist.forEach(equip => {
+                    this.equipEffectParts().forEach(equip => {
                         if (!equip.effectlist) return;
                         equip.effectlist.forEach(effect => {
                             if (effect.Enable && effect.EffectType.id === 'CDTime' && effect.EffectNumber && effect.EffectNumber !== 0) {
@@ -14169,6 +14974,19 @@
                         });
                     });
                     this.attritube['CD'] = -Math.abs(equipSkillCdReduction);
+
+                    // 目前技能的 SP 消耗（固定值；指定這個技能的才算）
+                    let equipSkillSpCost = 0;
+                    this.equipEffectParts().forEach(equip => {
+                        if (!equip.effectlist) return;
+                        equip.effectlist.forEach(effect => {
+                            if (effect.Enable && effect.EffectType.id === 'SkillSPCost' && effect.EffectNumber
+                                && effect.targetId && this.normalizeSkillId(effect.targetId) === currentSkillId) {
+                                equipSkillSpCost += Number(effect.EffectNumber);
+                            }
+                        });
+                    });
+                    this.attritube['SkillSPCost'] = equipSkillSpCost;
 
                     this.ComputeSizefix();
                     if (this.attritube['WeaponPerfection'] > 0) {
@@ -14226,7 +15044,7 @@
                     var _part = this.equipspartlist[idx];
                     // 部位本來就是空的（沒裝備名稱也沒任何詞條/卡片效果）就不用重置跟重新計算，
                     // 不然清空鍵按在空格子上也會白白觸發一次全套 API 重算
-                    if (_part.equipname === '' && _part.effectlist.length === 0) return;
+                    if (_part.equipname === '' && _part.effectlist.length === 0 && !_part.gameItem) return;
                     var _id = _part.id;
                     var _label = _part.label;
                     if (idx == 0) {
@@ -14246,8 +15064,11 @@
                             effectlist: [],
                             targetId: null,
                             targetName: null,
+                            gameItem: null,
                         })
+                    if (idx == 0) this.gameAmmo = null;
                     this.CombineEquipsAttribute();
+                    this.requestGameEquip();
                 },
                 onJumpToEquipPart(partId) {
                     if (!partId) return;
@@ -14311,8 +15132,11 @@
                                 effectlist: _.cloneDeep(this.StoreDB_Equip[_dbidx].equip.effectlist),
                                 targetId: this.StoreDB_Equip[_dbidx].equip.targetId || null,
                                 targetName: this.StoreDB_Equip[_dbidx].equip.targetName || null,
+                                gameItem: GameEquip.normalizeGameItem(this.StoreDB_Equip[_dbidx].equip.gameItem),
                             })
+                        this.lastGameWeaponSig = '';
                         this.CombineEquipsAttribute();
+                        this.requestGameEquip();
                     }
                     if (idx == 0 && this.StoreDB_Equip[_dbidx].weapon != null) {
                         this.weapon = _.cloneDeep(this.StoreDB_Equip[_dbidx].weapon);
@@ -14996,6 +15820,7 @@
                         Equip: this.equipspartlist,
                         Weapon: this.weapon,
                         SubWeapon: this.subweapon,
+                        GameAmmo: this.gameAmmo,
                         Status: this.status,
                         SkillName: this.skill.name,
                         Skill: this.skill,
@@ -15093,8 +15918,12 @@
                                 label: this.equipspartlist[eqi].label,
                                 equipname: cardnull? '':AllsetObject.Equip[eqi].equipname,
                                 effectlist: _.cloneDeep(cardnull?[]:AllsetObject.Equip[eqi].effectlist),
+                                gameItem: cardnull ? null : GameEquip.normalizeGameItem(AllsetObject.Equip[eqi].gameItem),
                             })
                     }
+                    this.gameAmmo = AllsetObject.GameAmmo && AllsetObject.GameAmmo.id ? { id: Number(AllsetObject.GameAmmo.id) } : null;
+                    this.lastGameEquipSig = '';
+                    this.lastGameWeaponSig = '';
                     this.weapon = _.cloneDeep(AllsetObject.Weapon);
                     if (this.weapon == null) this.weapon = _.cloneDeep(this.weapon_init);
                     this.subweapon = _.cloneDeep(AllsetObject.SubWeapon);
@@ -15377,7 +16206,7 @@
                     const urlParams = new URLSearchParams(window.location.search);
                     const isZeroMode = urlParams.has('zero') || window.location.href.toLowerCase().includes('zero');
                     this.isZeroMode = isZeroMode; // 設定標記
-                    if (isZeroMode) this.LoadSkillDelayData();
+                    if (isZeroMode) this.trackLoad('ui.startup.skilldelay', '技能延遲', 'skilldelaylist.lua', this.LoadSkillDelayData());
 
                     if (localStorage.getItem('StoreDB_Status')) {
                         try {
@@ -15465,10 +16294,10 @@
                     const initLoads = [];
 
                     // 初始化時載入技能資料
-                    initLoads.push(this.loadSkillsFromJSON());
+                    initLoads.push(this.trackLoad('ui.startup.skills', '技能資料', this.currentSkillFile, this.loadSkillsFromJSON()));
 
                     // 初始化時載入支援技能資料
-                    initLoads.push(this.loadSupportSkillsFromJSON());
+                    initLoads.push(this.trackLoad('ui.startup.supportskills', '輔助技能', this.currentSupportSkillFile, this.loadSupportSkillsFromJSON()));
 
                     this.DefaultDB_SupportSkill.push(
                     
@@ -15478,34 +16307,34 @@
                     this.LoadEnemyDB();
 
                     // 各版本專屬頭目資料（四轉服/樂園）非同步載入，載入完成後附加到 enemylist 後面
-                    initLoads.push(this.loadEnemyListFromJSON());
+                    initLoads.push(this.trackLoad('ui.startup.enemies', '敵人資料', isZeroMode ? 'enemylist_zero.json' : 'enemylist.json', this.loadEnemyListFromJSON()));
 
                     // 消耗品資料從 JSON 檔案載入
-                    initLoads.push(this.loadConsumablesFromJSON());
+                    initLoads.push(this.trackLoad('ui.startup.consumables', '消耗品', 'consumables.json', this.loadConsumablesFromJSON()));
 
                     // 職業資料從 JSON 檔案載入
-                    initLoads.push(this.loadClassesFromJSON());
-                    initLoads.push(this.loadClassHpSpFromJSON());
+                    initLoads.push(this.trackLoad('ui.startup.classes', '職業資料', 'classes.json', this.loadClassesFromJSON()));
+                    initLoads.push(this.trackLoad('ui.startup.classhpsp', '職業 HP/SP', 'class_hpsp.json', this.loadClassHpSpFromJSON()));
                     this.initDataLoaded = Promise.allSettled(initLoads);
                     
                     // 載入技能名稱映射
-                    this.loadSkillNameMap();
+                    this.trackLoad('ui.startup.skillnames', '技能名稱對照', 'skillnamemap.csv', this.loadSkillNameMap());
 
                     // 載入 UI 多語言對照表
-                    this.loadUITranslations();
+                    this.trackLoad('ui.startup.uitext', '介面文字', 'ui_i18n.csv', this.loadUITranslations());
 
                     // 載入技能名稱多語言對照表
-                    this.loadSkillTranslations();
+                    this.trackLoad('ui.startup.skilli18n', '技能名稱翻譯', 'skill_i18n.csv', this.loadSkillTranslations());
 
                     // 載入職業階段名稱多語言對照表（主選單職業下拉、技能樹左欄共用）
-                    this.loadJobTranslations();
+                    this.trackLoad('ui.startup.jobi18n', '職業名稱翻譯', 'skilltree_job_i18n.csv', this.loadJobTranslations());
 
                     // 載入消耗品/怪物名稱多語言對照表
-                    this.loadConsumableTranslations();
-                    this.loadEnemyTranslations();
+                    this.trackLoad('ui.startup.consumablei18n', '消耗品名稱翻譯', 'consumable_i18n.csv', this.loadConsumableTranslations());
+                    this.trackLoad('ui.startup.enemyi18n', '敵人名稱翻譯', 'enemy_i18n.csv', this.loadEnemyTranslations());
 
                     // 更新日誌從 JSON 檔案載入
-                    this.loadUpdateLogsFromJSON();
+                    this.trackLoad('ui.startup.updatelog', '更新日誌', 'update_logs.json', this.loadUpdateLogsFromJSON());
 
                     this.KeywordReplaceList.push(
                         { key: 'STR', str1: 'STR', str2: 'this.status_total.STR', description: '代入總STR' },
@@ -16119,6 +16948,9 @@
                 async confirmZeroRegion() {
                     this.settings.zeroRegion = this.pendingZeroRegion;
                     await this.reloadSkills();
+                    this.startGameDataLoad();
+                    this.lastGameEquipSig = '';
+                    this.requestGameEquip();
                 },
 
                 // 載入消耗品 JSON 檔案
@@ -16483,11 +17315,11 @@
                             const parsed = JSON.stringify(this.CurrentUpdateVersion);
                             localStorage.setItem('CurrentUpdateVersion', parsed);
                         }
-                        this.TogglePanel('UpdateLogDialog');    //always open
+                        this.openWelcomeAfterStartup();    //always open（開頁載入畫面結束後才出現）
                     } catch (e) {
                         console.log("catch e:" + e);
                         // 如果發生錯誤，仍然要開啟對話框
-                        this.TogglePanel('UpdateLogDialog');
+                        this.openWelcomeAfterStartup();
                     }
                 },
 
@@ -16850,7 +17682,7 @@
                     const effectsMap = new Map();
                     
                     // 歷遍每個裝備
-                    this.equipspartlist.forEach(equip => {
+                    this.equipEffectParts().forEach(equip => {
                         if (!equip.effectlist) return;
                         
                         // 歷遍每個效果
@@ -16877,6 +17709,15 @@
                                         unit: '%',
                                         targetId: targetId
                                     });
+                                }
+                            } else if (effect.EffectType.id === 'SkillSPCost' && effect.EffectNumber && effect.targetId) {
+                                const targetId = effect.targetId;
+                                const key = `${targetId}_SkillSPCost`;
+                                if (effectsMap.has(key)) {
+                                    effectsMap.get(key).value += Number(effect.EffectNumber);
+                                } else {
+                                    effectsMap.set(key, { skillName: this.getTargetSkillLabel(targetId), type: 'SP消耗',
+                                        value: Number(effect.EffectNumber), unit: 'SP', targetId });
                                 }
                             } else if (effect.EffectType.id === 'CDTime' && effect.EffectNumber && effect.EffectNumber !== 0) {
                                 // 生成唯一key: targetId_CDTime
@@ -16914,8 +17755,108 @@
                     }));
                 },
                 // 裝備區塊快速跳轉下拉選單選項：只列出有獨立標籤的部位（不含卡片欄位）
+                // 遊戲道具資料版本：TwRO / twROZ / ROZ:Global
+                gameEquipVersion() {
+                    if (!this.isZeroMode) return 'twro';
+                    return this.settings.zeroRegion === 'global' ? 'roz-global' : 'twroz';
+                },
+                // RO 版有階級（D/C/B/A，腳本用 GetEquipGradeLevel）；Zero 目前沒有
+                // 技能區的技能效果：目前技能吃得到的（指定目前技能、全部技能、輔助技能給的）顯示在上面，其他技能的收起來
+                skillEffectsSplit() {
+                    const linked = this.currentLinkedSkillIds();
+                    const current = [], others = [];
+                    this.equipmentSkillEffects.forEach(e => {
+                        const isCurrent = !e.targetId || linked.includes(this.normalizeSkillId(e.targetId));
+                        (isCurrent ? current : others).push(e);
+                    });
+                    return { current, others };
+                },
+                gameAllVersions() {
+                    return GameEquip.ALL_VERSIONS;
+                },
+                userItemInfoVersions() {
+                    return GameEquip.ALL_VERSIONS.filter(v => GameEquip.USER_ITEMINFO_VERSIONS.includes(v.key));
+                },
+                startupVersionLabel() {
+                    return this.isZeroMode ? (this.settings.zeroRegion === 'global' ? 'GlobalROZero' : 'TwROZero') : 'TwRO';
+                },
+                gameShowGrade() {
+                    return this.gameEquipVersion === 'twro';
+                },
+                gameItemEnabled() {
+                    return GameEquip.GAME_ITEM_VERSIONS.includes(this.gameEquipVersion);
+                },
+                // 裝備區主列表要顯示的部位（服飾 4 格排在一起；33~35 是後來加在陣列尾端的服飾部位）
+                mainEquipPartIndexes() {
+                    const list = [2, 3, 4, 5, 6, 7, 8, 9, 10, 36, 37, 38, 39, 40, 11, 33, 34, 35];
+                    if (this.hasLegacyCardSet()) list.push(12);
+                    list.push(13);
+                    return list;
+                },
+                // 主手資訊卡：Zero 模式、主手選了遊戲道具武器時才顯示（取代原本的手動輸入欄位）
+                gameMainWeaponCard() {
+                    const g = this.equipspartlist[0].gameItem;
+                    const w = this.gameEquipWeapons().right;
+                    if (!this.gameItemEnabled || !g || !g.id || !w) return null;
+                    const tid = this.weapon.type.id;
+                    let ammoLabel = '';
+                    if (this.gameAmmo && this.gameAmmo.id) {
+                        ammoLabel = this.isGunType(tid) ? this.t('ui.equip.bulletatk', '子彈ATK') : this.t('ui.equip.arrowatk', '箭矢ATK');
+                    }
+                    return {
+                        kind: 'weapon', showSizeTable: true,
+                        typeLabel: this.t(tid, this.weapon.type.label),
+                        elementLabel: this.gameElementLabel(w.element),
+                        level: w.level, refine: g.refine,
+                        gradeLabel: g.grade ? ['', 'D', 'C', 'B', 'A'][g.grade] : '',
+                        atk: this.weapon.ATK, matk: this.weapon.MATK,
+                        refineAtk: this.weapon.refineatk, refineMatk: this.weapon.refinematk - (this.subweapon.refinematk || 0),
+                        overRefine: this.weapon.refineatk2,
+                        ammoLabel, ammoName: ammoLabel ? this.gameItemName(this.gameAmmo.id) : '',
+                        ammoAtk: this.isGunType(tid) ? this.weapon.BulletATK : this.weapon.ArrowATK,
+                        weight: this.weapon.Weight,
+                    };
+                },
+                // 副手資訊卡：武器或盾牌
+                gameSubWeaponCard() {
+                    const g = this.equipspartlist[1].gameItem;
+                    if (!this.gameItemEnabled || !g || !g.id || !this.gameEquipResult) return null;
+                    const w = this.gameEquipWeapons().left;
+                    if (w) {
+                        const wt = this.subweapon.weapontype || {};
+                        return {
+                            kind: 'weapon', typeLabel: this.t(wt.id, wt.label), elementLabel: this.gameElementLabel(w.element),
+                            level: w.level, refine: g.refine, atk: this.subweapon.ATK, matk: this.subweapon.MATK,
+                            refineAtk: 0, refineMatk: this.subweapon.refinematk, weight: '-',
+                        };
+                    }
+                    return { kind: 'shield', typeLabel: this.t('subhand_1', '盾牌'), level: 0, refine: g.refine, weight: this.subweapon.ShieldWeight };
+                },
+                gameEquipAmmoRows() {
+                    return this.gameEquipRowsFor('ammo', u => u.source && u.source.kind === 'ammo');
+                },
+                // 圓環快速跳轉的兩圈：內圈主要裝備（主手~飾品），外圈其他（影子、服飾 4 格、套卡、自訂、寵物、石碑）
+                radialJumpInner() {
+                    const acc = { acc1: this.t('ui.radial.accr', '飾品右'), acc2: this.t('ui.radial.accl', '飾品左') };
+                    return this.equipspartlist.slice(0, 10).map(p => ({ id: p.id, label: acc[p.id] || this.t(p.id, p.label) }));
+                },
+                // 外圈：跟內圈逐格對齊（主手→影子手套、副手→影子盾牌、頭飾/頭中/頭下→服飾頭上/中/下、
+                // 衣服→影子衣服、披肩→服飾斗篷、靴子→影子戰靴、飾品右→影子耳環、飾品左→影子墜子）
+                radialJumpOuter() {
+                    const part = i => ({ id: this.equipspartlist[i].id, label: this.t(this.equipspartlist[i].id, this.equipspartlist[i].label) });
+                    return [part(36), part(38), part(11), part(33), part(34), part(10), part(35), part(37), part(39), part(40)];
+                },
+                // 第三圈（右側 1/4 圓）：套裝效果、石碑、寵物、自訂（舊存檔還有套卡內容時也放這裡）
+                radialJumpExtra() {
+                    const part = i => ({ id: this.equipspartlist[i].id, label: this.t(this.equipspartlist[i].id, this.equipspartlist[i].label) });
+                    const out = [];
+                    if (this.gameItemEnabled) out.push({ id: 'gamesets', label: this.t('ui.gameitem.setarea', '套裝效果') });
+                    out.push(part(29), part(28), part(13));
+                    if (this.hasLegacyCardSet()) out.push(part(12));
+                    return out;
+                },
                 equipJumpOptions() {
-                    return [...this.equipspartlist.slice(0, 14), ...this.equipspartlist.slice(28, 30)];
+                    return [...this.equipspartlist.slice(0, 12), ...this.equipspartlist.slice(33, 36), ...this.equipspartlist.slice(12, 14), ...this.equipspartlist.slice(28, 30)];
                 },
                 // 裝備清單彈窗的部位篩選（單選下拉）。底層 StoreDB_EquipFliterGroup 維持陣列
                 // 是為了不動到 onFliterEquipPart() 既有的篩選/排序邏輯。
@@ -16947,10 +17888,20 @@
                 this.historyRedo = [];
                 this.historyCurrent = null;
                 this.historyApplying = false;
+                // 部位的 gameItem 欄位要先建立成響應式（舊的部位物件沒有這個 key）
+                this.equipspartlist.forEach((p, i) => {
+                    if (!Object.prototype.hasOwnProperty.call(p, 'gameItem')) this.$set(this.equipspartlist[i], 'gameItem', null);
+                });
+                this._gameItemNameMap = new Map();
                 this.loadSettings();
                 this.applyTheme();
-                this.loadWelcomeContent();
+                this._startupWaits = [];
+                this.trackLoad('ui.startup.welcome', '歡迎畫面內容', 'welcome_usage.txt', this.loadWelcomeContent());
                 this.LoadDB();
+                this._startupWaits.push(this.startGameDataLoad());
+                this.loadGameDataDates();
+                this.loadUserItemInfoMeta();
+                this.finishStartup();
                 this.attritube_init = Object.assign({}, this.attritube);
                 this.status_add_init = Object.assign({}, this.status_add);
                 this.status_job_init = Object.assign({}, this.status_job);

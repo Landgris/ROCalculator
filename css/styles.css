@@ -1634,3 +1634,207 @@ body.el-popup-parent--hidden {
 @media (max-width: 600px) {
     .qc-panel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; height: 70vh; }
 }
+
+/* ===== 遊戲道具選裝（js/game_equip.js） ===== */
+.game-item-picker { padding: 2px 4px; }
+.game-item-picker .game-item-slots .el-col { margin-bottom: 2px; }
+.game-item-id { float: right; margin-left: 12px; color: var(--input-text); opacity: 0.6; font-size: 12px; }
+.game-equip-summary { padding: 4px 6px; margin-top: 4px; }
+.game-equip-note { font-size: 12px; padding: 2px 4px; opacity: 0.8; }
+.game-equip-error { font-size: 12px; padding: 2px 4px; color: #f56c6c; }
+.game-equip-unmapped { font-size: 12px; padding: 2px 4px; border-top: 1px dashed var(--border-color); display: flex; gap: 6px; }
+.game-equip-unmapped-name { flex: 0 0 auto; font-weight: bold; }
+.game-equip-unmapped-text { flex: 1 1 auto; word-break: break-all; opacity: 0.85; }
+.game-item-effects { padding: 0 4px; }
+.game-item-unmapped-row { font-size: 12px; opacity: 0.75; text-align: left; padding: 2px 4px; word-break: break-all; }
+.game-item-with-btn { display: flex; align-items: center; gap: 2px; }
+.game-item-with-btn .el-select { flex: 1 1 auto; min-width: 0; }
+.game-item-desc-btn.el-button--mini { padding: 5px 6px; flex: 0 0 auto; }
+.game-desc-window { position: fixed; width: 320px; max-height: 60vh; display: flex; flex-direction: column;
+    background: var(--dialog-bg); color: var(--text-color); border: 1px solid var(--border-color);
+    border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); font-size: 13px; }
+.game-desc-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; cursor: move;
+    background: var(--dialog-header-bg); color: var(--dialog-header-text); border-radius: 6px 6px 0 0; user-select: none; touch-action: none; }
+.game-desc-header .game-item-id { color: var(--dialog-header-text); }
+.game-desc-title { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-desc-close { cursor: pointer; font-size: 16px; margin-left: 8px; }
+.game-desc-body { padding: 8px 10px; overflow-y: auto; line-height: 1.6; }
+.game-desc-line { word-break: break-all; }
+.game-desc-loading { opacity: 0.7; }
+
+/* 武器資訊卡（遊戲道具武器/盾牌，唯讀） */
+.game-weapon-card { margin: 4px; padding: 8px 10px; border-radius: 8px; background: var(--row-bg);
+    border: 1px solid var(--border-color); box-shadow: inset 3px 0 0 var(--panel-accent-dark); }
+.gwc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+.gwc-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.gwc-chip { font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 10px;
+    background: var(--panel-accent); color: var(--text-color); white-space: nowrap; }
+.gwc-chip-type { background: var(--panel-accent-dark); color: #fff; font-weight: bold; }
+.gwc-refine { font-size: 22px; font-weight: bold; color: var(--panel-accent-dark); letter-spacing: 1px; }
+.gwc-refine-zero { opacity: 0.4; }
+.gwc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.gwc-stat { padding: 4px 8px; border-radius: 6px; background: var(--panel-bg); }
+.gwc-stat-label { font-size: 11px; opacity: 0.7; }
+.gwc-stat-value { font-size: 16px; font-weight: bold; font-variant-numeric: tabular-nums; }
+.gwc-stat-sub { font-size: 11px; opacity: 0.6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gwc-foot { margin-top: 6px; text-align: right; }
+.game-item-set-row { font-size: 12px; padding: 2px 6px; color: #3a9d5d; font-weight: bold; text-align: left; }
+:root[data-theme="dark"] .game-item-set-row { color: #6fcf8f; }
+.game-item-effects .game-item-set-line { height: auto !important; line-height: 1.5 !important; padding: 2px 0; }
+.game-item-effects .game-item-from-set { box-shadow: inset 3px 0 0 #3a9d5d; background: rgba(58, 157, 93, 0.06); }
+:root[data-theme="dark"] .game-item-effects .game-item-from-set { box-shadow: inset 3px 0 0 #6fcf8f; background: rgba(111, 207, 143, 0.08); }
+
+/* 遊戲道具資料載入進度 */
+.game-data-loader { position: fixed; right: 16px; bottom: 44px; z-index: 3500; width: 300px; padding: 10px 12px;
+    background: var(--dialog-bg); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); font-size: 12px; animation: gdl-in 0.25s ease-out; transition: opacity 0.4s, transform 0.4s; }
+.game-data-loader.gdl-leaving { opacity: 0; transform: translateY(8px); }
+@keyframes gdl-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.gdl-row + .gdl-row { margin-top: 10px; }
+.gdl-line { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px; }
+.gdl-label b { font-weight: 600; letter-spacing: 0.2px; }
+.gdl-sub { margin-left: 6px; opacity: 0.6; }
+.gdl-status { font-variant-numeric: tabular-nums; opacity: 0.8; min-width: 32px; text-align: right; }
+.gdl-done .gdl-status { color: #3a9d5d; opacity: 1; font-size: 14px; }
+.gdl-error .gdl-status { color: #f56c6c; opacity: 1; font-size: 14px; }
+.gdl-track { position: relative; height: 3px; border-radius: 3px; background: var(--panel-accent); overflow: hidden; }
+.gdl-bar { height: 100%; border-radius: 3px; background: var(--panel-accent-dark); transition: width 0.2s ease-out, background-color 0.3s; }
+.gdl-done .gdl-bar { background: #3a9d5d; }
+.gdl-error .gdl-bar { background: #f56c6c; width: 100% !important; }
+.gdl-indeterminate { position: absolute; width: 35%; animation: gdl-slide 1.1s ease-in-out infinite; }
+@keyframes gdl-slide { from { left: -35%; } to { left: 100%; } }
+:root[data-theme="dark"] .gdl-done .gdl-status, :root[data-theme="dark"] .gdl-done .gdl-bar { color: #6fcf8f; background-color: transparent; }
+:root[data-theme="dark"] .gdl-done .gdl-bar { background: #6fcf8f; }
+
+/* 圓環快速跳轉（js/radial_jump.js） */
+body.radial-open, body.radial-open * { user-select: none !important; cursor: default; }
+.radial-jump { position: fixed; z-index: 4000; pointer-events: none; animation: rj-in 0.14s ease-out; }
+@keyframes rj-in { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
+.radial-jump svg { overflow: visible; filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.28)); }
+.rj-wedge path { fill: var(--dialog-bg); stroke: var(--border-color); stroke-width: 1; opacity: 0.96; transition: fill 0.08s; }
+.rj-outer path { fill: var(--panel-bg); }
+.rj-wedge text { fill: var(--text-color); font-size: 13px; font-weight: 600; }
+.rj-outer text { font-size: 12px; font-weight: 500; }
+.rj-wedge.rj-hover path { fill: var(--panel-accent-dark); stroke: var(--panel-accent-dark); opacity: 1; }
+.rj-wedge.rj-hover text { fill: #fff; }
+.rj-center { fill: var(--panel-accent-dark); opacity: 0.95; }
+.rj-center-cancel { fill: var(--panel-accent); }
+.rj-center-text { fill: #fff; font-size: 13px; font-weight: bold; }
+.rj-center-cancel + .rj-center-text { fill: var(--text-color); font-weight: normal; font-size: 12px; }
+.equip-jump-hint { font-size: 12px; line-height: 1.5; padding: 4px 6px; border-radius: 6px; opacity: 0.75;
+    background: var(--row-bg); border: 1px dashed var(--border-color); cursor: grab; user-select: none; }
+.equip-jump-hint i { margin-right: 4px; color: var(--panel-accent-dark); }
+.game-item-set-link { cursor: pointer; }
+.game-item-set-link:hover { text-decoration: underline; }
+.game-set-block + .game-set-block { border-top: 1px dashed var(--border-color); margin-top: 2px; padding-top: 2px; }
+.game-set-empty { text-align: center; padding: 6px 0 8px; }
+.rj-extra path { fill: var(--row-bg); }
+.rj-extra text { font-size: 12px; font-weight: 500; }
+.rj-wedge.rj-empty path { fill: var(--panel-bg); opacity: 0.35; stroke-dasharray: 3 3; }
+/* 圓環開啟時把後面的頁面壓暗＋輕微模糊，圓環才不會跟後面的面板混在一起 */
+body.radial-open::after { content: ''; position: fixed; inset: 0; z-index: 3999; pointer-events: none;
+    background: rgba(0, 0, 0, 0.12); backdrop-filter: blur(1.5px); animation: rj-scrim 0.14s ease-out; }
+@keyframes rj-scrim { from { opacity: 0; } to { opacity: 1; } }
+/* 夜間：背景壓更暗、圓環本體提亮一階、外圈加淡藍光暈 */
+:root[data-theme="dark"] body.radial-open::after { background: rgba(0, 0, 0, 0.5); }
+:root[data-theme="dark"] .radial-jump svg {
+    filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.35)) drop-shadow(0 0 16px rgba(90, 140, 210, 0.45)) drop-shadow(0 10px 26px rgba(0, 0, 0, 0.7)); }
+:root[data-theme="dark"] .rj-wedge path { fill: #3b3f47; stroke: #5a616d; opacity: 1; }
+:root[data-theme="dark"] .rj-outer path { fill: #34383f; }
+:root[data-theme="dark"] .rj-extra path { fill: #2f3d4c; }
+:root[data-theme="dark"] .rj-wedge.rj-empty path { fill: #34383f; opacity: 0.45; }
+:root[data-theme="dark"] .rj-wedge.rj-hover path { fill: #5584c6; stroke: #8fb4ea; }
+:root[data-theme="dark"] .rj-center-cancel { fill: #4a4f58; }
+
+/* 裝備查詢 */
+.game-search-dialog .el-dialog__body { padding-top: 10px; }
+.gs-list { margin-top: 10px; max-height: 62vh; overflow-y: auto; }
+.gs-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-bottom: 1px solid var(--border-color); }
+.gs-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-row .game-item-id { float: none; margin: 0; }
+.gs-slot { font-size: 12px; padding: 0 6px; border-radius: 8px; background: var(--panel-accent); white-space: nowrap; }
+.gs-section { margin: 10px 0 2px; font-size: 12px; font-weight: bold; color: #3a9d5d; }
+.gs-set-icon { color: #3a9d5d; }
+.gs-set-members { white-space: normal; }
+.gs-member { cursor: pointer; }
+.gs-member + .gs-member::before { content: ' + '; opacity: 0.5; cursor: default; }
+.gs-member:hover { text-decoration: underline; }
+.gs-empty { padding: 16px; text-align: center; opacity: 0.6; }
+:root[data-theme="dark"] .gs-section, :root[data-theme="dark"] .gs-set-icon { color: #6fcf8f; }
+/* 技能資訊卡（沿用武器資訊卡樣式） */
+.skill-info-card { margin: 4px 2px; }
+.skill-info-card .skill-hit { display: flex; align-items: baseline; gap: 6px; cursor: help; }
+.skill-info-card .skill-hit-label { font-size: 11px; opacity: 0.7; }
+.skill-info-card .gwc-stat-value small { font-size: 11px; font-weight: normal; opacity: 0.7; }
+
+/* 精煉輸入（+10 顯示） */
+.refine-input { position: relative; width: 100%; }
+.refine-input .el-input__inner { padding-right: 22px; text-align: center; font-weight: 600; }
+.refine-input-arrows { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 18px; display: flex; flex-direction: column;
+    border-left: 1px solid var(--border-color); }
+.refine-input-arrows i { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 10px; cursor: pointer; opacity: 0.6; }
+.refine-input-arrows i:hover { opacity: 1; color: var(--panel-accent-dark); }
+.refine-input-arrows i + i { border-top: 1px solid var(--border-color); }
+/* 設定頁：裝備資料日期 */
+.settings-data-dates { padding: 8px 6px; font-size: 13px; }
+.settings-data-dates > div { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; }
+.sdd-label { font-weight: 600; }
+.sdd-sub { opacity: 0.6; font-size: 12px; flex: 1; }
+.sdd-date { font-variant-numeric: tabular-nums; }
+
+/* 開頁載入畫面（置中） */
+.gdl-overlay { position: fixed; inset: 0; z-index: 5000; display: flex; align-items: center; justify-content: center;
+    background: var(--page-bg); transition: opacity 0.4s; }
+.gdl-overlay.gdl-leaving { opacity: 0; }
+.game-data-loader.gdl-centered { position: static; width: 380px; max-width: calc(100vw - 32px); padding: 18px 20px 16px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.16); animation: gdl-in 0.3s ease-out; }
+.gdl-centered .gdl-row + .gdl-row { margin-top: 8px; }
+.gdl-title { display: flex; align-items: baseline; gap: 8px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border-color); }
+.gdl-title > span:first-child { font-size: 18px; font-weight: bold; letter-spacing: 1px; }
+.gdl-title-sub { font-size: 12px; opacity: 0.6; }
+.gdl-count { margin-left: auto; font-size: 12px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.gdl-done .gdl-status i { animation: gdl-pop 0.25s ease-out; }
+@keyframes gdl-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+table.settings-data-dates { width: 100%; border-collapse: collapse; margin: 6px 0 4px; font-size: 13px; }
+table.settings-data-dates th { font-size: 11px; font-weight: 600; opacity: 0.6; text-align: left; padding: 2px 6px; }
+table.settings-data-dates td { padding: 4px 6px; border-top: 1px solid var(--border-color); }
+table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weight: 600; }
+.sdd-tag { margin-left: 6px; font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--panel-accent-dark); color: #fff; font-weight: normal; }
+.sdd-none { opacity: 0.5; }
+
+/* 設定：使用者上傳的 iteminfo（Global 語言） */
+.settings-user-iteminfo { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 6px; font-size: 13px; }
+.sui-title { font-weight: 600; margin-bottom: 4px; }
+.sui-status { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.sui-file { font-weight: 600; word-break: break-all; }
+.sui-sub, .sui-hint { font-size: 11px; opacity: 0.65; }
+.sui-actions { display: flex; gap: 6px; margin-bottom: 4px; }
+.sui-actions .el-button + .el-button { margin-left: 0; }
+
+/* 技能區：其他技能的效果（收合、小字） */
+.skill-effect-others { margin: 2px 4px 4px; font-size: 12px; }
+.seo-toggle { cursor: pointer; opacity: 0.65; padding: 3px 4px; user-select: none; }
+.seo-toggle:hover { opacity: 1; }
+.seo-list { padding: 2px 4px 4px 18px; opacity: 0.8; }
+.seo-row { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; border-bottom: 1px dashed var(--border-color); }
+.seo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seo-value { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+
+/* 屬性色：技能「攻擊屬性」與敵方「屬性等級」那一列依屬性變色（前端屬性 id：0無 1火 2水 3風 4地 5毒 6聖 7暗 8念 9不死） */
+.el-row.statusbox.elem-tint { transition: background-color 0.25s, box-shadow 0.25s; }
+.el-row.statusbox.elem-1 { --elem: #e5533d; }
+.el-row.statusbox.elem-2 { --elem: #3a86d6; }
+.el-row.statusbox.elem-3 { --elem: #2fae8a; }
+.el-row.statusbox.elem-4 { --elem: #b07a3a; }
+.el-row.statusbox.elem-5 { --elem: #8f4fc9; }
+.el-row.statusbox.elem-6 { --elem: #d9a400; }
+.el-row.statusbox.elem-7 { --elem: #5b4a8a; }
+.el-row.statusbox.elem-8 { --elem: #3fb6c9; }
+.el-row.statusbox.elem-9 { --elem: #6f7f5f; }
+.el-row.statusbox.elem-tint:not(.elem-0) {
+    background-color: color-mix(in srgb, var(--elem) 16%, var(--panel-bg)) !important;
+    box-shadow: inset 4px 0 0 var(--elem);
+}
+:root[data-theme="dark"] .el-row.statusbox.elem-tint:not(.elem-0) {
+    background-color: color-mix(in srgb, var(--elem) 24%, var(--panel-bg)) !important;
+}
