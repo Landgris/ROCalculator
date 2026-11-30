@@ -1534,8 +1534,8 @@ body.el-popup-parent--hidden {
    裝備格本身有 bg-purple / bg-purple-light 背景（亮暗模式各不同），疊色層才能在閃完後
    完整回到原本的背景，也不用知道原本是什麼顏色。pointer-events:none 不擋點擊。 */
 @keyframes equip-jump-flash {
-    0%, 50%, 100% { opacity: 0; }
-    15%, 65%      { opacity: 1; }
+    0%, 100% { opacity: 0; }
+    30%      { opacity: 1; }
 }
 .equip-jump-flash {
     position: relative;
@@ -1581,7 +1581,7 @@ body.el-popup-parent--hidden {
     background: rgba(64, 158, 255, 0.35);
     pointer-events: none;
     opacity: 0;
-    animation: equip-jump-flash 1.6s ease-in-out;
+    animation: equip-jump-flash 1s ease-in-out;
 }
 
 /* ===== 快速比較（js/quick_compare.js） ===== */
