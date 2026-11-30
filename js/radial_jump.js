@@ -2,10 +2,11 @@
  * 圓環快速跳轉（radial menu）：在指定區域的空白處「左鍵按住」0.2 秒，以游標為中心跳出圓環，
  * 移到某個區塊上放開就觸發 select 事件；在中心放開或按 Esc 取消。手機長按同樣可用。
  *
- * 三圈：
- *   inner：一整圈
- *   outer：一整圈，跟 inner 同樣格數、逐格對齊（傳 null 代表該位置留空、不能選）
- *   extra：第三圈，只佔右側 1/4 圓（45°~135°），放其他項目
+ * 圈數：
+ *   inner：一整圈（傳 null 代表該位置留空：不畫、不能選）
+ *   outer：一整圈，跟 inner 同樣格數、逐格對齊
+ *   extra：第三圈（選用），只佔右側 1/4 圓（45°~135°）
+ *   start-steps：第 0 格的起點往逆時針偏幾格（0.5 = 第 0 格置中在正上方；1 = 第 0、1 格分在正上方兩側）
  *
  * 按在輸入框、下拉、按鈕、勾選框等可操作元件上不會觸發，避免影響原本的操作。
  *
@@ -17,10 +18,11 @@
     const HOLD_MS = 200;
     const MOVE_CANCEL_PX = 8;
     const ARM_PX = 10;
-    const R_CENTER = 46;     // 中心取消區半徑
-    const R_INNER = 132;     // 內圈外緣
-    const R_OUTER = 210;     // 外圈外緣
-    const R_EXTRA = 282;     // 第三圈外緣
+    const R_CENTER = 50;     // 中心取消區半徑
+    const R_INNER = 165;     // 內圈外緣（14 等份，比 10 等份時加大）
+    const R_OUTER = 262;     // 外圈外緣
+    const R_EXTRA = 334;     // 第三圈外緣
+    const SUB_PX = 10.5;     // 裝備名稱小字的字寬
     const RING_GAP = 4;
     const GAP_DEG = 1.2;     // 區塊之間的縫
     const EXTRA_START = 45, EXTRA_SPAN = 90; // 第三圈：右側 1/4 圓
@@ -30,6 +32,18 @@
     const rad = (deg) => (deg - 90) * Math.PI / 180; // 0 度在正上方，順時針
     const pt = (r, deg) => [Math.cos(rad(deg)) * r, Math.sin(rad(deg)) * r];
 
+    // 小字依 wedge 寬度截斷：中日韓字算 1、其他算 0.55
+    function fitText(str, units) {
+        if (!str) return '';
+        let w = 0, out = '';
+        for (const ch of str) {
+            w += /[⺀-￯]/.test(ch) ? 1 : 0.55;
+            if (w > units) return out.replace(/\s+$/, '') + '…';
+            out += ch;
+        }
+        return out;
+    }
+
     function wedgePath(r0, r1, a0, a1) {
         const [x0, y0] = pt(r1, a0), [x1, y1] = pt(r1, a1), [x2, y2] = pt(r0, a1), [x3, y3] = pt(r0, a0);
         const large = a1 - a0 > 180 ? 1 : 0;
@@ -37,17 +51,35 @@
     }
 
     // 一圈的區塊：start = 第一格的起始角度，span = 這一圈佔的角度
+    // 文字水平可用寬度：上下方的格子受弧長限制，左右兩側的格子受圈的厚度限制
+    function textRoom(r0, r1, mid, step) {
+        const arc = 2 * Math.PI * ((r0 + r1) / 2) * step / 360, depth = r1 - r0;
+        const a = rad(mid) + Math.PI / 2; // 0 = 正上方
+        return Math.max(arc * Math.abs(Math.cos(a)) + depth * Math.abs(Math.sin(a)), 40) - 10;
+    }
+
+    // 一圈的區塊：start = 第一格的起始角度，span = 這一圈佔的角度。
+    // 項目可帶 span: n 佔 n 格（例：套裝效果一次佔兩格）；null = 留空一格
     function ringLayout(items, r0, r1, start, span) {
-        const n = items.length;
-        if (!n) return { start, span, step: 0, wedges: [] };
-        const step = span / n;
-        const wedges = items.map((it, i) => {
-            const a0 = start + i * step + GAP_DEG / 2, a1 = start + (i + 1) * step - GAP_DEG / 2;
-            const [lx, ly] = pt((r0 + r1) / 2, start + (i + 0.5) * step);
-            return { key: (it && it.id) || ('empty-' + i), id: it ? it.id : null, label: it ? it.label : '', empty: !it,
+        const slots = items.reduce((n, it) => n + ((it && it.span) || 1), 0);
+        if (!slots) return { start, span, step: 0, wedges: [], slotMap: [] };
+        const step = span / slots;
+        const wedges = [], slotMap = [];
+        let at = 0;
+        items.forEach((it, i) => {
+            const n = (it && it.span) || 1;
+            const a0 = start + at * step + GAP_DEG / 2, a1 = start + (at + n) * step - GAP_DEG / 2;
+            const mid = start + (at + n / 2) * step;
+            const [lx, ly] = pt(r0 + (r1 - r0) * 0.56, mid); // 文字稍微偏外側：越外面弧越寬
+            const subUnits = textRoom(r0, r1, mid, step * n) / SUB_PX;
+            const w = { key: (it && it.id) || ('empty-' + i), id: it ? it.id : null, label: it ? it.label : '', empty: !it,
+                sub: it ? fitText(it.sub, subUnits) : '', full: it && it.sub ? it.sub : '',
                 path: wedgePath(r0, r1, a0, a1), lx, ly };
+            wedges.push(w);
+            for (let k = 0; k < n; k++) slotMap.push(w);
+            at += n;
         });
-        return { start, span, step, wedges };
+        return { start, span, step, wedges, slotMap };
     }
 
     Vue.component('radial-jump-menu', {
@@ -56,6 +88,9 @@
             inner: { type: Array, default: () => [] },
             outer: { type: Array, default: () => [] },
             extra: { type: Array, default: () => [] },
+            startSteps: { type: Number, default: 0.5 },
+            // 選用：detail(id) → { title, lines: [{ text, kind }] }，顯示在外圈正上方兩格（該處的 outer 項目要傳 null）
+            detail: { type: Function, default: null },
             t: { type: Function, required: true },
         },
         data() {
@@ -63,15 +98,36 @@
         },
         computed: {
             // 整圈的第一格置中在正上方
-            innerRing() { const s = 360 / Math.max(this.inner.length, 1); return ringLayout(this.inner, R_CENTER + RING_GAP, R_INNER, -s / 2, 360); },
-            outerRing() { const s = 360 / Math.max(this.outer.length, 1); return ringLayout(this.outer, R_INNER + RING_GAP, R_OUTER, -s / 2, 360); },
+            innerRing() { const s = 360 / Math.max(this.inner.reduce((n, it) => n + ((it && it.span) || 1), 0), 1); return ringLayout(this.inner, R_CENTER + RING_GAP, R_INNER, -s * this.startSteps, 360); },
+            outerRing() { const s = 360 / Math.max(this.outer.reduce((n, it) => n + ((it && it.span) || 1), 0), 1); return ringLayout(this.outer, R_INNER + RING_GAP, R_OUTER, -s * this.startSteps, 360); },
             extraRing() { return ringLayout(this.extra, R_OUTER + RING_GAP, R_EXTRA, EXTRA_START, EXTRA_SPAN); },
             hoverLabel() {
                 const all = [...this.innerRing.wedges, ...this.outerRing.wedges, ...this.extraRing.wedges];
                 const w = all.find(x => x.id && x.id === this.hover);
                 return w ? w.label : this.t('ui.radial.cancel', '放開取消');
             },
-            size() { return R_EXTRA * 2 + 8; },
+            // 外圈正上方兩格的「詳細」區
+            detailBox() {
+                if (!this.detail) return null;
+                const step = 360 / Math.max(this.outer.length, 1);
+                const r0 = R_INNER + RING_GAP, r1 = R_OUTER;
+                const info = this.hover ? this.detail(this.hover) : null;
+                const LINE = 15, MAX = 5;
+                const out = [];
+                if (info) {
+                    out.push({ text: fitText(info.title, 13), kind: 'title' });
+                    const rest = info.lines || [];
+                    const room = MAX - 1;
+                    rest.slice(0, rest.length > room ? room - 1 : room).forEach(l => out.push({ text: fitText(l.text, 14), kind: l.kind }));
+                    if (rest.length > room) out.push({ text: '… +' + (rest.length - room + 1), kind: 'note' });
+                } else {
+                    out.push({ text: this.t('ui.radial.detailhint', '移到部位上查看詳細'), kind: 'hint' });
+                }
+                const top = -(r1 + r0) / 2 - (out.length - 1) * LINE / 2 - 4;
+                return { path: wedgePath(r0, r1, -step + GAP_DEG / 2, step - GAP_DEG / 2),
+                    lines: out.map((l, i) => Object.assign(l, { y: top + i * LINE })) };
+            },
+            size() { return (this.extra.length ? R_EXTRA : R_OUTER) * 2 + 8; },
         },
         mounted() {
             this._onDown = (e) => this.onDown(e);
@@ -125,7 +181,7 @@
                 let rel = (deg - ring.start) % 360;
                 if (rel < 0) rel += 360;
                 if (rel >= ring.span) return null;
-                const w = ring.wedges[Math.floor(rel / ring.step)];
+                const w = ring.slotMap[Math.floor(rel / ring.step)];
                 return w && !w.empty ? w.id : null;
             },
             track(x, y) {
@@ -185,15 +241,22 @@
   <svg :width="size" :height="size" :viewBox="(-size / 2) + ' ' + (-size / 2) + ' ' + size + ' ' + size">
     <g v-for="w in extraRing.wedges" :key="'e' + w.key" class="rj-wedge rj-extra" :class="{ 'rj-hover': w.id && hover === w.id }">
       <path :d="w.path"></path>
-      <text :x="w.lx" :y="w.ly" text-anchor="middle" dominant-baseline="central">{{ w.label }}</text>
+      <text :x="w.lx" :y="w.sub ? w.ly - 7 : w.ly" text-anchor="middle" dominant-baseline="central">{{ w.label }}</text>
+      <text v-if="w.sub" class="rj-sub" :x="w.lx" :y="w.ly + 9" text-anchor="middle" dominant-baseline="central">{{ w.sub }}</text>
     </g>
-    <g v-for="w in outerRing.wedges" :key="'o' + w.key" class="rj-wedge rj-outer" :class="{ 'rj-hover': w.id && hover === w.id, 'rj-empty': w.empty }">
+    <g v-for="w in outerRing.wedges" v-if="!w.empty" :key="'o' + w.key" class="rj-wedge rj-outer" :class="{ 'rj-hover': w.id && hover === w.id }">
       <path :d="w.path"></path>
-      <text v-if="!w.empty" :x="w.lx" :y="w.ly" text-anchor="middle" dominant-baseline="central">{{ w.label }}</text>
+      <text :x="w.lx" :y="w.sub ? w.ly - 7 : w.ly" text-anchor="middle" dominant-baseline="central">{{ w.label }}</text>
+      <text v-if="w.sub" class="rj-sub" :x="w.lx" :y="w.ly + 9" text-anchor="middle" dominant-baseline="central">{{ w.sub }}</text>
     </g>
-    <g v-for="w in innerRing.wedges" :key="'i' + w.key" class="rj-wedge" :class="{ 'rj-hover': w.id && hover === w.id }">
+    <g v-for="w in innerRing.wedges" v-if="!w.empty" :key="'i' + w.key" class="rj-wedge" :class="{ 'rj-hover': w.id && hover === w.id }">
       <path :d="w.path"></path>
-      <text :x="w.lx" :y="w.ly" text-anchor="middle" dominant-baseline="central">{{ w.label }}</text>
+      <text :x="w.lx" :y="w.sub ? w.ly - 7 : w.ly" text-anchor="middle" dominant-baseline="central">{{ w.label }}</text>
+      <text v-if="w.sub" class="rj-sub" :x="w.lx" :y="w.ly + 9" text-anchor="middle" dominant-baseline="central">{{ w.sub }}</text>
+    </g>
+    <g v-if="detailBox" class="rj-detail">
+      <path :d="detailBox.path"></path>
+      <text v-for="(l, i) in detailBox.lines" :key="'d' + i" :class="'rj-d-' + l.kind" x="0" :y="l.y" text-anchor="middle" dominant-baseline="central">{{ l.text }}</text>
     </g>
     <circle class="rj-center" :class="{ 'rj-center-cancel': !hover }" r="${R_CENTER}"></circle>
     <text class="rj-center-text" x="0" y="0" text-anchor="middle" dominant-baseline="central">{{ hoverLabel }}</text>

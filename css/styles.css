@@ -1745,6 +1745,21 @@ body.radial-open::after { content: ''; position: fixed; inset: 0; z-index: 3999;
 :root[data-theme="dark"] .rj-wedge.rj-empty path { fill: #34383f; opacity: 0.45; }
 :root[data-theme="dark"] .rj-wedge.rj-hover path { fill: #5584c6; stroke: #8fb4ea; }
 :root[data-theme="dark"] .rj-center-cancel { fill: #4a4f58; }
+/* 部位底下的裝備名稱小字 */
+.rj-wedge text.rj-sub { font-size: 10.5px; font-weight: 600; fill: #2f6fb5; }
+.rj-wedge.rj-hover text.rj-sub { fill: #ffe9a8; }
+:root[data-theme="dark"] .rj-wedge text.rj-sub { fill: #f2c46d; }
+:root[data-theme="dark"] .rj-wedge.rj-hover text.rj-sub { fill: #fff3cf; }
+/* 外圈正上方：游標所在部位的詳細 */
+.rj-detail path { fill: var(--panel-accent); stroke: var(--panel-accent-dark); stroke-width: 1.2; opacity: 0.97; }
+.rj-detail text { fill: var(--text-color); font-size: 11px; }
+.rj-detail .rj-d-title { font-size: 12.5px; font-weight: 700; fill: #2f6fb5; }
+.rj-detail .rj-d-affix { fill: #3a9d5d; font-weight: 600; }
+.rj-detail .rj-d-note { opacity: 0.75; }
+.rj-detail .rj-d-hint { opacity: 0.55; font-size: 11.5px; }
+:root[data-theme="dark"] .rj-detail path { fill: #2a3442; stroke: #5584c6; }
+:root[data-theme="dark"] .rj-detail .rj-d-title { fill: #f2c46d; }
+:root[data-theme="dark"] .rj-detail .rj-d-affix { fill: #6fcf8f; }
 
 /* 裝備查詢 */
 .game-search-dialog .el-dialog__body { padding-top: 10px; }

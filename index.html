@@ -58,7 +58,7 @@
             });
         }
     </script>
-    <link rel='stylesheet' href='./css/styles.css?v=32' />
+    <link rel='stylesheet' href='./css/styles.css?v=34' />
 </head>
 
 <body>
@@ -2019,7 +2019,7 @@
         </el-dialog>
 
         <!-- 圓環快速跳轉：在裝備區空白處左鍵按住（手機長按）叫出，移到部位上放開即跳轉 -->
-        <radial-jump-menu container=".EquipBlock, .equip-jump-hint" :inner="radialJumpInner" :outer="radialJumpOuter" :extra="radialJumpExtra" :t="t"
+        <radial-jump-menu container=".EquipBlock, .equip-jump-hint" :inner="radialJumpInner" :outer="radialJumpOuter" :start-steps="1" :detail="radialDetail" :t="t"
             v-on:select="onJumpToEquipPart"></radial-jump-menu>
 
         <!-- 裝備查詢：搜尋道具/套裝，「穿上」直接填進對應部位 -->
@@ -7820,7 +7820,7 @@
     <script src="js/quick_compare.js?v=1"></script>
     <script src="js/lua51_bytecode.js?v=1"></script>
     <script src="js/game_equip.js?v=21"></script>
-    <script src="js/radial_jump.js?v=4"></script>
+    <script src="js/radial_jump.js?v=9"></script>
     <script src="js/lua_table_parser.js?v=2"></script>
     <script src="js/skill_tree_data.js?v=3"></script>
     <script src="js/skill_tree_view.js?v=7"></script>
@@ -10165,7 +10165,57 @@
                     return slot === undefined ? 0 : slot;
                 },
                 gameItemName(id) {
+                    // 讀一次響應式的 gameItemNames 建立依賴：_gameItemNameMap 不是響應式，
+                    // 名稱清單比存檔晚載入時（自動暫存還原），用到名稱的 computed 才會在載入後重算，不會卡在顯示 ID
+                    void this.gameItemNames;
                     return (this._gameItemNameMap && this._gameItemNameMap.get(Number(id))) || String(id);
+                },
+                // 圓環外圈正上方的「詳細」區：目前游標所在部位的完整內容
+                // 回傳 { title, lines: [{ text, kind }] }；kind：slot（卡片/附魔）、affix（詞條）、note（其他）
+                radialDetail(id) {
+                    if (!id) return null;
+                    if (id === 'gamesets') {
+                        const blocks = this.gameSetBlocks();
+                        return { title: this.t('ui.gameitem.setarea', '套裝效果'),
+                            lines: blocks.length ? blocks.map(b => ({ text: b.title, kind: 'note' }))
+                                : [{ text: this.t('ui.gameitem.noset', '目前沒有達成的套裝'), kind: 'note' }] };
+                    }
+                    const pi = this.equipspartlist.findIndex(p => p.id === id);
+                    if (pi < 0) return null;
+                    const p = this.equipspartlist[pi];
+                    const label = this.t(p.id, p.label);
+                    const lines = [];
+                    const g = p.gameItem;
+                    let title = '';
+                    if (g && g.id) {
+                        const grade = g.grade ? ' [' + (['-', 'D', 'C', 'B', 'A'][g.grade] || g.grade) + ']' : '';
+                        title = (g.refine ? '+' + g.refine + ' ' : '') + this.gameItemName(g.id) + grade;
+                    } else if ((p.equipname || '').trim()) {
+                        title = p.equipname.trim();
+                    }
+                    if (g) g.slots.forEach(sid => { if (sid) lines.push({ text: this.gameItemName(sid), kind: 'slot' }); });
+                    // 這個部位自己的手動效果
+                    const own = (p.effectlist || []).filter(e => e && e.EffectType).length;
+                    if (own) lines.push({ text: this.t('ui.radial.manualfx', '手動效果') + ' ' + own + ' ' + this.t('ui.radial.items', '項'), kind: 'note' });
+                    // 詞條（舊的卡片欄，部位 pi+14）
+                    const affix = pi <= 13 ? this.equipspartlist[pi + 14] : null;
+                    if (affix) {
+                        const n = (affix.effectlist || []).filter(e => e && e.EffectType).length;
+                        const name = (affix.equipname || '').trim();
+                        if (name || n) lines.push({ text: (this.isAffixPart(pi + 14) ? this.t('ui.gameitem.affix', '詞條') : this.t('ui.equip.cardname', '卡片名稱'))
+                            + '：' + (name || (n + ' ' + this.t('ui.radial.items', '項'))), kind: 'affix' });
+                    }
+                    if (!title && !lines.length) return { title: label, lines: [{ text: this.t('ui.radial.emptypart', '尚未裝備'), kind: 'note' }] };
+                    return { title: title || label, lines };
+                },
+                // 圓環上部位名稱底下的小字：遊戲道具（含 +精煉）優先，沒有就用手動輸入的裝備名稱
+                radialPartSub(pi) {
+                    const p = this.equipspartlist[pi];
+                    if (!p) return '';
+                    const g = p.gameItem;
+                    // 服飾字首在圓環上是多餘的，省位置
+                    if (g && g.id) return (g.refine ? '+' + g.refine + ' ' : '') + this.gameItemName(g.id).replace(/^\s*(\(服飾\)|\[Costume\]|\[时装\])\s*/i, '');
+                    return (p.equipname || '').trim();
                 },
                 hasAnyGameItem() {
                     if (this.gameAmmo && this.gameAmmo.id) return true;
@@ -17836,24 +17886,29 @@
                     return this.gameEquipRowsFor('ammo', u => u.source && u.source.kind === 'ammo');
                 },
                 // 圓環快速跳轉的兩圈：內圈主要裝備（主手~飾品），外圈其他（影子、服飾 4 格、套卡、自訂、寵物、石碑）
+                // 圓環 14 等份，排法仿遊戲內裝備視窗（順時針、從正上方偏左開始）：
+                //   內圈正上方：套裝效果（佔兩格）；正下方：自訂（佔兩格）
+                //   右側由上而下：頭中 / 衣服 / 副手 / 鞋子 / 飾品左
+                //   左側由下而上：飾品右 / 披肩 / 主手 / 頭下 / 頭上
+                //   外圈正上方：游標所在部位的詳細內容（精煉+名稱、卡片/附魔、詞條）；正下方：右 = 寵物、左 = 石碑
+                // 外圈逐格對齊內圈：頭上/中/下→服飾頭上/中/下、衣服→影子衣服、副手→影子盾牌、鞋子→影子戰靴、
+                // 飾品左→影子墜子、飾品右→影子耳環、披肩→服飾斗篷、主手→影子手套
                 radialJumpInner() {
                     const acc = { acc1: this.t('ui.radial.accr', '飾品右'), acc2: this.t('ui.radial.accl', '飾品左') };
-                    return this.equipspartlist.slice(0, 10).map(p => ({ id: p.id, label: acc[p.id] || this.t(p.id, p.label) }));
+                    const part = i => { const p = this.equipspartlist[i]; return { id: p.id, label: acc[p.id] || this.t(p.id, p.label), sub: this.radialPartSub(i) }; };
+                    const top = this.gameItemEnabled ? [{ id: 'gamesets', label: this.t('ui.gameitem.setarea', '套裝效果'), span: 2 }] : [null, null];
+                    return [...top,
+                        part(3), part(5), part(1), part(7), part(9),
+                        Object.assign(part(13), { span: 2 }),
+                        part(8), part(6), part(0), part(4), part(2)];
                 },
-                // 外圈：跟內圈逐格對齊（主手→影子手套、副手→影子盾牌、頭飾/頭中/頭下→服飾頭上/中/下、
-                // 衣服→影子衣服、披肩→服飾斗篷、靴子→影子戰靴、飾品右→影子耳環、飾品左→影子墜子）
                 radialJumpOuter() {
-                    const part = i => ({ id: this.equipspartlist[i].id, label: this.t(this.equipspartlist[i].id, this.equipspartlist[i].label) });
-                    return [part(36), part(38), part(11), part(33), part(34), part(10), part(35), part(37), part(39), part(40)];
-                },
-                // 第三圈（右側 1/4 圓）：套裝效果、石碑、寵物、自訂（舊存檔還有套卡內容時也放這裡）
-                radialJumpExtra() {
-                    const part = i => ({ id: this.equipspartlist[i].id, label: this.t(this.equipspartlist[i].id, this.equipspartlist[i].label) });
-                    const out = [];
-                    if (this.gameItemEnabled) out.push({ id: 'gamesets', label: this.t('ui.gameitem.setarea', '套裝效果') });
-                    out.push(part(29), part(28), part(13));
-                    if (this.hasLegacyCardSet()) out.push(part(12));
-                    return out;
+                    const part = i => ({ id: this.equipspartlist[i].id, label: this.t(this.equipspartlist[i].id, this.equipspartlist[i].label), sub: this.radialPartSub(i) });
+                    // 正上方兩格是「詳細」區（radialDetail），不放部位
+                    return [null, null,
+                        part(33), part(10), part(38), part(37), part(40),
+                        part(28), part(29),
+                        part(39), part(35), part(36), part(34), part(11)];
                 },
                 equipJumpOptions() {
                     return [...this.equipspartlist.slice(0, 12), ...this.equipspartlist.slice(33, 36), ...this.equipspartlist.slice(12, 14), ...this.equipspartlist.slice(28, 30)];
