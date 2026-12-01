@@ -2,6 +2,8 @@
 
 <head>
     <meta charset="utf-8" />
+    <!-- RWD：手機用裝置寬度排版（沒有這行手機會當成 980px 的桌面版縮小顯示） -->
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>RO Calculator</title>
 	
 	<!--
@@ -24,6 +26,21 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/lodash.js/4.17.20/lodash.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/js-base64@3.6.0/base64.min.js"></script>
 
+    <script>
+        // ROHuginn 送來的角色資料（#rolink=…，見 js/char_import.js）：在 GA 讀網址之前先搬進 sessionStorage 並從網址拿掉，
+        // 角色資料不進 GA / 瀏覽紀錄，base64 裡剛好出現 "zero" 也不會被當成 Zero 模式
+        // 分享連結（#share=…，見 js/share_link.js）同樣處理
+        (function () {
+            var h = location.hash, key = null, val = null;
+            if (h.indexOf('#rolink=') === 0) { key = 'ROCalc_PendingRolink'; val = h.slice(8); }
+            else if (h.indexOf('#share=') === 0) { key = 'ROCalc_PendingShare'; val = h.slice(7); }
+            if (!key) return;
+            try {
+                sessionStorage.setItem(key, val);
+                history.replaceState(null, '', location.pathname + location.search);
+            } catch (e) {}
+        })();
+    </script>
     <!-- Google Analytics (GA4) -->
     <script>
         // 正式站網域白名單：避免別人 fork/clone 這份公開原始碼後，在自己的網域
@@ -58,7 +75,7 @@
             });
         }
     </script>
-    <link rel='stylesheet' href='./css/styles.css?v=35' />
+    <link rel='stylesheet' href='./css/styles.css?v=46' />
 </head>
 
 <body>
@@ -2018,18 +2035,56 @@
             </el-row>
         </el-dialog>
 
-        <!-- 圓環快速跳轉：在裝備區空白處左鍵按住（手機長按）叫出，移到部位上放開即跳轉 -->
-        <radial-jump-menu container=".EquipBlock, .equip-jump-hint" :inner="radialJumpInner" :outer="radialJumpOuter" :start-steps="1" :detail="radialDetail" :t="t"
+        <!-- 圓環快速跳轉：在計算頁任何空白處左鍵按住 0.1 秒（手機長按）叫出，移到部位上放開即跳轉 -->
+        <radial-jump-menu container=".main-content-row" :inner="radialJumpInner" :outer="radialJumpOuter" :start-steps="1" :detail="radialDetail" :t="t"
             v-on:select="onJumpToEquipPart"></radial-jump-menu>
 
         <!-- 裝備查詢：搜尋道具/套裝，「穿上」直接填進對應部位 -->
         <game-item-search-dialog v-if="gameItemEnabled" :visible.sync="gameSearchVisible" :items="gameItemNames" :t="t"
             :version="gameEquipVersion" :api-base-url="apiBaseUrl" :item-name="gameItemName"
             v-on:desc="toggleGameDesc" v-on:equip="equipGameItems"></game-item-search-dialog>
+        <!-- 配裝圖（一圖流） -->
+        <el-dialog :visible.sync="buildImage.visible" :title="t('nav.buildimage', '產生配裝圖')" width="760px" top="40px"
+            custom-class="build-image-dialog" v-on:closed="onBuildImageClosed" append-to-body>
+            <div class="bimg-options">
+                <div class="bimg-row">
+                <el-select v-if="buildImage.jobOptions.length > 1" v-model="buildImage.job" size="small" class="bimg-job"
+                    :title="t('ui.bimg.jobname', '職業名稱')" v-on:change="onBuildImageJobChange">
+                    <el-option v-for="name in buildImage.jobOptions" :key="name" :label="name" :value="name"></el-option>
+                </el-select>
+                <el-input v-model="buildImage.title" size="small" clearable maxlength="40" class="bimg-title"
+                    :placeholder="t('ui.bimg.titleph', '例如：深淵 100 層配裝，可留空')" v-on:change="onBuildImageOption">
+                    <template slot="prepend">{{ t('ui.bimg.title', '標題') }}</template>
+                </el-input>
+                </div>
+                <div class="bimg-row">
+                <el-input v-model="buildImage.watermark" size="small" clearable maxlength="40" class="bimg-watermark"
+                    :placeholder="t('ui.bimg.watermarkph', '例如角色名、公會，可留空')" v-on:change="onBuildImageOption">
+                    <template slot="prepend">{{ t('ui.bimg.watermark', '署名') }}</template>
+                </el-input>
+                <el-select v-model="buildImage.sil" size="small" class="bimg-sil" v-on:change="onBuildImageOption">
+                    <el-option value="m" :label="t('ui.bimg.silm', '剪影：男')"></el-option>
+                    <el-option value="f" :label="t('ui.bimg.silf', '剪影：女')"></el-option>
+                    <el-option value="off" :label="t('ui.bimg.siloff', '不顯示剪影')"></el-option>
+                </el-select>
+                </div>
+            </div>
+            <div class="bimg-preview" v-loading="buildImage.busy">
+                <img v-if="buildImage.url" :src="buildImage.url" alt="">
+            </div>
+            <div class="bimg-hint">{{ t('ui.bimg.hint', '下載的圖片內含這套配置，用「配置 ▸ 讀取配置檔案」選這張圖就能直接載入（複製貼到聊天軟體可能會被壓縮而失去配置資料）') }}</div>
+            <span slot="footer">
+                <el-button size="small" icon="el-icon-copy-document" :disabled="!buildImage.blob" v-on:click="copyBuildImage">{{ t('ui.bimg.copy', '複製圖片') }}</el-button>
+                <el-button size="small" type="primary" icon="el-icon-download" :disabled="!buildImage.blob" v-on:click="downloadBuildImage">{{ t('ui.bimg.download', '下載 PNG') }}</el-button>
+            </span>
+        </el-dialog>
+        <char-import-dialog :visible.sync="charImport.visible" :preview="charImport.preview" :paste-mode="charImport.paste"
+            :busy="charImport.busy" :t="t" v-on:paste="onCharImportPaste" v-on:apply="onCharImportApply"
+            v-on:switch="onCharImportSwitch"></char-import-dialog>
 
         <!-- 開頁載入畫面：初始資料逐行打勾，全部完成後淡出並開歡迎畫面 -->
         <game-data-loader v-if="startupVisible" centered :rows="startupRows" :leaving="startupLeaving" :t="t"
-            :title="t('nav.title', 'RO 計算機')" :subtitle="startupVersionLabel"></game-data-loader>
+            :title="t('nav.title', 'RO 計算機')" :subtitle="startupVersionLabel" :runner-set="isZeroMode ? 'zero' : 'ro'"></game-data-loader>
 
         <!-- 遊戲道具資料載入進度（只有載入超過 0.3 秒才會出現，完成後打勾並自動淡出） -->
         <game-data-loader v-if="gameLoadVisible" :rows="gameLoadRows" :leaving="gameLoadLeaving" :t="t"></game-data-loader>
@@ -2681,126 +2736,79 @@
             </el-row>
         </el-dialog>
         <el-dialog :visible.sync="UIPanel['AllSetDBDialog']" v-on:close="ClosePanel('AllSetDBDialog')"
-            custom-class="Dialogue-container" width="85%" top="50px" center>
-            <span slot="title">{{ t('ui.allset.dialogtitle', '配置清單(測試)') }}</span>
-            <el-row :gutter="2">
-                    <el-row type="flex" class="titlebox textcenter" align="middle" justify="space-around"
-                        style="height:40px;" :span="16">
-                        <span class="textcenter">{{ t('ui.allset.savedlist', '已儲存清單') }}</span>
-                    </el-row>
-                    <div style="padding: 0px 5px;">
-                        <el-scrollbar wrap-class="StatusList-container" :native="false" :noresize="false">
-                            <div v-for="(item, index) in StoreDB_AllSet" v-bind:key="item.uuid">
-                                <div style="padding: 2px 5px;">
-                                    <el-row class="optionbox effectline"
-                                        :class="index%2==0?'bg-purple-light':'bg-purple'" :gutter="4" type="flex"
-                                        align="middle">
-                                        <el-col :span="2">
-                                            <el-button v-on:click="onSortupAllSet(index)" size="small">
-                                                <i class="el-icon-caret-top"></i>
-                                            </el-button>
-                                        </el-col>
-                                        <el-col :span="2">
-                                            <el-button v-on:click="onSortdownAllSet(index)" size="small">
-                                                <i class="el-icon-caret-bottom"></i>
-                                            </el-button>
-                                        </el-col>
-                                        <el-col :span="3">
-                                            <el-button v-on:click="onLoadAllSetSaveIdx(index)"
-                                                type="success" type="primary" size="small">
-                                                {{ t('ui.common.load', '載入') }}
-                                            </el-button>
-                                        </el-col>
-                                        <el-col :span="3">
-                                            <el-button v-on:click="onSaveFileAllSetSave(index)"
-                                                type="Info" type="primary" size="small" >
-                                                {{ t('ui.common.download', '下載') }}
-                                            </el-button>
-                                        </el-col>
-                                        <el-col class="textcenter">
-                                            <span>{{ item.AllSet.Name }}</span>
-                                        </el-col>
-                                        <el-col class="textcenter" :span="2">
-                                            <span>Lv.{{ item.AllSet.Status.Level }}</span>
-                                        </el-col>
-                                        <el-col class="textcenter" :span="4">
-                                            <span>{{ item.AllSet.SkillName }}</span>
-                                        </el-col>
-                                        <el-col class="textcenter" :span="4">
-                                            <span>{{ item.AllSet.EnemyName }}</span>
-                                        </el-col>
-                                        <el-col class="textcenter" :span="7">
-                                            <span>{{ item.AllSet.Damage }}</span>
-                                        </el-col>
-                                        <el-col class="textcenter" :span="3">
-                                            <span class="equipdb-delete-link" v-on:click="onRemoveAllSetSave(index)">{{ t('ui.common.delete', '刪除') }}</span>
-                                        </el-col>
-                                    </el-row>
-                                </div>
-                            </div>
-                        </el-scrollbar>
-                    </div>
-            </el-row>
-        </el-dialog>
-        <el-dialog :visible.sync="UIPanel['AllSetDBSaveDialog']" v-on:close="ClosePanel('AllSetDBSaveDialog')"
-            custom-class="Dialogue-container" width="40%" top="50px" center>
-            <span slot="title">{{ t('nav.savecfg', '儲存配置') }}</span>
-            <el-row :gutter="2">
-                <el-row type="flex" class="titlebox textcenter" align="middle" justify="space-around"
-                    style="height:40px;" :span="8">
-                    <span class="textcenter">{{ t('ui.allset.savenotice', '測試中 不會儲存額外技能選項') }}</span>
-                </el-row>
-                <div style="padding: 0px 5px;">
-                    <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle" justify="end">
-                        <el-col v-if="TempAllSet.Name!=''" class="textcenter">
-                            <el-button v-on:click="onSaveAllSet" type="success" size="small">
-                                {{ t('ui.allset.saveconfirm', '儲存配置>>>') }}
-                            </el-button>
-                        </el-col>
-                        <el-col v-if="TempAllSet.Name==''" class="textcenter">
-                            <el-button v-on:click="onSaveAllSet" type="danger" disabled size="small">
-                                {{ t('ui.allset.setnamefirst', '儲存前設定檔名') }}
-                            </el-button>
-                        </el-col>
-                    </el-row>
-                    <el-row class="statusbox bg-purple-light" type="flex" align="middle" justify="space-around">
-                        <el-col class="textcenter">
-                            <span>{{ t('ui.allset.filename', '存檔名') }}</span>
-                        </el-col>
-                        <el-col class="textcenter">
-                            <el-input v-model="TempAllSet.Name" :placeholder="t('ui.allset.filenameplaceholder', '要儲存的檔名')">
-                            </el-input>
-                        </el-col>
-                    </el-row>
-                    <el-scrollbar wrap-class="EquipList-container" :native="false" :noresize="false">
-                        <el-row class="statusbox bg-purple-light" type="flex" align="middle" style="height:40px;">
-                            <el-col class="textcenter">{{ t('ui.skill.name', '技能名') }}</el-col>
-                            <el-col>
-                                <el-input v-model.number="TempAllSet.SkillName" laceholder="Level">
-                                </el-input>
-                            </el-col>
-                        </el-row>
-                        <el-row class="statusbox bg-purple-light" type="flex" align="middle" style="height:40px;">
-                            <el-col class="textcenter">{{ t('ui.allset.enemyname', '敵人名') }}</el-col>
-                            <el-col>
-                                <el-input v-model.number="TempAllSet.EnmeyName" laceholder="Level">
-                                </el-input>
-                            </el-col>
-                        </el-row>
-                        <el-row class="statusbox bg-purple-light" type="flex" align="middle" style="height:40px;">
-                            <el-col class="textcenter">{{ t('ui.panel.tab.damage', '傷害') }}</el-col>
-                            <el-col>
-                            <span>{{TempAllSet.Damage}}</span>
-                            </el-col>
-                        </el-row>
-                    </el-scrollbar>
+            custom-class="Dialogue-container allset-dialog" width="min(880px, 96vw)" top="50px" center>
+            <span slot="title">{{ t('ui.allset.dialogtitle', '配置清單') }}</span>
+            <!-- 配置清單：每筆一張卡片（名稱 + 職業/等級/技能/敵人 + 傷害），右側操作：載入 / 分享 / 配裝圖 / 刪除 -->
+            <div class="allset-list themed-scrollbar">
+                <div v-if="!StoreDB_AllSet.length" class="allset-empty">
+                    <i class="el-icon-folder-opened"></i>
+                    <div>{{ t('ui.allset.empty', '還沒有儲存的配置，可以從「配置 ▸ 儲存配置」新增') }}</div>
                 </div>
-            </el-row>
+                <div v-for="(item, index) in StoreDB_AllSet" :key="item.uuid" class="allset-card" :class="{ 'is-starred': item.starred }">
+                    <div class="allset-sort">
+                        <button type="button" :disabled="!canSortAllSet(index, -1)" v-on:click="onSortupAllSet(index)" :title="t('ui.allset.moveup', '上移')"><i class="el-icon-caret-top"></i></button>
+                        <button type="button" :disabled="!canSortAllSet(index, 1)" v-on:click="onSortdownAllSet(index)" :title="t('ui.allset.movedown', '下移')"><i class="el-icon-caret-bottom"></i></button>
+                    </div>
+                    <div class="allset-info">
+                        <div class="allset-name">
+                            <button type="button" class="allset-star" :class="{ on: item.starred }" v-on:click="onToggleStarAllSet(index)"
+                                :title="item.starred ? t('ui.allset.unstar', '取消星號') : t('ui.allset.star', '加星號並置頂')"><i :class="item.starred ? 'el-icon-star-on' : 'el-icon-star-off'"></i></button>
+                            <span>{{ item.AllSet.Name || '—' }}</span>
+                        </div>
+                        <div class="allset-meta">
+                            <span v-if="allSetJobLabel(item.AllSet)" class="allset-job">{{ allSetJobLabel(item.AllSet) }}</span>
+                            <span>Lv.{{ item.AllSet.Status && item.AllSet.Status.Level }}</span>
+                            <span v-if="item.AllSet.SkillName"><i class="el-icon-magic-stick"></i>{{ item.AllSet.SkillName }}</span>
+                            <span v-if="item.AllSet.EnemyName"><i class="el-icon-aim"></i>{{ item.AllSet.EnemyName }}</span>
+                        </div>
+                        <div v-if="item.AllSet.Damage" class="allset-dmg">{{ item.AllSet.Damage }}</div>
+                    </div>
+                    <div class="allset-actions">
+                        <el-button type="primary" size="small" v-on:click="onLoadAllSetSaveIdx(index)">{{ t('ui.common.load', '載入') }}</el-button>
+                        <el-button size="small" icon="el-icon-share" v-on:click="copyShareLink(item.AllSet)">{{ t('ui.share.btn', '分享') }}</el-button>
+                        <el-button size="small" icon="el-icon-picture-outline" v-on:click="openBuildImage(item.AllSet)">{{ t('ui.bimg.btn', '配裝圖') }}</el-button>
+                        <el-button size="small" icon="el-icon-delete" class="allset-del" v-on:click="onRemoveAllSetSave(index)" :title="t('ui.common.delete', '刪除')"></el-button>
+                    </div>
+                </div>
+            </div>
+        </el-dialog>
+        <!-- 儲存配置：跟配置清單同一套卡片風格；名稱 + 可改的顯示用技能/敵人名 + 目前傷害預覽 -->
+        <el-dialog :visible.sync="UIPanel['AllSetDBSaveDialog']" v-on:close="ClosePanel('AllSetDBSaveDialog')"
+            custom-class="allset-save-dialog" width="min(520px, 94vw)" top="12vh" center append-to-body>
+            <span slot="title">{{ t('nav.savecfg', '儲存配置') }}</span>
+            <div class="allset-save">
+                <div class="allset-save-field">
+                    <label>{{ t('ui.allset.filename', '存檔名') }}</label>
+                    <el-input v-model="TempAllSet.Name" :placeholder="t('ui.allset.filenameplaceholder', '要儲存的檔名')"
+                        maxlength="60" clearable v-on:keyup.enter.native="TempAllSet.Name && onSaveAllSet()"></el-input>
+                </div>
+                <div class="allset-card allset-save-preview">
+                    <div class="allset-info">
+                        <div class="allset-name" :class="{ 'is-placeholder': !TempAllSet.Name }">{{ TempAllSet.Name || t('ui.allset.filenameplaceholder', '要儲存的檔名') }}</div>
+                        <div class="allset-meta">
+                            <span v-if="allSetJobLabel(TempAllSet)" class="allset-job">{{ allSetJobLabel(TempAllSet) }}</span>
+                            <span v-if="TempAllSet.Status">Lv.{{ TempAllSet.Status.Level }}</span>
+                        </div>
+                        <div v-if="TempAllSet.Damage" class="allset-dmg">{{ TempAllSet.Damage }}</div>
+                    </div>
+                </div>
+                <div class="allset-save-grid">
+                    <label><i class="el-icon-magic-stick"></i>{{ t('ui.skill.name', '技能名') }}</label>
+                    <el-input v-model="TempAllSet.SkillName" size="small"></el-input>
+                    <label><i class="el-icon-aim"></i>{{ t('ui.allset.enemyname', '敵人名') }}</label>
+                    <el-input v-model="TempAllSet.EnemyName" size="small"></el-input>
+                </div>
+            </div>
+            <span slot="footer">
+                <el-button size="small" v-on:click="ClosePanel('AllSetDBSaveDialog')">{{ t('ui.common.cancel', '取消') }}</el-button>
+                <el-button size="small" type="primary" icon="el-icon-document-add" :disabled="!TempAllSet.Name" v-on:click="onSaveAllSet">
+                    {{ TempAllSet.Name ? t('nav.savecfg', '儲存配置') : t('ui.allset.setnamefirst', '儲存前設定檔名') }}</el-button>
+            </span>
         </el-dialog>
         <el-dialog :visible.sync="UIPanel['ConsumableDBDialog']" custom-class="Dialogue-container" width="80%"
             top="50px" v-on:close="ClosePanel('ConsumableDBDialog')" center>
             <span slot="title">{{ t('ui.consumable.dialogtitle', '使用消耗品') }}</span>
-            <el-row class="statusbox titlebox" style="padding: 10px;" :gutter="8" type="flex" align="middle" justify="end">
+            <el-row class="statusbox titlebox consumable-actions" style="padding: 10px;" :gutter="8" type="flex" align="middle" justify="end">
                 <el-col :span="3" class="textcenter">
                     <el-button v-on:click="OnClearConsumable" size="small">
                         {{ t('ui.common.clear', '清空') }}
@@ -2813,7 +2821,7 @@
                 </el-col>
             </el-row>
             <el-row :gutter="2">
-                <el-col :span="6" class="statusbox ">
+                <el-col :span="6" class="statusbox consumable-stats-col">
                     <el-row class="optionbox" style="height:40px;" :gutter="4" type="flex" align="middle" justify="middle">
                         <el-col class="textcenter" >
                             <span class="EffectType">{{ t('ui.consumable.statseffect', '統計效果') }}</span>
@@ -2845,7 +2853,7 @@
                         </el-row>
                     </el-scrollbar>
                 </el-col>
-                <el-col :span="18">
+                <el-col :span="18" class="consumable-main-col">
                     <el-tabs v-model="consumableActiveTab" class="consumable-tabs">
                         <el-tab-pane :label="t('ui.consumable.tab.stat', '素質')" name="stat" lazy>
                             <el-row :gutter="4">
@@ -3363,8 +3371,9 @@
         </el-dialog>
         <!-- header -->
         <div class="ROCalTitle">
-            <el-row type="flex" align="middle" justify="end" :gutter="1">
-                <el-col :span="2">
+            <!-- RWD：彈性排列。窄的時候「關於/贊助/歡迎頁面」收進「更多」（hdr-narrow），手機只顯示圖示 -->
+            <div class="app-header">
+                <div class="hdr-left">
                     <!-- 檔案輸入要放在下拉選單外面：選單內容是點開才渲染的，放裡面 $refs 會拿不到 -->
                     <input style="display:none" ref="fileInputImport" type="file" name="fileInputImport" @change="onLoadFileAllSetSave" >
                     <el-dropdown trigger="click" @command="onBuildMenuCommand" size="small" class="build-menu">
@@ -3375,65 +3384,61 @@
                             <el-dropdown-item command="list" icon="el-icon-folder-opened">{{ t('nav.allsetlist', '配置清單') }}</el-dropdown-item>
                             <el-dropdown-item command="save" icon="el-icon-document-add">{{ t('nav.savecfg', '儲存配置') }}</el-dropdown-item>
                             <el-dropdown-item command="loadfile" icon="el-icon-upload2">{{ t('nav.loadcfg', '讀取配置檔案') }}</el-dropdown-item>
+                            <el-dropdown-item command="share" icon="el-icon-share">{{ t('nav.sharelink', '複製分享連結') }}</el-dropdown-item>
+                            <el-dropdown-item command="image" icon="el-icon-picture-outline">{{ t('nav.buildimage', '產生配裝圖') }}</el-dropdown-item>
                             <el-dropdown-item command="clearall" icon="el-icon-delete" divided class="build-menu-danger">{{ t('nav.clearall', '清空當前頁面') }}</el-dropdown-item>
                         </el-dropdown-menu>
                     </el-dropdown>
-                </el-col>
-                <el-col :span="3">
                     <el-button-group class="history-btns">
                         <el-button size="small" icon="el-icon-refresh-left" :disabled="historyUndoCount === 0"
                             v-on:click="onUndo" :title="t('nav.undo', '上一步') + ' (Ctrl+Z)'">
-                            {{ t('nav.undo', '上一步') }}
+                            <span class="hdr-btn-text">{{ t('nav.undo', '上一步') }}</span>
                         </el-button>
                         <el-button size="small" :disabled="historyRedoCount === 0"
                             v-on:click="onRedo" :title="t('nav.redo', '下一步') + ' (Ctrl+Y)'">
-                            {{ t('nav.redo', '下一步') }}<i class="el-icon-refresh-right el-icon--right"></i>
+                            <span class="hdr-btn-text">{{ t('nav.redo', '下一步') }}</span><i class="el-icon-refresh-right el-icon--right"></i>
                         </el-button>
                     </el-button-group>
-                </el-col>
-                <el-col :span="3">
-                </el-col>
-                <el-col :span="6">
-                    <div class="effectline grid-content" type="flex" align="middle" justify="space-around">
-                        <span>{{ t('nav.title', 'RO 計算機') }}</span>
-                    </div>
-                </el-col>
-                <el-col :span="1">
-                </el-col>
-                <el-col :span="2" class="textcenter">
-                    {{ isZeroMode ? (settings.zeroRegion === 'global' ? 'GlobalROZero' : 'TwROZero') : 'TwRO' }}
-                </el-col>
-                <el-col :span="1">
-                    <el-button v-on:click="TogglePanel('AboutDialog')" size="small">
+                </div>
+                <div class="hdr-title">{{ t('nav.title', 'RO 計算機') }}</div>
+                <div class="hdr-right">
+                    <span class="hdr-version">{{ isZeroMode ? (settings.zeroRegion === 'global' ? 'GlobalROZero' : 'TwROZero') : 'TwRO' }}</span>
+                    <el-button class="hdr-wide" v-on:click="TogglePanel('AboutDialog')" size="small">
                         {{ t('nav.about', '關於') }}
                     </el-button>
-                </el-col>
-                <el-col :span="1">
-                    <el-button v-on:click="OpenUrl('https://www.buymeacoffee.com/landgris')" size="small" type="warning">
+                    <el-button class="hdr-wide" v-on:click="OpenUrl('https://www.buymeacoffee.com/landgris')" size="small" type="warning">
                         {{ t('nav.donate', '贊助') }}
                     </el-button>
-                </el-col>
-                <el-col :span="2">
-                    <el-button v-on:click="TogglePanel('UpdateLogDialog')" size="small" type="danger">
+                    <el-button class="hdr-wide" v-on:click="TogglePanel('UpdateLogDialog')" size="small" type="danger">
                         {{ t('nav.welcomepage', '歡迎頁面') }}
                     </el-button>
-                </el-col>
-                <el-col :span="1">
+                    <el-dropdown class="hdr-narrow" trigger="click" @command="onHeaderMoreCommand">
+                        <el-button size="small" icon="el-icon-more" circle :title="t('nav.more', '更多')"></el-button>
+                        <el-dropdown-menu slot="dropdown">
+                            <el-dropdown-item command="about" icon="el-icon-info">{{ t('nav.about', '關於') }}</el-dropdown-item>
+                            <el-dropdown-item command="donate" icon="el-icon-coffee-cup">{{ t('nav.donate', '贊助') }}</el-dropdown-item>
+                            <el-dropdown-item command="welcome" icon="el-icon-house">{{ t('nav.welcomepage', '歡迎頁面') }}</el-dropdown-item>
+                        </el-dropdown-menu>
+                    </el-dropdown>
                     <el-badge is-dot :hidden="!anyApiError" type="danger">
                         <el-button v-on:click="TogglePanel('SettingsDialog')" size="small" icon="el-icon-setting" circle></el-button>
                     </el-badge>
-                </el-col>
-                <el-col :span="2">
-                    <el-select v-model="uiLocale" v-on:change="onChangeUILocale" size="small" :placeholder="t('ui.common.pleaseselect', '請選擇')" style="width:100%">
+                    <el-select class="hdr-locale" v-model="uiLocale" v-on:change="onChangeUILocale" size="small" :placeholder="t('ui.common.pleaseselect', '請選擇')">
                         <el-option v-for="loc in availableUILocales" :key="loc.code" :label="loc.name" :value="loc.code"></el-option>
                     </el-select>
-                </el-col>
-            </el-row>
+                </div>
+            </div>
         </div>
         <!-- main -->
         <div>
+            <!-- RWD 切換列：寬螢幕隱藏；中等寬度 = 左欄切換（右欄固定是結果）；手機 = 一次一欄 -->
+            <div class="main-nav">
+                <button v-for="p in mainNavPanels" :key="p.key" type="button" class="main-nav-btn"
+                    :class="{ 'main-nav-result': p.key === 'result', 'active-left': leftPanel === p.key, 'active-mobile': mainPanel === p.key }"
+                    @click="setMainPanel(p.key)"><i :class="p.icon"></i><span>{{ t(p.labelKey, p.label) }}</span></button>
+            </div>
             <el-row :gutter="2" class="main-content-row">
-                <el-col :span="6">
+                <el-col :span="6" class="main-col main-col-status" :class="mainColClass('status')">
                     <el-scrollbar wrap-class="bodycol-container" :native="true" :noresize="false">
                         <el-row class="titlebox" :gutter="2" type="flex" align="middle" justify="end"
                             style="height:40px; padding: 0px 5px;">
@@ -4223,16 +4228,16 @@
                         </el-row>
                     </el-scrollbar>
                 </el-col>
-                <el-col :span="6">
+                <el-col :span="6" class="main-col main-col-skill" :class="mainColClass('skill')">
                     <el-scrollbar wrap-class="bodycol-container" :native="true" :noresize="false">
                         <el-row class="titlebox" :gutter="4" type="flex" align="middle" justify="end"
                             style="height:40px; padding: 0px 5px;">
-                            <el-col class="textcenter" :span="7">
+                            <el-col class="textcenter" :span="3">
                             </el-col>
-                            <el-col class="textcenter" :span="5">
+                            <el-col class="textcenter" :span="6">
                                 <span class="textcenter">{{ t('ui.skill.title', '技能') }}</span>
                             </el-col>
-                            <el-col class="textcenter" :span="9" style="text-align: right; white-space: nowrap;">
+                            <el-col class="textcenter" :span="12" style="text-align: right; white-space: nowrap;">
                                 <el-button v-on:click="UIPanel['SkillTreeDialog'] = true" size="mini" type="primary" plain>
                                     {{ t('ui.skilltree.open', '技能樹') }}
                                 </el-button>
@@ -4729,7 +4734,7 @@
                         </el-row>
                     </el-scrollbar>
                 </el-col>
-                <el-col :span="6">
+                <el-col :span="6" class="main-col main-col-equip" :class="mainColClass('equip')">
                     <el-row class="titlebox equip-titlebox-fix" type="flex" align="middle" justify="end"
                         style="height:40px; padding: 0px 5px;">
                         <el-col class="textcenter" :span="8">
@@ -4739,19 +4744,23 @@
                             <el-button v-if="gameItemEnabled" v-on:click="gameSearchVisible = true" size="mini" type="success" plain icon="el-icon-search">
                                 {{ t('ui.gameitem.searchtitle', '裝備查詢') }}
                             </el-button>
-                            <el-button v-on:click="OpenAiParserFromMain" size="mini" type="primary" plain>
-                                {{ t('ui.equip.aiparse', 'AI解析') }}
-                            </el-button>
-                            <el-button v-on:click="onOpenEquipDB" size="mini">
-                                {{ t('ui.equip.dblist', '自訂裝備') }}
-                            </el-button>
+                            <!-- 角色資料 / AI解析 / 自訂裝備 收進下拉，標題列只留裝備查詢（窄欄也放得下） -->
+                            <el-dropdown trigger="click" @command="onEquipMoreCommand" class="equip-more">
+                                <el-button size="mini">
+                                    {{ t('ui.equip.more', '更多') }}<i class="el-icon-arrow-down el-icon--right"></i>
+                                </el-button>
+                                <el-dropdown-menu slot="dropdown">
+                                    <el-dropdown-item command="aiparse" icon="el-icon-magic-stick">{{ t('ui.equip.aiparse', 'AI解析') }}</el-dropdown-item>
+                                    <el-dropdown-item command="equipdb" icon="el-icon-folder-opened">{{ t('ui.equip.dblist', '自訂裝備') }}</el-dropdown-item>
+                                </el-dropdown-menu>
+                            </el-dropdown>
                         </el-col>
                     </el-row>
                     <el-row type="flex" align="middle" class="equip-jump-row" style="padding: 4px 5px;">
                         <!-- 原本的快速跳轉下拉改由圓環取代（js/radial_jump.js）；這一行本身也能按住叫出圓環 -->
                         <el-col :span="24" class="equip-jump-hint">
                             <i class="el-icon-aim"></i>
-                            {{ t('ui.radial.hint', '在裝備區空白處按住左鍵（手機長按），叫出跳轉輪盤，移到部位上放開即可跳轉') }}
+                            {{ t('ui.radial.hint', '在計算頁任何空白處按住左鍵（手機長按），叫出跳轉輪盤，移到部位上放開即可跳轉') }}
                         </el-col>
                     </el-row>
                     <el-scrollbar wrap-class="body2col-container-equip" :native="true" :noresize="false">
@@ -5310,20 +5319,20 @@
                                             :desc-key="String(pi)" v-on:desc="toggleGameDesc"
                                             v-on:input="onGameItemInput(pi, $event)"></game-item-picker>
                                         <game-item-effects v-if="gameItemEnabled && partGameSlot(pi)" :rows="gameEquipPartRows(pi)" v-on:set-click="jumpToGameSet"></game-item-effects>
-                                        <el-row v-if="pi <= 13" class="effectline" :gutter="4" type="flex" align="middle">
+                                        <el-row v-if="affixPartIndex(pi) > -1" class="effectline" :gutter="4" type="flex" align="middle">
                                             <el-col class="textcenter">
                                                 <div>
-                                                    <el-input v-model="equipspartlist[pi+14].equipname"
-                                                        :placeholder="isAffixPart(pi+14) ? t('ui.gameitem.affix', '詞條') : t('ui.equip.cardname', '卡片名稱')">
+                                                    <el-input v-model="equipspartlist[affixPartIndex(pi)].equipname"
+                                                        :placeholder="isAffixPart(affixPartIndex(pi)) ? t('ui.gameitem.affix', '詞條') : t('ui.equip.cardname', '卡片名稱')">
                                                     </el-input>
                                                 </div>
                                             </el-col>
                                             <el-col class="textcenter" :span="5">
-                                                <el-button v-on:click="onClearEquipPart(pi+14)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
+                                                <el-button v-on:click="onClearEquipPart(affixPartIndex(pi))" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
                                             </el-button>
                                             </el-col>
                                             <el-col class="textcenter" :span="5">
-                                                <el-button v-on:click="OpenEditEquipDialogue(pi+14)" type="success"
+                                                <el-button v-on:click="OpenEditEquipDialogue(affixPartIndex(pi))" type="success"
                                                     plain>
                                                     {{ t('ui.common.edit', '編輯') }}
                                                 </el-button>
@@ -5352,8 +5361,8 @@
                                                 </el-row>
                                             </div>
                                         </el-row>
-                                        <el-row v-if="pi <= 13">
-                                            <div v-for="(item, index) in equipspartlist[pi+14].effectlist"
+                                        <el-row v-if="affixPartIndex(pi) > -1">
+                                            <div v-for="(item, index) in equipspartlist[affixPartIndex(pi)].effectlist"
                                                 v-bind:key="item.effecttypelist" class="bg-purple-light2">
                                                 <el-row class="effectline" :gutter="4" type="flex" align="middle"
                                                     justify="end" style="height:40px;">
@@ -5370,7 +5379,7 @@
                                                         <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
                                                     </el-col>
                                                     <el-col class="textcenter"  :span="5">
-                                                        <el-checkbox v-model="item.Enable" @change="EnableEffect(pi+14, index)"></el-checkbox>
+                                                        <el-checkbox v-model="item.Enable" @change="EnableEffect(affixPartIndex(pi), index)"></el-checkbox>
                                                     </el-col>
                                                 </el-row>
                                             </div>
@@ -5455,7 +5464,7 @@
                         </el-row>
                     </el-scrollbar>
                 </el-col>
-                <el-col :span="6">
+                <el-col :span="6" class="main-col main-col-result" :class="mainColClass('result')">
                     <div class="panel-switch-btns">
                         <el-button :type="activePanel==='damage'?'primary':'default'" @click="activePanel='damage'">{{ t('ui.panel.tab.damage','傷害') }}</el-button>
                         <el-button :type="activePanel==='survival'?'primary':'default'" @click="activePanel='survival'">{{ t('ui.panel.survival','生存') }}</el-button>
@@ -5476,6 +5485,11 @@
                                                 {{ t('ui.compare.view', '比較') }}
                                             </el-button>
                                         </el-badge>
+                                        <el-tooltip effect="dark" :content="t('ui.bimg.tip', '把素質、裝備、BUFF、面板和傷害畫成一張圖，方便分享')" placement="top">
+                                            <el-button size="mini" icon="el-icon-picture-outline" :disabled="anyDamageApiLoading" @click="openBuildImage">
+                                                {{ t('ui.bimg.btn', '配裝圖') }}
+                                            </el-button>
+                                        </el-tooltip>
                                     </div>
                                     <div v-show="UIPanel['ATKPanel']" v-loading="apiLoading.atk">
                                         <el-alert v-if="apiError.atk" :title="t('ui.panel.apierror','連線失敗，請稍後再試')" type="error" show-icon :closable="false" style="margin-bottom:8px;"></el-alert>
@@ -7554,6 +7568,7 @@
                                     </div>
                                 </template>
                                 <template v-if="activePanel==='cast'">
+                                <div id="cast-panel">
                                     <el-row class="titlebox" type="flex" align="middle" justify="end"
                                         style="height:40px; padding: 0px 5px;">
                                         <el-col class="textcenter" :span="2"></el-col>
@@ -7795,6 +7810,7 @@
                                             <span>{{computeattribute['HitperSec']}}</span>
                                         </el-col>
                                     </el-row>
+                                </div>
                                 </template>
                             </div>
                         </el-row>
@@ -7819,8 +7835,12 @@
     <script src="js/stat_change_flash.js?v=4"></script>
     <script src="js/quick_compare.js?v=1"></script>
     <script src="js/lua51_bytecode.js?v=1"></script>
-    <script src="js/game_equip.js?v=21"></script>
-    <script src="js/radial_jump.js?v=9"></script>
+    <script src="js/loader_runner_data.js?v=1"></script>
+    <script src="js/game_equip.js?v=24"></script>
+    <script src="js/char_import.js?v=7"></script>
+    <script src="js/share_link.js?v=2"></script>
+    <script src="js/build_image.js?v=7"></script>
+    <script src="js/radial_jump.js?v=11"></script>
     <script src="js/lua_table_parser.js?v=2"></script>
     <script src="js/skill_tree_data.js?v=3"></script>
     <script src="js/skill_tree_view.js?v=7"></script>
@@ -8080,6 +8100,12 @@
                     //index39~40：影子耳環、影子墜子
                     { id: 'shadowearring', label: '影子耳環', equipname: '', effectlist: [] },
                     { id: 'shadowpendant', label: '影子墜子', equipname: '', effectlist: [] },
+                    //index41~45：影子手套/戰靴/盾牌/耳環/墜子的附魔欄（遊戲道具模式當「詞條」），對應部位 36~40（affixPartIndex）
+                    { id: 'shadowgloveenchant', label: '影子手套附魔', equipname: '', effectlist: [] },
+                    { id: 'shadowshoesenchant', label: '影子戰靴附魔', equipname: '', effectlist: [] },
+                    { id: 'shadowshieldenchant', label: '影子盾牌附魔', equipname: '', effectlist: [] },
+                    { id: 'shadowearringenchant', label: '影子耳環附魔', equipname: '', effectlist: [] },
+                    { id: 'shadowpendantenchant', label: '影子墜子附魔', equipname: '', effectlist: [] },
                 ],
                 // ===== 遊戲道具選裝（Worker /compute-equip）=====
                 // 每個部位可選填 gameItem: { id, refine, grade, slots[4], runeOpen }，效果由 Worker 依 equipmentproperties 算；
@@ -8103,6 +8129,21 @@
                 startupLeaving: false,
                 startupActive: true,
                 gameSearchVisible: false,
+                // ROHuginn 角色資料匯入（js/char_import.js）
+                charImport: { visible: false, paste: false, busy: false, preview: null, text: '' },
+                // 配裝圖（js/build_image.js）：url = 預覽用 object URL，blob = 已內嵌分享連結的 PNG
+                buildImage: { visible: false, busy: false, url: '', blob: null, watermark: '', title: '', sil: 'm', job: '', jobOptions: [], classid: '',
+                    // 區塊固定全部顯示（使用者決定不給勾選）
+                    sections: Object.freeze({ damage: true, stats: true, buffs: true, equip: true, panel: true }) },
+                // RWD（css/styles.css「RWD」段）：寬螢幕四欄全顯示；中等寬度 = leftPanel + 結果；手機 = mainPanel 一欄
+                mainPanel: 'equip',
+                leftPanel: 'equip',
+                mainNavPanels: [
+                    { key: 'status', labelKey: 'ui.nav.status', label: '角色', icon: 'el-icon-user' },
+                    { key: 'skill', labelKey: 'ui.nav.skill', label: '技能', icon: 'el-icon-magic-stick' },
+                    { key: 'equip', labelKey: 'ui.nav.equip', label: '裝備', icon: 'el-icon-suitcase' },
+                    { key: 'result', labelKey: 'ui.nav.result', label: '結果', icon: 'el-icon-data-analysis' },
+                ],
                 showOtherSkillEffects: false, // 技能區「其他技能效果」展開狀態
                 gameDataDates: { equip: '', iteminfo: '' },
                 gameDataDatesByVersion: {}, // { twro: { equipDate, iteminfoDate }, ... }（設定頁用）
@@ -10029,6 +10070,13 @@
                 cardPartHost(idx) {
                     if (idx === 14 || (idx >= 30 && idx <= 32)) return 0;
                     if (idx >= 15 && idx <= 27) return idx - 14;
+                    if (idx >= 41 && idx <= 45) return idx - 5;   // 影子手套~墜子的附魔欄
+                    return -1;
+                },
+                // 部位 pi 的卡片/附魔欄（遊戲道具模式顯示成「詞條」）；沒有 = -1。char_import.js 的 affixPartOf 要同步
+                affixPartIndex(pi) {
+                    if (pi >= 0 && pi <= 13) return pi + 14;
+                    if (pi >= 36 && pi <= 40) return pi + 5;
                     return -1;
                 },
                 isAffixPart(idx) {
@@ -10197,12 +10245,12 @@
                     // 這個部位自己的手動效果
                     const own = (p.effectlist || []).filter(e => e && e.EffectType).length;
                     if (own) lines.push({ text: this.t('ui.radial.manualfx', '手動效果') + ' ' + own + ' ' + this.t('ui.radial.items', '項'), kind: 'note' });
-                    // 詞條（舊的卡片欄，部位 pi+14）
-                    const affix = pi <= 13 ? this.equipspartlist[pi + 14] : null;
+                    // 詞條（舊的卡片欄，affixPartIndex）
+                    const affix = this.affixPartIndex(pi) > -1 ? this.equipspartlist[this.affixPartIndex(pi)] : null;
                     if (affix) {
                         const n = (affix.effectlist || []).filter(e => e && e.EffectType).length;
                         const name = (affix.equipname || '').trim();
-                        if (name || n) lines.push({ text: (this.isAffixPart(pi + 14) ? this.t('ui.gameitem.affix', '詞條') : this.t('ui.equip.cardname', '卡片名稱'))
+                        if (name || n) lines.push({ text: (this.isAffixPart(this.affixPartIndex(pi)) ? this.t('ui.gameitem.affix', '詞條') : this.t('ui.equip.cardname', '卡片名稱'))
                             + '：' + (name || (n + ' ' + this.t('ui.radial.items', '項'))), kind: 'affix' });
                     }
                     if (!title && !lines.length) return { title: label, lines: [{ text: this.t('ui.radial.emptypart', '尚未裝備'), kind: 'note' }] };
@@ -10252,9 +10300,618 @@
                     await sleep(400);
                     this.startupVisible = false;
                     this.startupActive = false;
+                    // 從 ROHuginn 開進來的：直接開匯入預覽，不開歡迎畫面
+                    if (this._welcomePending && window.CharImport && CharImport.hasPending()) this._welcomePending = false;
+                    if (this._welcomePending && window.ShareLink && ShareLink.hasPending()) this._welcomePending = false;
                     if (this._welcomePending) {
                         this._welcomePending = false;
                         this.TogglePanel('UpdateLogDialog');
+                    }
+                },
+                // ===== 分享連結（js/share_link.js）=====
+                allSetJobLabel(allset) {
+                    const id = allset && allset.Status && allset.Status.classid;
+                    const job = id && this.classlist.find(j => j.id === id);
+                    // 職業名稱是「騎士/盧恩騎士/盧恩龍爵」這種一路轉職的寫法，只顯示最後一段。
+                    // 用 classLabel()（依目前版本的轉職線，Zero 是「劍士/騎士」），不要用內建 label（RO 四轉）
+                    return job ? String(this.classLabel(job)).split('/').pop().trim() : '';
+                },
+                // 目前職業的轉職線各階段名稱（例：法師 / 巫師 / 大法師 / 元素使），給配裝圖選要顯示哪一個
+                currentJobStages() {
+                    const job = this.status.classid && this.classlist.find(j => j.id === this.status.classid);
+                    return job ? String(this.classLabel(job)).split('/').map(x => x.trim()).filter(Boolean) : [];
+                },
+                // snap：配置清單的某一筆（不給 = 目前頁面）
+                async copyShareLink(snap) {
+                    if (!window.ShareLink) return;
+                    if (snap && !(snap.Status && snap.Status.classid)) snap = null;
+                    if (!snap && !this.status.classid) {
+                        this.$message.warning(this.t('ui.share.nojob', '請先選擇職業'));
+                        return;
+                    }
+                    let url;
+                    try {
+                        if (!snap) this.flushAutoSave();
+                        url = await ShareLink.build(this, snap || undefined);
+                    } catch (e) {
+                        console.warn('建立分享連結失敗:', e);
+                        this.$message.error(this.t('ui.share.errbuild', '建立分享連結失敗'));
+                        return;
+                    }
+                    let ok = false;
+                    try { await navigator.clipboard.writeText(url); ok = true; } catch (e) {}
+                    if (!ok) { try { await this.$copyText(url); ok = true; } catch (e) {} }
+                    if (!ok) {
+                        // 剪貼簿被擋（非 https / 權限）：跳出來讓使用者自己複製
+                        this.$prompt(this.t('ui.share.manual', '無法自動複製，請手動複製下面的連結'), this.t('nav.sharelink', '複製分享連結'),
+                            { inputValue: url, showCancelButton: false, confirmButtonText: this.t('ui.common.confirm', '確定') }).catch(() => {});
+                        return;
+                    }
+                    let msg = this.t('ui.share.copied', '已複製分享連結，對方打開就會載入這套配置');
+                    if (url.length > 8000) msg += this.t('ui.share.long', '（連結較長，部分聊天軟體可能會截斷）');
+                    this.$message({ type: 'success', duration: 3500, message: msg });
+                    if (typeof trackEvent === 'function') trackEvent('share_link', '分享連結', ShareLink.editionOf(this), 'copy');
+                },
+                // ===== 配裝圖（js/build_image.js）=====
+                // snap：配置清單的某一筆（不給 = 目前頁面）。清單的配置要先暫時載入頁面才算得出傷害/面板，
+                // 畫完再還原成原本的頁面；期間 historyApplying=true，不會記進上一步、也不會自動暫存
+                async openBuildImage(snap) {
+                    if (!window.BuildImage) return;
+                    if (!(snap && snap.Status && snap.Status.classid)) snap = null; // 按鈕直接綁時會傳進 MouseEvent
+                    if (!snap && !this.status.classid) {
+                        this.$message.warning(this.t('ui.share.nojob', '請先選擇職業'));
+                        return;
+                    }
+                    if (this.buildImage.busy) return;
+                    try {
+                        this.buildImage.watermark = localStorage.getItem('ROCalc_BuildImageWatermark') || '';
+                        this.buildImage.title = localStorage.getItem('ROCalc_BuildImageTitle') || '';
+                        this.buildImage.sil = localStorage.getItem('ROCalc_BuildImageSil') || 'm';
+                    } catch (e) {}
+                    this.buildImage.visible = true;
+                    this.buildImage.busy = true;
+                    this._bimgData = null;
+                    let restore = null;
+                    try {
+                        if (snap) restore = await this.applyTempSnapshot(snap);
+                        await this.waitDamageSettled();
+                        // 職業名稱：轉職線的某一階段，預設最後一階；選過的依「版本:職業」記住
+                        this.buildImage.classid = this.status.classid;
+                        const stages = this.currentJobStages();
+                        let saved = '';
+                        try { saved = (JSON.parse(localStorage.getItem('ROCalc_BuildImageJob') || '{}') || {})[this.buildImageJobKey()] || ''; } catch (e) {}
+                        this.buildImage.jobOptions = stages;
+                        this.buildImage.job = stages.includes(saved) ? saved : (stages[stages.length - 1] || '');
+                        this._bimgData = await this.collectBuildImageData();
+                        this._bimgData.silhouette = await this.loadBuildImageSilhouette();
+                        this._bimgLink = '';
+                        try {
+                            if (!snap) this.flushAutoSave();
+                            this._bimgLink = await ShareLink.build(this, snap || undefined);
+                        } catch (e) { console.warn('配裝圖：建立分享連結失敗', e); }
+                    } catch (e) {
+                        console.warn('產生配裝圖失敗:', e);
+                    } finally {
+                        if (restore) await restore();
+                    }
+                    if (!this._bimgData) {
+                        this.$message.error(this.t('ui.bimg.error', '產生配裝圖失敗'));
+                        this.buildImage.busy = false;
+                        return;
+                    }
+                    try {
+                        await this.renderBuildImage();
+                    } catch (e) {
+                        console.warn('產生配裝圖失敗:', e);
+                        this.$message.error(this.t('ui.bimg.error', '產生配裝圖失敗'));
+                        this.buildImage.busy = false;
+                    }
+                    if (typeof trackEvent === 'function') trackEvent('build_image', '配裝圖', ShareLink.editionOf(this), snap ? 'open_saved' : 'open');
+                },
+                // 暫時把某筆配置套到頁面上，回傳還原函式
+                async applyTempSnapshot(snap) {
+                    this.flushAutoSave();
+                    const prev = JSON.parse(JSON.stringify(this.buildAllSetSnapshot()));
+                    this.historyApplying = true;
+                    try {
+                        this.onLoadAllSetSave(JSON.parse(JSON.stringify(snap)), true);
+                        await this.waitGameEquipSettled();
+                    } catch (e) {
+                        this.onLoadAllSetSave(prev, true);
+                        this.historyApplying = false;
+                        throw e;
+                    }
+                    return async () => {
+                        try {
+                            this.onLoadAllSetSave(prev, true);
+                            await this.waitGameEquipSettled();
+                        } finally {
+                            this.historyApplying = false;
+                            const next = this._historyQueue && this._historyQueue.shift();
+                            if (next) setTimeout(() => this.stepHistory(next[0], next[1]), 0);
+                        }
+                    };
+                },
+                // 等傷害算完：onOption 之後計算要等一下才開始，先等一小段再看 loading，連續兩次都沒在算才算穩定（最多 10 秒）
+                async waitDamageSettled(timeoutMs = 10000) {
+                    const sleep = ms => new Promise(r => setTimeout(r, ms));
+                    const t0 = Date.now();
+                    let idle = 0;
+                    await sleep(150);
+                    while (Date.now() - t0 < timeoutMs) {
+                        if (this.anyDamageApiLoading) idle = 0;
+                        else if (++idle >= 3) return;
+                        await sleep(150);
+                    }
+                },
+                async renderBuildImage() {
+                    if (!this._bimgData) return;
+                    const b = this.buildImage;
+                    b.busy = true;
+                    try {
+                        const footer = this.t('nav.title', 'RO 計算機')
+                            + (this._bimgLink ? ' · ' + this.t('ui.bimg.footer', '圖片內含配置，可用「讀取配置檔案」開啟') : '');
+                        const data = Object.assign({}, this._bimgData, { watermark: (b.watermark || '').trim(), title: (b.title || '').trim(), footer, job: b.job || this._bimgData.job });
+                        const canvas = BuildImage.render(data, b.sections, 2);
+                        let blob = await BuildImage.toBlob(canvas);
+                        if (this._bimgLink) blob = await BuildImage.embedText(blob, this._bimgLink);
+                        if (b.url) URL.revokeObjectURL(b.url);
+                        b.blob = blob;
+                        b.url = URL.createObjectURL(blob);
+                    } finally {
+                        b.busy = false;
+                    }
+                },
+                async onBuildImageOption() {
+                    const b = this.buildImage;
+                    try {
+                        localStorage.setItem('ROCalc_BuildImageWatermark', (b.watermark || '').trim());
+                        localStorage.setItem('ROCalc_BuildImageTitle', (b.title || '').trim());
+                        localStorage.setItem('ROCalc_BuildImageSil', b.sil);
+                    } catch (e) {}
+                    if (this._bimgData) this._bimgData.silhouette = await this.loadBuildImageSilhouette();
+                    this.renderBuildImage();
+                },
+                // 右下角剪影：用載入畫面的職業走路圖（img/loader）。Zero 用進階二轉、RO 用四轉；
+                // Zero 沒有的職業（忍者、槍手、拳皇…）退回 RO 的圖。只有單一性別的職業（詩人/舞孃）用有的那個
+                buildImageSilhouetteSrc() {
+                    const MAP = {
+                        RK: ['lord_knight', 'dragon_knight'], GX: ['assassin_cross', 'shadow_cross'], AB: ['high_priest', 'cardinal'],
+                        RA: ['sniper', 'windhawk'], WL: ['high_wizard', 'arch_mage'], ME: ['whitesmith', 'meister'],
+                        RG: ['paladin', 'imperial_guard'], SC: ['stalker', 'abyss_chaser'], SU: ['champion', 'inquisitor'],
+                        MI: ['clown', 'troubadour'], WA: ['gypsy', 'trouvere'], SO: ['professor', 'elemetal_master'],
+                        GE: ['creator', 'biolo'], KO: [null, 'shinkiro'], OB: [null, 'shiranui'], RE: [null, 'night_watch'],
+                        SE: [null, 'sky_emperor'], SL: [null, 'soul_ascetic'], SUM: [null, 'spirit_handler'], SN: [null, 'hyper_novice'],
+                    };
+                    const sex = this.buildImage.sil;
+                    const pair = MAP[this.buildImage.classid || this.status.classid];
+                    const all = window.LOADER_RUNNERS || {};
+                    if (!pair || sex === 'off') return null;
+                    const other = sex === 'm' ? 'f' : 'm';
+                    const order = this.isZeroMode ? [['zero', pair[0]], ['ro', pair[1]]] : [['ro', pair[1]], ['zero', pair[0]]];
+                    const tries = [];
+                    order.forEach(([set, name]) => { if (name) { tries.push([set, name + '_' + sex]); tries.push([set, name + '_' + other]); } });
+                    for (const [set, file] of tries) {
+                        const hit = (all[set] || []).find(r => r.src.endsWith('/' + file + '.png'));
+                        if (hit) return hit;
+                    }
+                    return null;
+                },
+                loadBuildImageSilhouette() {
+                    const r = this.buildImageSilhouetteSrc();
+                    if (!r) return Promise.resolve(null);
+                    return new Promise(res => {
+                        const img = new Image();
+                        img.onload = () => res({ img, w: r.w, h: r.h });
+                        img.onerror = () => res(null);
+                        img.src = r.src;
+                    });
+                },
+                buildImageJobKey() {
+                    return (window.ShareLink ? ShareLink.editionOf(this) : '') + ':' + (this.buildImage.classid || this.status.classid);
+                },
+                onBuildImageJobChange() {
+                    try {
+                        const map = JSON.parse(localStorage.getItem('ROCalc_BuildImageJob') || '{}') || {};
+                        map[this.buildImageJobKey()] = this.buildImage.job;
+                        localStorage.setItem('ROCalc_BuildImageJob', JSON.stringify(map));
+                    } catch (e) {}
+                    this.renderBuildImage();
+                },
+                onBuildImageClosed() {
+                    const b = this.buildImage;
+                    if (b.url) URL.revokeObjectURL(b.url);
+                    b.url = '';
+                    b.blob = null;
+                    this._bimgData = null;
+                    this._bimgLink = '';
+                },
+                buildImageFileName() {
+                    const d = Object.assign({}, this._bimgData || {}, { job: this.buildImage.job || (this._bimgData || {}).job });
+                    const now = new Date();
+                    const p2 = n => String(n).padStart(2, '0');
+                    const stamp = now.getFullYear() + p2(now.getMonth() + 1) + p2(now.getDate()) + '-' + p2(now.getHours()) + p2(now.getMinutes());
+                    return [d.job, d.skillName, stamp].filter(Boolean).join('_').replace(/[\\/:*?"<>|\s]+/g, '_') + '.png';
+                },
+                downloadBuildImage() {
+                    const b = this.buildImage;
+                    if (!b.blob) return;
+                    const a = document.createElement('a');
+                    a.download = this.buildImageFileName();
+                    a.href = b.url;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    if (typeof trackEvent === 'function') trackEvent('build_image', '配裝圖', ShareLink.editionOf(this), 'download');
+                },
+                async copyBuildImage() {
+                    const b = this.buildImage;
+                    if (!b.blob) return;
+                    try {
+                        await navigator.clipboard.write([new ClipboardItem({ 'image/png': b.blob })]);
+                        this.$message({ type: 'success', duration: 3000, message: this.t('ui.bimg.copied', '已複製圖片，可以直接貼到聊天軟體') });
+                        if (typeof trackEvent === 'function') trackEvent('build_image', '配裝圖', ShareLink.editionOf(this), 'copy');
+                    } catch (e) {
+                        this.$message.warning(this.t('ui.bimg.copyfail', '這個瀏覽器不能複製圖片，請改用「下載 PNG」'));
+                    }
+                },
+                // 一行效果文字：「ATK +5%」
+                buildImageFxText(e) {
+                    const et = this.effecttypelist[this.GetETLIndex(e.EffectType.id)] || e.EffectType || {};
+                    const clean = s => String(s == null ? '' : s).replace(/\\/g, '');
+                    const num = e.EffectNumber != 9999 ? e.EffectNumber : '';
+                    return this.formatEffectLabelForEffect(e) + ' ' + clean(et.opersymbol) + num + clean(et.suffixsymbol);
+                },
+                buildImageFxList(part) {
+                    return ((part && part.effectlist) || []).filter(e => e && e.EffectType && e.Enable !== false).map(e => this.buildImageFxText(e));
+                },
+                // 主手(0)/副手(1)的武器資訊：種類・屬性・Lv・階級，ATK/MATK、精煉 ATK/MATK、過精（彈藥另外一格）。
+                // 遊戲道具模式用武器資訊卡同一份資料（gameMainWeaponCard / gameSubWeaponCard），手動模式讀武器欄
+                buildImageWeaponInfo(pi) {
+                    const join = arr => arr.filter(x => x !== '' && x != null).join(' · ');
+                    const nz = v => Number(v) || 0;
+                    const card = pi === 0 ? this.gameMainWeaponCard : this.gameSubWeaponCard;
+                    if (card) {
+                        if (card.kind === 'shield') return [card.typeLabel];
+                        const lines = [join([card.typeLabel, card.elementLabel, card.level ? 'Lv' + card.level : '', card.gradeLabel ? card.gradeLabel + this.t('ui.bimg.grade', '級') : ''])];
+                        const atk = [];
+                        if (nz(card.atk)) atk.push('ATK ' + card.atk);
+                        if (nz(card.matk)) atk.push('MATK ' + card.matk);
+                        if (nz(card.refineAtk) || nz(card.refineMatk)) atk.push(this.t('ui.bimg.refine', '精煉') + ' +' + nz(card.refineAtk) + ' / +' + nz(card.refineMatk));
+                        if (nz(card.overRefine)) atk.push(this.t('ui.bimg.overrefine', '過度精煉') + ' +' + card.overRefine);
+                        if (atk.length) lines.push(atk.join(' · '));
+                        return lines.filter(Boolean);
+                    }
+                    // 手動模式
+                    const w = pi === 0 ? this.weapon : this.subweapon;
+                    if (!w) return [];
+                    let typeLabel = '';
+                    if (pi === 0) {
+                        typeLabel = w.type && w.type.id ? this.t(w.type.id, w.type.label) : '';
+                    } else {
+                        // 副手 type.id：0 無、1 盾牌、2 武器（武器種類在 weapontype）
+                        const sid = w.type && w.type.id;
+                        if (!sid) return [];
+                        if (sid == 1) return [this.t('subhand_1', '盾牌')];
+                        const wt = w.weapontype || {};
+                        typeLabel = wt.id ? this.t(wt.id, wt.label) : '';
+                    }
+                    const lvLabel = w.level && w.level.label ? String(w.level.label) : '';
+                    const lines = [];
+                    const head = join([typeLabel, lvLabel]);
+                    if (head) lines.push(head);
+                    const atk = [];
+                    if (nz(w.ATK)) atk.push('ATK ' + w.ATK);
+                    if (nz(w.MATK)) atk.push('MATK ' + w.MATK);
+                    if (nz(w.refineatk) || nz(w.refinematk)) atk.push(this.t('ui.bimg.refine', '精煉') + ' +' + nz(w.refineatk) + ' / +' + nz(w.refinematk));
+                    if (pi === 0 && nz(w.refineatk2)) atk.push(this.t('ui.bimg.overrefine', '過度精煉') + ' +' + w.refineatk2);
+                    if (atk.length) lines.push(atk.join(' · '));
+                    return lines;
+                },
+                // 裝備全部：部位順序 主手~飾品 → 影子 → 服飾 → 寵物/石碑 → 自訂 →（舊套卡）→ 彈藥 → 套裝
+                buildImageEquip() {
+                    const out = [];
+                    const accLabel = { acc1: this.t('ui.radial.accr', '飾品右'), acc2: this.t('ui.radial.accl', '飾品左') };
+                    const order = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 36, 37, 38, 39, 40, 11, 33, 34, 35, 28, 29, 13];
+                    if (this.hasLegacyCardSet()) order.push(12);
+                    order.forEach(pi => {
+                        const p = this.equipspartlist[pi];
+                        if (!p) return;
+                        const label = accLabel[p.id] || this.t(p.id, p.label);
+                        const g = p.gameItem;
+                        let title = '';
+                        const slots = [];
+                        const affix = [];
+                        if (g && g.id) {
+                            const grade = g.grade ? ' [' + (['-', 'D', 'C', 'B', 'A'][g.grade] || g.grade) + ']' : '';
+                            title = (g.refine ? '+' + g.refine + ' ' : '') + this.gameItemName(g.id) + grade;
+                        } else if ((p.equipname || '').trim()) {
+                            title = p.equipname.trim();
+                            // 手動輸入的武器：精煉值在武器欄
+                            const w = pi === 0 ? this.weapon : pi === 1 ? this.subweapon : null;
+                            if (w && Number(w.refinelevel) > 0) title = '+' + w.refinelevel + ' ' + title;
+                        }
+                        if (g) (g.slots || []).forEach(sid => { if (sid) slots.push(this.gameItemName(sid)); });
+                        // 自訂 / 舊套卡：本身就是一組效果，直接列效果
+                        if (pi === 13 || pi === 12) affix.push(...this.buildImageFxList(p));
+                        const ai = this.affixPartIndex(pi);
+                        if (ai > -1) {
+                            const a = this.equipspartlist[ai];
+                            const aname = ((a && a.equipname) || '').trim();
+                            const fx = this.buildImageFxList(a);
+                            if (this.isAffixPart(ai)) {
+                                if (fx.length) affix.push((aname ? aname + '：' : '') + fx.join('、'));
+                                else if (aname) affix.push(aname);
+                            } else if (aname) {
+                                slots.push(aname); // 一般模式：卡片名稱
+                            }
+                        }
+                        const info = pi <= 1 ? this.buildImageWeaponInfo(pi) : [];
+                        if (!title && !slots.length && !affix.length && !info.length) return;
+                        out.push({ label, title: title || (pi === 13 || pi === 12 ? label : ''), info, slots, affix });
+                    });
+                    if (this.gameAmmo && this.gameAmmo.id) {
+                        out.push({ label: this.t('ui.bimg.ammo', '彈藥'), title: this.gameItemName(this.gameAmmo.id), slots: [], affix: [] });
+                    }
+                    if (this.gameItemEnabled) {
+                        const sets = this.gameSetBlocks();
+                        if (sets.length) out.push({ label: this.t('ui.bimg.sets', '套裝'), title: '', slots: [], affix: [], notes: sets.map(s => '✔ ' + s.title) });
+                    }
+                    return out;
+                },
+                // 面板的非 0 項：直接讀畫面上的文字，跟使用者看到的一樣。
+                // 「一般」（傷害分頁）+「詠唱 & 延遲」（詠唱分頁）；暫時切分頁並打開分項顯示，讀完還原。
+                // 一列可能有兩組「標籤：數值」（例：實際詠唱時間 / 技能延遲時間），兩欄兩欄配對讀
+                async buildImagePanelRows() {
+                    const prev = { panel: this.activePanel, atk: this.showAtkDetail, matk: this.showMatkDetail, cast: this.showCastDetail };
+                    const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
+                    const nonzero = v => {
+                        if (!v || v === '-') return false;
+                        const nums = v.match(/-?\d+(\.\d+)?/g);
+                        return !nums || nums.some(n => parseFloat(n) !== 0);
+                    };
+                    const scrape = root => {
+                        const rows = [];
+                        if (!root) return rows;
+                        root.querySelectorAll('.statusbox').forEach(row => {
+                            const cols = Array.from(row.children);
+                            if (cols.length < 2) return; // 單欄提示列（例：詠唱>1秒…）
+                            for (let i = 0; i + 1 < cols.length; i += 2) {
+                                const label = norm(cols[i].textContent).replace(/\s*[:：]\s*$/, '');
+                                const valCol = cols[i + 1];
+                                if (!label) {
+                                    // 分項（例：人形 20%）掛在上一列底下
+                                    const subs = Array.from(valCol.children).filter(c => c.tagName === 'DIV')
+                                        .map(div => { const sp = div.querySelector(':scope > span'); return sp ? norm(sp.textContent) : ''; })
+                                        .filter(nonzero);
+                                    if (rows.length && subs.length) rows[rows.length - 1].subs.push(...subs);
+                                    continue;
+                                }
+                                const sp = Array.from(valCol.children).find(c => c.tagName === 'SPAN' && !c.classList.contains('detail-summary'));
+                                rows.push({ label, value: norm(sp ? sp.textContent : valCol.textContent), subs: [] });
+                            }
+                        });
+                        return rows.filter(r => nonzero(r.value) || r.subs.length);
+                    };
+                    let general = [], cast = [];
+                    try {
+                        this.showAtkDetail = true;
+                        this.showMatkDetail = true;
+                        this.activePanel = 'damage';
+                        await this.$nextTick();
+                        general = scrape(document.getElementById('general-panel'));
+                        this.activePanel = 'cast';
+                        await this.$nextTick();
+                        cast = scrape(document.getElementById('cast-panel'));
+                    } finally {
+                        this.activePanel = prev.panel;
+                        this.showAtkDetail = prev.atk;
+                        this.showMatkDetail = prev.matk;
+                        this.showCastDetail = prev.cast;
+                    }
+                    // 兩邊都有的項目（例：技能後(共)延遲）只留在詠唱&延遲那區
+                    const castLabels = new Set(cast.map(r => r.label));
+                    general = general.filter(r => !castLabels.has(r.label));
+                    if (cast.length) cast.unshift({ header: true, label: this.t('ui.panel.castdelay', '詠唱 & 延遲'), value: '', subs: [] });
+                    return general.concat(cast);
+                },
+                async collectBuildImageData() {
+                    const summary = QuickCompare.buildSummary(this);
+                    const m = this.currentDamageMetrics();
+                    const statRow = (k, trait) => {
+                        const base = Number(this.EvalFormula(this.status[k])) || 0;
+                        const bonus = (Number(this.status_add[k]) || 0) + (Number(this.status_job[k]) || 0);
+                        return { key: k, base, bonus, trait };
+                    };
+                    const stats = ['STR', 'AGI', 'VIT', 'INT', 'DEX', 'LUK'].map(k => statRow(k, false));
+                    const traits = ['POW', 'STA', 'WIS', 'SPL', 'CON', 'CRT'].map(k => statRow(k, true));
+                    if (traits.some(r => r.base || r.bonus)) stats.push(...traits);
+                    const skillName = summary.skill.name || this.skill.name || '';
+                    // 主指標跟「儲存配置」同一套（currentDamageMetrics）：有總傷用總傷，暴擊技能用含暴擊期望值。
+                    // 暴擊技能的 min~max 是加權後的數字不好懂，改列「非暴擊 a~b ｜ 暴擊 c~d」
+                    let rangeText = '';
+                    if (m.primary && m.primary.kind === 'critexp') {
+                        const ca = this.computeattribute || {};
+                        const f = v => Math.round(Number(v) || 0).toLocaleString('en-US');
+                        const hasTotal = Number(ca.SkillDamage_max) > 0;
+                        const nMin = hasTotal ? ca.SkillDamage_min : ca.atkc9_min, nMax = hasTotal ? ca.SkillDamage_max : ca.atkc9_max;
+                        rangeText = this.t('ui.bimg.noncrit', '非暴擊') + ' ' + f(nMin) + ' ~ ' + f(nMax)
+                            + '   ｜   ' + this.t('ui.bimg.crit', '暴擊') + ' ' + f(ca.SkillDamageCRI_min) + ' ~ ' + f(ca.SkillDamageCRI_max)
+                            + '   ｜   ' + this.t('ui.bimg.critrate', '暴擊率') + ' ' + (Number(this.attritube['CRI']) || 0) + '%';
+                    }
+                    const extra = [];
+                    if (m.dps) extra.push({ label: 'DPS', value: Math.round(m.dps).toLocaleString('en-US') });
+                    if (Number(this.attritube['ASPD'])) extra.push({ label: 'ASPD', value: Number(this.attritube['ASPD']).toFixed(2) });
+                    const now = new Date();
+                    const p2 = n => String(n).padStart(2, '0');
+                    return {
+                        job: this.allSetJobLabel({ Status: this.status }),
+                        lv: summary.lv, jlv: summary.jlv,
+                        edition: this.isZeroMode ? (this.settings.zeroRegion === 'global' ? 'GlobalROZero' : 'TwROZero') : 'TwRO',
+                        date: now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate()),
+                        skillName,
+                        skillLine: skillName ? skillName + ' Lv' + (summary.skill.level || '') : '',
+                        enemy: summary.enemy,
+                        damage: m.primary && m.primary.max ? { kindLabel: this.quickCompareKindLabel(m.primary.kind), avg: m.primary.avg, min: m.primary.min, max: m.primary.max, rangeText, extra } : null,
+                        stats,
+                        buffs: summary.supports,
+                        consumables: summary.consumables,
+                        equip: this.buildImageEquip(),
+                        panel: await this.buildImagePanelRows(),
+                        labels: {
+                            stats: this.t('ui.bimg.stats', '素質'),
+                            buffs: this.t('ui.bimg.buffonly', 'BUFF'),
+                            consumables: this.t('ui.bimg.consumables', '消耗品'),
+                            equip: this.t('ui.bimg.equip', '裝備'),
+                            panel: this.t('ui.bimg.panel', '面板'),
+                        },
+                    };
+                },
+                // 在頁面空白處 Ctrl+V：貼的是分享連結（#share=）或 ROHuginn 的角色資料（ROLINK: / #rolink=）就直接開啟。
+                // 取代原本「更多 ▸ 角色資料」的貼上按鈕；在輸入框裡貼上不攔截
+                onPageLinkPaste(e) {
+                    const el = e.target;
+                    if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+                    const text = ((e.clipboardData && e.clipboardData.getData('text')) || '').trim();
+                    if (!text || this.startupActive) return;
+                    if (text.includes('#share=')) {
+                        e.preventDefault();
+                        this.openShareLink(text);
+                    } else if (window.CharImport && (text.startsWith('ROLINK:') || text.includes('#rolink='))) {
+                        e.preventDefault();
+                        this.charImport = { visible: false, paste: false, busy: false, preview: null, text: '' };
+                        this.openCharImport(text, false);
+                    }
+                },
+                async checkShareOnStartup() {
+                    if (!window.ShareLink || !ShareLink.hasPending()) return;
+                    await this._startupDone;
+                    const text = ShareLink.takePending();
+                    if (text) this.openShareLink(text);
+                },
+                async onShareHashChange() {
+                    if (!window.ShareLink || !location.hash.startsWith('#share=')) return;
+                    await this._startupDone;
+                    const text = ShareLink.takePending();
+                    if (text) this.openShareLink(text);
+                },
+                async openShareLink(text) {
+                    let data;
+                    try {
+                        data = await ShareLink.decode(text);
+                    } catch (e) {
+                        ShareLink.clearSwitched();
+                        this.$message.error(e && e.message === 'newer'
+                            ? this.t('ui.share.errnewer', '這個分享連結的格式比計算機新，請重新整理計算機（Ctrl+F5）後再試')
+                            : this.t('ui.share.errformat', '分享連結損毀或不完整，請確認連結有完整複製'));
+                        return;
+                    }
+                    // 版本不同 → 切到分享者的版本重開後再載入（切過一次還是不同就直接載入）
+                    if (data.ed && data.ed !== ShareLink.editionOf(this) && ShareLink.switchEdition(this, data.ed, text)) return;
+                    ShareLink.clearSwitched();
+                    const s = data.s;
+                    const h = this.$createElement;
+                    const desc = [s.Name || '', this.allSetJobLabel(s), s.SkillName || '', s.EnemyName || ''].filter(Boolean).join(' / ');
+                    try {
+                        await this.$confirm(
+                            h('div', null, [
+                                desc ? h('div', { style: 'font-weight: bold; margin-bottom: 6px;' }, desc) : null,
+                                h('div', null, this.t('ui.share.confirm', '要載入這個分享的配置嗎？會取代目前頁面的配置（載入後可以按 Ctrl+Z 還原）')),
+                            ]),
+                            this.t('ui.share.title', '載入分享的配置'),
+                            { confirmButtonText: this.t('ui.share.load', '載入'), cancelButtonText: this.t('ui.common.cancel', '取消'), type: 'info' });
+                    } catch (e) { return; }
+                    try {
+                        await ShareLink.apply(this, s);
+                        this.$message({ type: 'success', duration: 2500, message: this.t('ui.share.loaded', '已載入分享的配置') });
+                        if (typeof trackEvent === 'function') trackEvent('share_link', '分享連結', data.ed || '', 'open');
+                    } catch (e) {
+                        console.warn('載入分享配置失敗:', e);
+                        this.$message.error(this.t('ui.share.errapply', '載入分享的配置失敗'));
+                    }
+                },
+                // ===== ROHuginn 角色資料匯入（js/char_import.js；規格見共用 skill ro-calc-link）=====
+                // 啟動完成 + 自動暫存還原之後才做，不然會被還原蓋掉
+                async checkCharImportOnStartup() {
+                    if (!window.CharImport || !CharImport.hasPending()) return;
+                    await this._startupDone;
+                    const text = CharImport.takePending();
+                    if (text) this.openCharImport(text, false);
+                },
+                // 計算機已經開著時，在網址列貼「同一頁 + #rolink=…」瀏覽器只會改 hash、不會重新載入 → 這裡接
+                async onCharImportHashChange() {
+                    if (!window.CharImport || !location.hash.startsWith('#rolink=')) return;
+                    await this._startupDone;
+                    const text = CharImport.takePending();
+                    if (text) this.openCharImport(text, false);
+                },
+                // ===== RWD =====
+                mainColClass(key) {
+                    return { 'is-mobile-active': this.mainPanel === key, 'is-left-active': this.leftPanel === key };
+                },
+                setMainPanel(key) {
+                    this.mainPanel = key;
+                    if (key !== 'result') this.leftPanel = key;
+                    try { localStorage.setItem('ROCalc_MainPanel', JSON.stringify([this.mainPanel, this.leftPanel])); } catch (e) {}
+                },
+                restoreMainPanel() {
+                    try {
+                        const v = JSON.parse(localStorage.getItem('ROCalc_MainPanel') || 'null');
+                        const keys = this.mainNavPanels.map(p => p.key);
+                        if (Array.isArray(v) && keys.includes(v[0]) && keys.includes(v[1]) && v[1] !== 'result') {
+                            this.mainPanel = v[0];
+                            this.leftPanel = v[1];
+                        }
+                    } catch (e) {}
+                },
+                onHeaderMoreCommand(cmd) {
+                    if (cmd === 'about') this.TogglePanel('AboutDialog');
+                    else if (cmd === 'donate') this.OpenUrl('https://www.buymeacoffee.com/landgris');
+                    else if (cmd === 'welcome') this.TogglePanel('UpdateLogDialog');
+                },
+                onEquipMoreCommand(cmd) {
+                    if (cmd === 'aiparse') this.OpenAiParserFromMain();
+                    else if (cmd === 'equipdb') this.onOpenEquipDB();
+                },
+                openCharImportPaste() {
+                    this.charImport = { visible: true, paste: true, busy: false, preview: null, text: '' };
+                },
+                onCharImportPaste(text) {
+                    this.openCharImport(text, true);
+                },
+                async openCharImport(text, fromPaste) {
+                    this.charImport.busy = true;
+                    let snap;
+                    try {
+                        snap = await CharImport.decode(text);
+                    } catch (e) {
+                        this.charImport.busy = false;
+                        this.$message.error(e && e.message === 'newer'
+                            ? this.t('ui.charimport.errnewer', '這份角色資料的格式比計算機新，請重新整理計算機（Ctrl+F5）後再試')
+                            : this.t('ui.charimport.errformat', '讀不懂這份角色資料'));
+                        return;
+                    }
+                    const preview = CharImport.analyze(this, snap);
+                    this.charImport = { visible: true, paste: !!fromPaste, busy: false, preview, text };
+                },
+                onCharImportSwitch() {
+                    const c = this.charImport;
+                    if (c.preview) CharImport.switchEdition(this, c.preview.edition, c.text);
+                },
+                async onCharImportApply(choice) {
+                    const c = this.charImport;
+                    if (!c.preview || c.busy) return;
+                    c.busy = true;
+                    try {
+                        const done = await CharImport.apply(this, c.preview, choice);
+                        c.visible = false;
+                        this.$message({ type: 'success', duration: 3000,
+                            message: this.t('ui.charimport.done', '已匯入角色資料') + (done.length ? '：' + done.join('、') : '') });
+                    } catch (e) {
+                        console.warn('角色資料匯入失敗:', e);
+                        this.$message.error(this.t('ui.charimport.errapply', '匯入失敗'));
+                    } finally {
+                        c.busy = false;
                     }
                 },
                 openWelcomeAfterStartup() {
@@ -10343,7 +11000,8 @@
                         GameEquip.USER_ITEMINFO_VERSIONS.includes(v) ? GameEquip.userItemInfo.get(v) : null,
                     ]).then(([baseList, baseDesc, userRec]) => {
                         // 有上傳自己語言的 iteminfo 就用上傳的名稱/說明，沒有就用網站附的（英文）
-                        const { list, desc } = GameEquip.userItemInfo.merge(baseList, baseDesc, userRec);
+                        const merged = GameEquip.userItemInfo.merge(baseList, baseDesc, userRec);
+                        const list = GameEquip.applyNameSuffix(merged.list), desc = merged.desc;
                         this._gameItemBaseDesc = baseDesc; // 讀重量等欄位用原始版本（格式固定）
                         this._gameItemNameMap = new Map(list.map(x => [x[0], x[1]]));
                         this.gameItemNames = Object.freeze(list);
@@ -10377,7 +11035,8 @@
                     if (!GameEquip.GAME_ITEM_VERSIONS.includes(v) || this.gameItemNamesVersion === v) return;
                     fetch(this.dataPath('item_names_' + v + '.json'))
                         .then(res => res.json())
-                        .then(list => {
+                        .then(raw => {
+                            const list = GameEquip.applyNameSuffix(raw);
                             // 4000+ 筆唯讀清單，凍結避免 Vue 對每一筆建立響應式
                             this._gameItemNameMap = new Map(list.map(x => [x[0], x[1]]));
                             this.gameItemNames = Object.freeze(list);
@@ -10448,6 +11107,22 @@
                     this.lastGameEquipSig = sig;
                     this.fetchGameEquip(req, sig);
                 },
+                // 等目前的 /compute-equip 請求回來並套用完（含帶入武器欄位觸發的重算）。
+                // 上一步/下一步、角色匯入用：Worker 結果晚到時觸發的重算不能被當成使用者的新變動
+                async waitGameEquipSettled(timeoutMs = 8000) {
+                    const sleep = ms => new Promise(r => setTimeout(r, ms));
+                    const t0 = Date.now();
+                    // 讀檔觸發的 onOption / watcher 在下一個 tick 才會呼叫 requestGameEquip
+                    await this.$nextTick();
+                    await sleep(0);
+                    // 還在等的請求：lastGameEquipSig 是最新請求，失敗時會被清成 ''；成功套用時記在 _gameEquipDoneSig
+                    while (this.lastGameEquipSig && this.lastGameEquipSig !== this._gameEquipDoneSig && Date.now() - t0 < timeoutMs) {
+                        await sleep(50);
+                    }
+                    // 套用結果後 ChangeWeapon → watcher 也是下一個 tick
+                    await this.$nextTick();
+                    await sleep(0);
+                },
                 fetchGameEquip: debouncePromise(async function(req, sig) {
                     this.gameEquipLoading = true;
                     try {
@@ -10461,6 +11136,7 @@
                         if (sig !== this.lastGameEquipSig) return; // 已有更新的請求
                         this.applyGameEquipResult(result);
                         this.gameEquipError = false;
+                        this._gameEquipDoneSig = sig;   // waitGameEquipSettled 用：這個請求的結果已經套用
                     } catch (e) {
                         console.warn('[compute-equip] 呼叫失敗:', e);
                         this.gameEquipError = true;
@@ -11339,13 +12015,12 @@
                     for( var i=0; i<this.consumablelist.length; ++i ){
                         if( this.consumablelist[i].active ){
                             this.StoreDB_Consumable.push( this.consumablelist[i].id );
+                            // 這兩種後面多存一個數值。原本這裡還有 ++i，會把清單中下一個消耗品跳過不存（2026-12-01 修正）
                             if( this.consumablelist[i].id == 14616 ){
                                 this.StoreDB_Consumable.push( this.consumablelist[i].ATKUP );
-                                ++i;
                             }
                             if( this.consumablelist[i].id == 14619 ){
                                 this.StoreDB_Consumable.push( this.consumablelist[i].MATKUP );
-                                ++i;
                             }
                         }
                     }
@@ -12656,6 +13331,21 @@
                     });
                     console.log(this.StoreDB_SupportSkill.length);
                 },
+                // 可以改等級的輔助技能（changelv，例如歐丁之力、修羅氣彈、各種紋章）：等級另外存成 { id: lv }。
+                // 舊存檔沒有這個欄位 → 不動目前的等級（跟以前一樣）
+                buildSupportSkillLv() {
+                    const out = {};
+                    this.DefaultDB_SupportSkill.forEach(item => {
+                        if (item.skill.active && item.skill.changelv) out[item.skill.id] = item.skill.lv;
+                    });
+                    return out;
+                },
+                parseSupportSkillLv(map) {
+                    if (!map) return;
+                    this.DefaultDB_SupportSkill.forEach(item => {
+                        if (item.skill.changelv && map[item.skill.id] != null) item.skill.lv = map[item.skill.id];
+                    });
+                },
                 parseSupportSkill()
                 {
                     var _idx;
@@ -12673,7 +13363,8 @@
                             }
                             if( item.skill.argnum >= 2 )
                             {
-                                item.skill.arg1 = A.StoreDB_SupportSkill[_idx+2];
+                                // 原本寫成 arg1：第二個參數讀回來會蓋掉第一個（專注之力的兩個參數）
+                                item.skill.arg2 = A.StoreDB_SupportSkill[_idx+2];
                                 ++i;
                             }
                         }
@@ -15122,6 +15813,9 @@
                 },
                 onJumpToEquipPart(partId) {
                     if (!partId) return;
+                    // 圓環可以在任何面板叫出；裝備欄沒顯示（中等寬度 / 手機）時先切到裝備欄
+                    const anchor = document.getElementById('equip-anchor-' + partId);
+                    if (anchor && !anchor.offsetParent) this.setMainPanel('equip');
                     this.$nextTick(() => {
                         const el = document.getElementById('equip-anchor-' + partId);
                         if (!el) return;
@@ -15880,6 +16574,7 @@
                         Enemy: this.enemyattribute,
                         Consumable: this.StoreDB_Consumable,
                         SupportSkill: this.StoreDB_SupportSkill,
+                        SupportSkillLv: this.buildSupportSkillLv(),
                     };
                 },
                 onOpenAllSetSave() {
@@ -15901,7 +16596,11 @@
 
                 },
                 onSaveAllSet() {
-                    this.StoreDB_AllSet.unshift({
+                    if (!this.TempAllSet.Name) return;
+                    // 新存檔放在星號群組的後面（有星號的永遠在最上面）
+                    let at = this.StoreDB_AllSet.findIndex(x => !x.starred);
+                    if (at < 0) at = this.StoreDB_AllSet.length;
+                    this.StoreDB_AllSet.splice(at, 0, {
                         uuid: this._uuid(),
                         AllSet: _.cloneDeep(this.TempAllSet),
                     });
@@ -15914,28 +16613,37 @@
                     trackEvent("skill_used", "技能統計", savedSkillName, "存檔");
                     this.ClosePanel('AllSetDBSaveDialog');
                 },
-                onSortupAllSet(dbidx){
-                    if( dbidx > 0 )
-                    {
-                        var _tempsetA = JSON.parse(JSON.stringify(this.StoreDB_AllSet[dbidx]));
-                        var _tempsetB = JSON.parse(JSON.stringify(this.StoreDB_AllSet[dbidx-1]));
-                        this.$set(this.StoreDB_AllSet, dbidx, _tempsetB);
-                        this.$set(this.StoreDB_AllSet, dbidx-1, _tempsetA);
-                        const parsed = JSON.stringify(this.StoreDB_AllSet);
-                        localStorage.setItem('StoreDB_AllSet', parsed);
+                // 星號：加上 = 移到最上面；取消 = 移到星號群組的後面。之後仍可以用上下箭頭自由排序
+                onToggleStarAllSet(dbidx) {
+                    const list = this.StoreDB_AllSet;
+                    const item = list[dbidx];
+                    if (!item) return;
+                    list.splice(dbidx, 1);
+                    if (item.starred) {
+                        this.$delete(item, 'starred');
+                        let at = list.findIndex(x => !x.starred);
+                        if (at < 0) at = list.length;
+                        list.splice(at, 0, item);
+                    } else {
+                        this.$set(item, 'starred', true);
+                        list.unshift(item);
                     }
+                    localStorage.setItem('StoreDB_AllSet', JSON.stringify(list));
                 },
-                onSortdownAllSet(dbidx){
-                    if( dbidx < this.StoreDB_AllSet.length-1 )
-                    {
-                        var _tempsetA = JSON.parse(JSON.stringify(this.StoreDB_AllSet[dbidx]));
-                        var _tempsetB = JSON.parse(JSON.stringify(this.StoreDB_AllSet[dbidx+1]));
-                        this.$set(this.StoreDB_AllSet, dbidx, _tempsetB);
-                        this.$set(this.StoreDB_AllSet, dbidx+1, _tempsetA);
-                        const parsed = JSON.stringify(this.StoreDB_AllSet);
-                        localStorage.setItem('StoreDB_AllSet', parsed);
-                    }
+                // 上下排序只在同一組裡移動：星號的在星號群組內、沒星號的在沒星號的群組內，不會跨過分界
+                canSortAllSet(dbidx, dir) {
+                    const list = this.StoreDB_AllSet, a = list[dbidx], b = list[dbidx + dir];
+                    return !!(a && b) && !!a.starred === !!b.starred;
                 },
+                onSortAllSet(dbidx, dir) {
+                    if (!this.canSortAllSet(dbidx, dir)) return;
+                    const list = this.StoreDB_AllSet;
+                    const [item] = list.splice(dbidx, 1);
+                    list.splice(dbidx + dir, 0, item);
+                    localStorage.setItem('StoreDB_AllSet', JSON.stringify(list));
+                },
+                onSortupAllSet(dbidx) { this.onSortAllSet(dbidx, -1); },
+                onSortdownAllSet(dbidx) { this.onSortAllSet(dbidx, 1); },
                 onRemoveAllSetSave(dbidx) {
                     this.$confirm(
                         this.t('ui.allset.deleteconfirm', '確定要刪除這筆配置嗎？'),
@@ -16025,6 +16733,7 @@
                     if(AllsetObject.SupportSkill != null){
                         this.StoreDB_SupportSkill = _.cloneDeep(AllsetObject.SupportSkill);
                         this.parseSupportSkill();
+                        this.parseSupportSkillLv(AllsetObject.SupportSkillLv);
                     }
 
                     if (!fromAutoSave) {
@@ -16095,7 +16804,11 @@
                 onUndo() { this.stepHistory(this.historyUndo, this.historyRedo); },
                 onRedo() { this.stepHistory(this.historyRedo, this.historyUndo); },
                 stepHistory(from, to) {
-                    if (this.historyApplying) return;
+                    // 上一步還在套用（等 Worker 算裝備）時連按的，排隊等它做完再做，不要吃掉
+                    if (this.historyApplying) {
+                        (this._historyQueue = this._historyQueue || []).push([from, to]);
+                        return;
+                    }
                     // 停手還不到 800ms 的變動還沒記進歷史，先記下來，上一步才會回到它之前
                     this.flushAutoSave();
                     if (!from.length) return;
@@ -16109,13 +16822,16 @@
                     } catch (e) {
                         console.warn('套用歷史紀錄失敗:', e);
                     }
-                    // watcher（weapon/enemyattribute…）會在下一個 tick 才觸發 onOption，等它們跑完再解鎖；
+                    // watcher（weapon/enemyattribute…）會在下一個 tick 才觸發 onOption；有遊戲道具時 Worker 結果更晚才回來，
+                    // 回來後會帶入武器欄位再重算——全部跑完再解鎖，不然那次重算會被記成新的一步，把「下一步」清掉。
                     // 解鎖後用套用完的實際狀態當新基準，避免讀檔過程的正規化差異被誤判成一筆新變動
-                    setTimeout(() => {
+                    this.waitGameEquipSettled().then(() => {
                         this.historyApplying = false;
                         try { this.historyCurrent = JSON.stringify(this.buildAllSetSnapshot()); } catch (e) {}
                         this.flushAutoSave();
-                    }, 0);
+                        const next = this._historyQueue && this._historyQueue.shift();
+                        if (next) this.stepHistory(next[0], next[1]);
+                    });
                 },
                 onHistoryKeydown(e) {
                     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -16161,6 +16877,8 @@
                         case 'list': this.onOpenAllSet(); break;
                         case 'save': this.onOpenAllSetSave(); break;
                         case 'loadfile': this.openFileExplorer(); break;
+                        case 'share': this.copyShareLink(); break;
+                        case 'image': this.openBuildImage(); break;
                         case 'clearall': this.onClearAll(); break;
                     }
                 },
@@ -16181,20 +16899,19 @@
                         window.location.reload();
                     }).catch(() => {});
                 },
-                onSaveFileAllSetSave(_dbidx) {
-                    const data = this.utoa(JSON.stringify(this.StoreDB_AllSet[_dbidx].AllSet))
-                    const blob = new Blob([data], {type: 'text/plain'})
-                    const e = document.createEvent('MouseEvents'),
-                    a = document.createElement('a');
-                    a.download = this.StoreDB_AllSet[_dbidx].AllSet.Name + ".roc";
-                    a.href = window.URL.createObjectURL(blob);
-                    a.dataset.downloadurl = ['text/json', a.download, a.href].join(':');
-                    e.initEvent('click', true, false, window, 0, 0, 0, 0, 0, false, false, false, false, 0, null);
-                    a.dispatchEvent(e);
-                },
                 onLoadFileAllSetSave(e){
                     const self = this;
                     const file = e.target.files[0];
+                    // 配裝圖（PNG）：讀圖裡內嵌的分享連結，走分享連結的確認／版本切換流程
+                    if (file && window.BuildImage && BuildImage.isPngFile(file)) {
+                        this.$refs.fileInputImport.value = "";
+                        const fail = () => this.$message.error(this.t('ui.bimg.nolink', '這張圖片沒有配置資料（可能被聊天軟體壓縮過），請使用計算機下載的原始圖檔'));
+                        BuildImage.readText(file).then(link => {
+                            if (link && link.includes('#share=')) this.openShareLink(link);
+                            else fail();
+                        }).catch(fail);
+                        return;
+                    }
                     let reader = new FileReader();
                     reader.onload = e => {
                         self.ImportedAllSetData = JSON.parse(this.atou(reader.result));
@@ -16254,7 +16971,8 @@
                 LoadDB() {
                     // 首先檢查網址參數是否包含 'zero'
                     const urlParams = new URLSearchParams(window.location.search);
-                    const isZeroMode = urlParams.has('zero') || window.location.href.toLowerCase().includes('zero');
+                    // 不看 #hash：hash 可能是匯入的角色資料（base64），剛好含有 "zero" 會誤判
+                    const isZeroMode = urlParams.has('zero') || (window.location.origin + window.location.pathname + window.location.search).toLowerCase().includes('zero');
                     this.isZeroMode = isZeroMode; // 設定標記
                     if (isZeroMode) this.trackLoad('ui.startup.skilldelay', '技能延遲', 'skilldelaylist.lua', this.LoadSkillDelayData());
 
@@ -17949,6 +18667,7 @@
                 });
                 this._gameItemNameMap = new Map();
                 this.loadSettings();
+                this.restoreMainPanel();
                 this.applyTheme();
                 this._startupWaits = [];
                 this.trackLoad('ui.startup.welcome', '歡迎畫面內容', 'welcome_usage.txt', this.loadWelcomeContent());
@@ -17956,7 +18675,7 @@
                 this._startupWaits.push(this.startGameDataLoad());
                 this.loadGameDataDates();
                 this.loadUserItemInfoMeta();
-                this.finishStartup();
+                this._startupDone = this.finishStartup();
                 this.attritube_init = Object.assign({}, this.attritube);
                 this.status_add_init = Object.assign({}, this.status_add);
                 this.status_job_init = Object.assign({}, this.status_job);
@@ -18011,7 +18730,13 @@
                 });
                 window.addEventListener('pagehide', () => this.flushAutoSave());
                 document.addEventListener('keydown', e => this.onHistoryKeydown(e));
-                this.initDataLoaded.then(() => this.$nextTick(() => this.restoreAutoSave()));
+                window.addEventListener('hashchange', () => { this.onCharImportHashChange(); this.onShareHashChange(); });
+                document.addEventListener('paste', e => this.onPageLinkPaste(e));
+                this.initDataLoaded.then(() => this.$nextTick(() => {
+                    this.restoreAutoSave();
+                    this.checkCharImportOnStartup();
+                    this.checkShareOnStartup();
+                }));
             }
 
         })

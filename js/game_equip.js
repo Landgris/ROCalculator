@@ -99,6 +99,16 @@
         return it[2].some(s => s >= 41 && s <= 44) || /^\(服飾\)/.test(it[1]);
     }
 
+    // RO 版「技能後延遲Lv.1~3」各有兩個同名附魔、效果不同（遊戲說明也只差數字），選好之後分不出來：
+    // 名稱後面補上效果（2026-12-01 使用者指定只改這幾個）
+    const NAME_SUFFIX = {
+        4948: '(-2%)', 4949: '(-4%)', 4950: '(-6%)',
+        310851: '(-1%)', 310852: '(-3%)', 310853: '(-5%)',
+    };
+    function applyNameSuffix(list) {
+        return list.map(x => (NAME_SUFFIX[x[0]] ? [x[0], x[1] + ' ' + NAME_SUFFIX[x[0]], ...x.slice(2)] : x));
+    }
+
     // 道具清單第 4 欄 = 1 表示有階級（五級武器、二級防具）
     const gradeSetCache = new WeakMap();
     function itemHasGrade(items, id) {
@@ -480,17 +490,47 @@
             centered: { type: Boolean, default: false },   // 開頁時的全畫面置中版本
             title: { type: String, default: '' },
             subtitle: { type: String, default: '' },
+            // 右側走路剪影用哪組職業（js/loader_runner_data.js）：'zero' 進階二轉、'ro' 四轉；空字串 = 不顯示
+            runnerSet: { type: String, default: '' },
         },
+        data() { return { runnerSeed: Math.random(), runnerFrame: 0 }; },
         computed: {
             doneCount() { return this.rows.filter(r => r.done || r.error).length; },
+            allDone() { return this.rows.length > 0 && this.doneCount === this.rows.length; },
+            // 開頁隨機挑一隻；isZeroMode 稍後才決定，所以用固定的亂數種子在清單變了時重算
+            runner() {
+                const list = (window.LOADER_RUNNERS || {})[this.runnerSet];
+                return list && list.length ? list[Math.floor(this.runnerSeed * list.length)] : null;
+            },
+            runnerStyle() {
+                const r = this.runner;
+                const url = `url("${r.src}")`;
+                return { width: r.w + 'px', height: r.h + 'px', WebkitMaskImage: url, maskImage: url,
+                         WebkitMaskSize: `${r.w * r.n}px ${r.h}px`, maskSize: `${r.w * r.n}px ${r.h}px`,
+                         WebkitMaskPosition: `${-this.runnerFrame * r.w}px 0`, maskPosition: `${-this.runnerFrame * r.w}px 0` };
+            },
         },
+        mounted() {
+            // 依 .act 的每幀時間換幀；全部載完就停在第 0 幀（站姿）。
+            // 刻意不看 prefers-reduced-motion：很多人是為了效能關掉 Windows 動畫，這隻小角色負擔幾乎為零，使用者要求一律會動。
+            const step = () => {
+                const r = this.runner;
+                if (r && !this.allDone) this.runnerFrame = (this.runnerFrame + 1) % r.n;
+                else this.runnerFrame = 0;
+                this._runnerTimer = setTimeout(step, r ? r.delay : 100);
+            };
+            if (this.centered) this._runnerTimer = setTimeout(step, 100);
+        },
+        beforeDestroy() { clearTimeout(this._runnerTimer); },
         template: `
 <div :class="centered ? ['gdl-overlay', { 'gdl-leaving': leaving }] : null">
-<div class="game-data-loader" :class="{ 'gdl-leaving': leaving && !centered, 'gdl-centered': centered }">
+<div class="game-data-loader" :class="{ 'gdl-leaving': leaving && !centered, 'gdl-centered': centered, 'gdl-has-runner': centered && runner }">
   <div v-if="centered" class="gdl-title">
     <span>{{ title }}</span><span class="gdl-title-sub">{{ subtitle }}</span>
     <span class="gdl-count">{{ doneCount }} / {{ rows.length }}</span>
   </div>
+  <div :class="{ 'gdl-body': centered && runner }">
+  <div class="gdl-rows">
   <div v-for="r in rows" :key="r.key" class="gdl-row" :class="{ 'gdl-done': r.done, 'gdl-error': r.error }">
     <div class="gdl-line">
       <span class="gdl-label">{{ t('ui.gameitem.loading', '載入') }} <b>{{ r.labelKey ? t(r.labelKey, r.label) : r.label }}</b><span class="gdl-sub">{{ r.sub }}</span></span>
@@ -504,6 +544,9 @@
       <div v-if="r.progress === null && !r.done && !r.error" class="gdl-bar gdl-indeterminate"></div>
       <div v-else class="gdl-bar" :style="{ width: ((r.done ? 1 : (r.progress || 0)) * 100) + '%' }"></div>
     </div>
+  </div>
+  </div>
+  <div v-if="centered && runner" class="gdl-runner" :style="runnerStyle" aria-hidden="true"></div>
   </div>
 </div>
 </div>`,
@@ -644,5 +687,6 @@
     window.GameEquip = {
         GAME_ITEM_VERSIONS, USER_ITEMINFO_VERSIONS, userItemInfo, ALL_VERSIONS, PART_GAME_SLOT, WEAPON_TYPE_BY_NUM, JOB_IDS,
         jobIdOf, emptyGameItem, normalizeGameItem, fetchJsonWithProgress, isCostumeItem, itemHasGrade,
+        applyNameSuffix,
     };
 })();

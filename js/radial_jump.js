@@ -1,5 +1,5 @@
 /*
- * 圓環快速跳轉（radial menu）：在指定區域的空白處「左鍵按住」0.2 秒，以游標為中心跳出圓環，
+ * 圓環快速跳轉（radial menu）：在指定區域的空白處「左鍵按住」0.1 秒，以游標為中心跳出圓環，
  * 移到某個區塊上放開就觸發 select 事件；在中心放開或按 Esc 取消。手機長按同樣可用。
  *
  * 圈數：
@@ -15,7 +15,7 @@
  *       :t="t" v-on:select="onJumpToEquipPart"></radial-jump-menu>
  */
 (function () {
-    const HOLD_MS = 200;
+    const HOLD_MS = 100;
     const MOVE_CANCEL_PX = 8;
     const ARM_PX = 10;
     const R_CENTER = 50;     // 中心取消區半徑
@@ -23,11 +23,15 @@
     const R_OUTER = 262;     // 外圈外緣
     const R_EXTRA = 334;     // 第三圈外緣
     const SUB_PX = 10.5;     // 裝備名稱小字的字寬
-    const RING_GAP = 4;
-    const GAP_DEG = 1.2;     // 區塊之間的縫
+    const RING_GAP = 8;     // 圈與圈之間的縫
+    const GAP_DEG = 2.4;     // 區塊之間的縫
+    const MAX_SCALE = 1.3;   // 畫面夠大時放大 30%；畫面不夠時依視窗縮小到放得下
+    const MIN_SCALE = 0.6;
+    const EDGE = 8;          // 離視窗邊緣保留的距離
     const EXTRA_START = 45, EXTRA_SPAN = 90; // 第三圈：右側 1/4 圓
     const INTERACTIVE = 'input, textarea, select, button, a, label, [contenteditable], .el-select, .el-input, .el-input-number, '
-        + '.el-button, .el-checkbox, .el-switch, .el-slider, .el-radio, .game-desc-window, .el-dialog';
+        + '.el-button, .el-checkbox, .el-switch, .el-slider, .el-radio, .game-desc-window, .el-dialog, '
+        + '.el-tabs__item, .el-collapse-item__header, .el-dropdown, .el-tag, .el-table, [role="button"], [role="tab"]';
 
     const rad = (deg) => (deg - 90) * Math.PI / 180; // 0 度在正上方，順時針
     const pt = (r, deg) => [Math.cos(rad(deg)) * r, Math.sin(rad(deg)) * r];
@@ -94,7 +98,7 @@
             t: { type: Function, required: true },
         },
         data() {
-            return { open: false, cx: 0, cy: 0, hover: null, armed: false };
+            return { open: false, cx: 0, cy: 0, hover: null, armed: false, scale: 1 };
         },
         computed: {
             // 整圈的第一格置中在正上方
@@ -127,6 +131,10 @@
                 return { path: wedgePath(r0, r1, -step + GAP_DEG / 2, step - GAP_DEG / 2),
                     lines: out.map((l, i) => Object.assign(l, { y: top + i * LINE })) };
             },
+            labelWedges() {
+                const tag = (ws, ring, ringClass) => ws.filter(w => !w.empty).map(w => Object.assign({ ring, ringClass }, w));
+                return [...tag(this.extraRing.wedges, 'e', 'rj-extra'), ...tag(this.outerRing.wedges, 'o', 'rj-outer'), ...tag(this.innerRing.wedges, 'i', '')];
+            },
             size() { return (this.extra.length ? R_EXTRA : R_OUTER) * 2 + 8; },
         },
         mounted() {
@@ -142,6 +150,9 @@
                 if (this.open || (e.pointerType === 'mouse' && e.button !== 0)) return;
                 const target = e.target;
                 if (!target.closest || !target.closest(this.container) || target.closest(INTERACTIVE)) return;
+                // 按住時間很短（0.1 秒），所以會點的東西都要排除：游標是手指的（自訂 @click 的文字/圖示）、按在捲軸上
+                if (getComputedStyle(target).cursor === 'pointer') return;
+                if (target.clientWidth && (e.offsetX > target.clientWidth || e.offsetY > target.clientHeight)) return;
                 const sx = e.clientX, sy = e.clientY;
                 const cancel = () => this.cleanup();
                 const move = (ev) => { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > MOVE_CANCEL_PX) cancel(); };
@@ -154,7 +165,12 @@
             show(x, y) {
                 this.cleanupPending();
                 // 左、上、下只需容納外圈；右側要容納第三圈（第三圈在右側 ±45°，垂直方向不會超出外圈）
-                const mx = R_OUTER + 8, mr = (this.extra.length ? R_EXTRA : R_OUTER) + 8, my = R_OUTER + 8;
+                // 依目前視窗大小決定縮放：最多放大 MAX_SCALE，放不下就縮到剛好放得下
+                const rRight = this.extra.length ? R_EXTRA : R_OUTER;
+                const fitW = (window.innerWidth - EDGE * 2) / (R_OUTER + rRight);
+                const fitH = (window.innerHeight - EDGE * 2) / (R_OUTER * 2);
+                const k = this.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, fitW, fitH));
+                const mx = R_OUTER * k + EDGE, mr = rRight * k + EDGE, my = R_OUTER * k + EDGE;
                 this.cx = Math.min(Math.max(x, mx), window.innerWidth - mr);
                 this.cy = Math.min(Math.max(y, my), window.innerHeight - my);
                 this.hover = null;
@@ -189,7 +205,7 @@
                     if (Math.hypot(x - this.ox, y - this.oy) < ARM_PX) { this.hover = null; return; }
                     this.armed = true;
                 }
-                const dx = x - this.cx, dy = y - this.cy;
+                const dx = (x - this.cx) / this.scale, dy = (y - this.cy) / this.scale; // 換回未縮放的座標
                 const dist = Math.hypot(dx, dy);
                 if (dist < R_CENTER) { this.hover = null; return; }
                 let deg = Math.atan2(dy, dx) * 180 / Math.PI + 90;
@@ -237,20 +253,13 @@
             },
         },
         template: `
-<div v-if="open" class="radial-jump" :style="{ left: (cx - size / 2) + 'px', top: (cy - size / 2) + 'px', width: size + 'px', height: size + 'px' }">
-  <svg :width="size" :height="size" :viewBox="(-size / 2) + ' ' + (-size / 2) + ' ' + size + ' ' + size">
-    <g v-for="w in extraRing.wedges" :key="'e' + w.key" class="rj-wedge rj-extra" :class="{ 'rj-hover': w.id && hover === w.id }">
-      <path :d="w.path"></path>
-      <text :x="w.lx" :y="w.sub ? w.ly - 7 : w.ly" text-anchor="middle" dominant-baseline="central">{{ w.label }}</text>
-      <text v-if="w.sub" class="rj-sub" :x="w.lx" :y="w.ly + 9" text-anchor="middle" dominant-baseline="central">{{ w.sub }}</text>
-    </g>
-    <g v-for="w in outerRing.wedges" v-if="!w.empty" :key="'o' + w.key" class="rj-wedge rj-outer" :class="{ 'rj-hover': w.id && hover === w.id }">
-      <path :d="w.path"></path>
-      <text :x="w.lx" :y="w.sub ? w.ly - 7 : w.ly" text-anchor="middle" dominant-baseline="central">{{ w.label }}</text>
-      <text v-if="w.sub" class="rj-sub" :x="w.lx" :y="w.ly + 9" text-anchor="middle" dominant-baseline="central">{{ w.sub }}</text>
-    </g>
-    <g v-for="w in innerRing.wedges" v-if="!w.empty" :key="'i' + w.key" class="rj-wedge" :class="{ 'rj-hover': w.id && hover === w.id }">
-      <path :d="w.path"></path>
+<div v-if="open" class="radial-jump" :style="{ left: (cx - size * scale / 2) + 'px', top: (cy - size * scale / 2) + 'px', width: size * scale + 'px', height: size * scale + 'px' }">
+  <svg :width="size * scale" :height="size * scale" :viewBox="(-size / 2) + ' ' + (-size / 2) + ' ' + size + ' ' + size">
+    <!-- 先畫全部區塊底色，再把文字統一畫在最上層：不然後畫的相鄰區塊會蓋住前一格超出邊界的文字（例如佔兩格的靴子） -->
+    <g v-for="w in extraRing.wedges" :key="'e' + w.key" class="rj-wedge rj-extra" :class="{ 'rj-hover': w.id && hover === w.id }"><path :d="w.path"></path></g>
+    <g v-for="w in outerRing.wedges" v-if="!w.empty" :key="'o' + w.key" class="rj-wedge rj-outer" :class="{ 'rj-hover': w.id && hover === w.id }"><path :d="w.path"></path></g>
+    <g v-for="w in innerRing.wedges" v-if="!w.empty" :key="'i' + w.key" class="rj-wedge" :class="{ 'rj-hover': w.id && hover === w.id }"><path :d="w.path"></path></g>
+    <g v-for="w in labelWedges" :key="'t' + w.ring + w.key" class="rj-wedge rj-label" :class="[w.ringClass, { 'rj-hover': w.id && hover === w.id }]">
       <text :x="w.lx" :y="w.sub ? w.ly - 7 : w.ly" text-anchor="middle" dominant-baseline="central">{{ w.label }}</text>
       <text v-if="w.sub" class="rj-sub" :x="w.lx" :y="w.ly + 9" text-anchor="middle" dominant-baseline="central">{{ w.sub }}</text>
     </g>

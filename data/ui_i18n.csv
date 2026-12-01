@@ -3,6 +3,7 @@ nav.title,RO 計算機,RO Calculator,Calculadora RO,RO-Rechner,เครื่�
 nav.allsetlist,配置清單,Saved Builds,Configuraciones guardadas,Gespeicherte Builds,บิลด์ที่บันทึกไว้,Builds enregistrés
 nav.savecfg,儲存配置,Save Build,Guardar configuración,Build speichern,บันทึกบิลด์,Enregistrer le build
 nav.loadcfg,讀取配置檔案,Load Build File,Cargar archivo de configuración,Build-Datei laden,โหลดไฟล์บิลด์,Charger un fichier de build
+nav.sharelink,複製分享連結,Copy Share Link,Copiar enlace para compartir,Teilen-Link kopieren,คัดลอกลิงก์แชร์,Copier le lien de partage
 nav.buildmenu,配置,Builds,Configuraciones,Builds,บิลด์,Builds
 nav.clearall,清空當前頁面,Clear Current Page,Limpiar página actual,Aktuelle Seite leeren,ล้างหน้าปัจจุบัน,Effacer la page actuelle
 nav.undo,上一步,Undo,Deshacer,Rückgängig,ย้อนกลับ,Annuler
@@ -459,7 +460,7 @@ ui.skill.dmgboosttype,增傷,DMG Boost,Aumento de DMG,DMG-Erhöhung,เพิ่
 ui.skill.cdreductiontype,獨延減少,CD Reduction,Reducción de CD,CD-Reduktion,ลด CD,Réduction du CD
 ui.common.seconds,秒,s,s,s,วิ,s
 ui.skill.unknown,未知技能,Unknown Skill,Habilidad desconocida,Unbekannter Skill,สกิลที่ไม่รู้จัก,Compétence inconnue
-ui.allset.dialogtitle,配置清單(測試),Saved Builds (Beta),Configuraciones guardadas (Beta),Gespeicherte Builds (Beta),บิลด์ที่บันทึกไว้ (Beta),Builds enregistrés (Bêta)
+ui.allset.dialogtitle,配置清單,Saved Builds,Configuraciones guardadas,Gespeicherte Builds,บิลด์ที่บันทึกไว้,Builds enregistrés
 ui.allset.savedlist,已儲存清單,Saved List,Lista guardada,Gespeicherte Liste,รายการที่บันทึก,Liste enregistrée
 ui.common.download,下載,Download,Descargar,Herunterladen,ดาวน์โหลด,Télécharger
 ui.allset.savenotice,測試中 不會儲存額外技能選項,Beta -- extra skill options are not saved,Beta: las opciones de habilidades adicionales no se guardan,Beta – zusätzliche Skill-Optionen werden nicht gespeichert,Beta -- ตัวเลือกสกิลเพิ่มเติมจะไม่ถูกบันทึก,Bêta – les options de compétences supplémentaires ne sont pas enregistrées
@@ -687,7 +688,7 @@ ui.gameitem.loadequip,裝備效果,equipment effects,efectos de equipo,Ausrüstu
 ui.radial.cancel,放開取消,Release to cancel,Suelta para cancelar,Loslassen zum Abbrechen,ปล่อยเพื่อยกเลิก,Relâcher pour annuler
 ui.radial.accr,飾品右,Acc. R,Acc. D,Acc. R,เครื่องประดับขวา,Acc. D
 ui.radial.accl,飾品左,Acc. L,Acc. I,Acc. L,เครื่องประดับซ้าย,Acc. G
-ui.radial.hint,在裝備區空白處按住左鍵（手機長按），叫出跳轉輪盤，移到部位上放開即可跳轉,"Hold the left mouse button (long-press on mobile) on an empty spot in the equipment area to open the jump wheel, then release over a slot","Mantén pulsado el botón izquierdo (o pulsación larga) en un espacio vacío del equipo para abrir la rueda y suelta sobre una ranura","Linke Maustaste (mobil: lange tippen) auf freier Fläche im Ausrüstungsbereich halten, um das Sprungrad zu öffnen; über einem Slot loslassen",กดค้างเมาส์ซ้าย (มือถือ: กดค้าง) ที่พื้นที่ว่างในส่วนอุปกรณ์เพื่อเปิดวงล้อ แล้วปล่อยบนช่องที่ต้องการ,"Maintenez le clic gauche (appui long sur mobile) sur une zone vide de l'équipement pour ouvrir la roue, puis relâchez sur un emplacement"
+ui.radial.hint,在計算頁任何空白處按住左鍵（手機長按），叫出跳轉輪盤，移到部位上放開即可跳轉,"Hold the left mouse button (long-press on mobile) on any empty spot of the calculator page to open the jump wheel, then release over a slot","Mantén pulsado el botón izquierdo (o pulsación larga) en cualquier espacio vacío de la calculadora para abrir la rueda y suelta sobre una ranura","Linke Maustaste (mobil: lange tippen) auf einer beliebigen freien Fläche des Rechners halten, um das Sprungrad zu öffnen; über einem Slot loslassen",กดค้างเมาส์ซ้าย (มือถือ: กดค้าง) ที่พื้นที่ว่างใดก็ได้ในหน้าคำนวณเพื่อเปิดวงล้อ แล้วปล่อยบนช่องที่ต้องการ,"Maintenez le clic gauche (appui long sur mobile) sur n'importe quelle zone vide du calculateur pour ouvrir la roue, puis relâchez sur un emplacement"
 ui.gameitem.setarea,套裝效果,Set effects,Efectos de conjunto,Set-Effekte,เอฟเฟกต์เซ็ต,Effets d'ensemble
 ui.gameitem.noset,目前沒有達成的套裝,No completed sets,Ningún conjunto completado,Keine vollständigen Sets,ยังไม่มีเซ็ตที่ครบ,Aucun ensemble complété
 shadowglove,影子手套,Shadow Gloves,Guantes sombríos,Schattenhandschuhe,ถุงมือชาโดว์,Gants de l'ombre
@@ -695,6 +696,11 @@ shadowshoes,影子戰靴,Shadow Boots,Botas sombrías,Schattenstiefel,รอง�
 shadowshield,影子盾牌,Shadow Shield,Escudo sombrío,Schattenschild,โล่ชาโดว์,Bouclier de l'ombre
 shadowearring,影子耳環,Shadow Earring,Pendiente sombrío,Schattenohrring,ต่างหูชาโดว์,Boucle d'oreille de l'ombre
 shadowpendant,影子墜子,Shadow Pendant,Colgante sombrío,Schattenanhänger,จี้ชาโดว์,Pendentif de l'ombre
+shadowgloveenchant,影子手套附魔,Shadow Gloves Enchant,Encantamiento de guantes sombríos,Schattenhandschuh-Verzauberung,เอนชานต์ถุงมือชาโดว์,Enchantement des gants de l'ombre
+shadowshoesenchant,影子戰靴附魔,Shadow Boots Enchant,Encantamiento de botas sombrías,Schattenstiefel-Verzauberung,เอนชานต์รองเท้าชาโดว์,Enchantement des bottes de l'ombre
+shadowshieldenchant,影子盾牌附魔,Shadow Shield Enchant,Encantamiento de escudo sombrío,Schattenschild-Verzauberung,เอนชานต์โล่ชาโดว์,Enchantement du bouclier de l'ombre
+shadowearringenchant,影子耳環附魔,Shadow Earring Enchant,Encantamiento de pendiente sombrío,Schattenohrring-Verzauberung,เอนชานต์ต่างหูชาโดว์,Enchantement de la boucle d'oreille de l'ombre
+shadowpendantenchant,影子墜子附魔,Shadow Pendant Enchant,Encantamiento de colgante sombrío,Schattenanhänger-Verzauberung,เอนชานต์จี้ชาโดว์,Enchantement du pendentif de l'ombre
 ui.gameitem.searchtitle,裝備查詢,Item Search,Buscar objeto,Gegenstandssuche,ค้นหาไอเทม,Recherche d'objet
 ui.gameitem.searchph,輸入裝備名稱或 ID（不含服飾）,Item name or ID (costumes excluded),Nombre o ID (sin trajes),Name oder ID (ohne Kostüme),ชื่อหรือ ID (ไม่รวมคอสตูม),Nom ou ID (hors costumes)
 ui.gameitem.noresult,找不到符合的裝備,No matching items,Sin resultados,Keine Treffer,ไม่พบไอเทม,Aucun résultat
@@ -735,3 +741,88 @@ ui.radial.detailhint,移到部位上查看詳細,Hover a slot to see details,Pas
 ui.radial.emptypart,尚未裝備,Nothing equipped,Nada equipado,Nichts ausgerüstet,ยังไม่ได้สวมใส่,Rien d'équipé
 ui.radial.manualfx,手動效果,Manual effects,Efectos manuales,Manuelle Effekte,เอฟเฟกต์ที่กำหนดเอง,Effets manuels
 ui.radial.items,項,items,elem.,Stk.,รายการ,élém.
+ui.charimport.title,匯入角色資料,Import Character,Importar personaje,Charakter importieren,นำเข้าข้อมูลตัวละคร,Importer le personnage
+ui.charimport.pastetitle,貼上角色資料,Paste Character Data,Pegar datos del personaje,Charakterdaten einfügen,วางข้อมูลตัวละคร,Coller les données du personnage
+ui.charimport.pastebtn,角色資料,Character,Personaje,Charakter,ตัวละคร,Personnage
+ui.charimport.pastetip,貼上 ROHuginn 複製的角色資料（平常按 ROHuginn 的「送到計算機」會自動帶入）,"Paste character data copied from ROHuginn (normally ""Send to Calculator"" in ROHuginn fills it in automatically)","Pega los datos del personaje copiados de ROHuginn (normalmente ""Enviar a la calculadora"" en ROHuginn los rellena automáticamente)","Von ROHuginn kopierte Charakterdaten einfügen (normalerweise füllt ""An Rechner senden"" in ROHuginn sie automatisch aus)","วางข้อมูลตัวละครที่คัดลอกจาก ROHuginn (ปกติกด ""ส่งไปยังเครื่องคำนวณ"" ใน ROHuginn จะกรอกให้อัตโนมัติ)",Collez les données copiées depuis ROHuginn (normalement « Envoyer au calculateur » dans ROHuginn les remplit automatiquement)
+ui.charimport.pastehint,將 ROLINK: 開頭的內容貼在這裡,Paste the text starting with ROLINK: here,Pega aquí el texto que empieza por ROLINK:,"Text, der mit ROLINK: beginnt, hier einfügen",วางข้อความที่ขึ้นต้นด้วย ROLINK: ที่นี่,Collez ici le texte commençant par ROLINK:
+ui.charimport.fromclipboard,從剪貼簿貼上,Paste from clipboard,Pegar desde el portapapeles,Aus Zwischenablage einfügen,วางจากคลิปบอร์ด,Coller depuis le presse-papiers
+ui.charimport.read,讀取,Load,Cargar,Laden,อ่าน,Charger
+ui.charimport.apply,匯入,Import,Importar,Importieren,นำเข้า,Importer
+ui.charimport.mismatch,這份資料是 {0}，計算機目前是其他版本，要先切換版本才能匯入。,This data is for {0} but the calculator is on another version. Switch versions before importing.,Estos datos son de {0} pero la calculadora está en otra versión. Cambia de versión antes de importar.,"Diese Daten sind für {0}, der Rechner ist aber auf einer anderen Version. Wechsle vor dem Import die Version.",ข้อมูลนี้เป็นของ {0} แต่เครื่องคำนวณอยู่ในเวอร์ชันอื่น ต้องสลับเวอร์ชันก่อนจึงจะนำเข้าได้,Ces données sont pour {0} mais le calculateur est sur une autre version. Changez de version avant d'importer.
+ui.charimport.switch,切換到 {0} 並匯入,Switch to {0} and import,Cambiar a {0} e importar,Zu {0} wechseln und importieren,สลับไปที่ {0} แล้วนำเข้า,Passer à {0} et importer
+ui.charimport.secstats,職業與素質,Job & Stats,Job y atributos,Job & Werte,อาชีพและสเตตัส,Job et caractéristiques
+ui.charimport.secequips,裝備,Equipment,Equipo,Ausrüstung,อุปกรณ์,Équipement
+ui.charimport.statsnote,只帶入基本素質（+ 後面是遊戲裡裝備 / Buff 的加成，僅供核對，計算機會自己算）,"Only base stats are imported (the + value is the in-game bonus from gear / buffs, shown for checking; the calculator computes its own)","Solo se importan los atributos base (el valor + es la bonificación del juego por equipo / buffs, solo para comprobar; la calculadora calcula la suya)","Nur Grundwerte werden importiert (der +-Wert ist der Spielbonus durch Ausrüstung / Buffs, nur zum Abgleich; der Rechner berechnet selbst)",นำเข้าเฉพาะสเตตัสพื้นฐาน (ค่า + คือโบนัสในเกมจากอุปกรณ์ / บัฟ แสดงไว้เพื่อตรวจสอบ เครื่องคำนวณจะคำนวณเอง),"Seules les caractéristiques de base sont importées (la valeur + est le bonus en jeu de l'équipement / des buffs, pour vérification ; le calculateur fait son propre calcul)"
+ui.charimport.equipsnote,會取代目前所有遊戲道具部位（符文石碑除外）；詞條放進各部位的「詞條」欄,"Replaces all current game-item slots (except the rune tablet); random options go into each slot's ""Random option"" row","Reemplaza todas las ranuras de objetos del juego (excepto la tabla rúnica); las opciones aleatorias van a la fila ""Opción aleatoria"" de cada ranura","Ersetzt alle aktuellen Spielgegenstand-Plätze (außer der Runentafel); Zufallsoptionen kommen in die Zeile ""Zufallsoption"" des jeweiligen Platzes","แทนที่ช่องไอเทมในเกมทั้งหมด (ยกเว้นแผ่นรูน) ออปชันสุ่มจะใส่ในแถว ""ออปชันสุ่ม"" ของแต่ละช่อง",Remplace tous les emplacements d'objets du jeu (sauf la tablette runique) ; les options aléatoires vont dans la ligne « Option aléatoire » de chaque emplacement
+ui.charimport.ammo,箭矢 / 彈藥,Arrows / Ammo,Flechas / Munición,Pfeile / Munition,ลูกธนู / กระสุน,Flèches / Munitions
+ui.charimport.unmapped,未對應,Not mapped,Sin equivalente,Nicht zugeordnet,ไม่มีที่ตรงกัน,Non pris en charge
+ui.charimport.optunmapped,計算機沒有對應的效果，不會帶入,The calculator has no matching effect; it won't be imported,La calculadora no tiene un efecto equivalente; no se importará,Der Rechner hat keinen passenden Effekt; wird nicht importiert,เครื่องคำนวณไม่มีเอฟเฟกต์ที่ตรงกัน จะไม่ถูกนำเข้า,Le calculateur n'a pas d'effet correspondant ; non importé
+ui.charimport.nobuff,沒有計算機認得的 Buff,No buffs the calculator recognizes,No hay buffs que la calculadora reconozca,"Keine Buffs, die der Rechner kennt",ไม่มีบัฟที่เครื่องคำนวณรู้จัก,Aucun buff reconnu par le calculateur
+ui.charimport.clearbuffs,先關掉目前開著的支援技能與消耗品,Turn off currently active support skills and consumables first,Desactivar primero las habilidades de apoyo y consumibles activos,Zuerst aktive Unterstützungsfertigkeiten und Verbrauchsgegenstände ausschalten,ปิดสกิลสนับสนุนและไอเทมกดใช้ที่เปิดอยู่ก่อน,Désactiver d'abord les compétences de soutien et consommables actifs
+ui.charimport.undohint,匯入後可以按 Ctrl+Z 一次還原,"After importing, Ctrl+Z undoes the whole import","Tras importar, Ctrl+Z deshace toda la importación",Nach dem Import macht Strg+Z den ganzen Import rückgängig,หลังนำเข้า กด Ctrl+Z เพื่อย้อนกลับทั้งหมดในครั้งเดียว,"Après l'import, Ctrl+Z annule tout l'import d'un coup"
+ui.charimport.unknownjob,不認得的職業,Unknown job,Job desconocido,Unbekannter Job,อาชีพที่ไม่รู้จัก,Job inconnu
+ui.charimport.donestats,素質,Stats,Atributos,Werte,สเตตัส,Caractéristiques
+ui.charimport.doneequips,裝備,Equipment,Equipo,Ausrüstung,อุปกรณ์,Équipement
+ui.charimport.done,已匯入角色資料,Character data imported,Datos del personaje importados,Charakterdaten importiert,นำเข้าข้อมูลตัวละครแล้ว,Données du personnage importées
+ui.charimport.errformat,讀不懂這份角色資料,Couldn't read this character data,No se pudieron leer estos datos del personaje,Diese Charakterdaten konnten nicht gelesen werden,อ่านข้อมูลตัวละครนี้ไม่ได้,Impossible de lire ces données de personnage
+ui.charimport.errnewer,這份角色資料的格式比計算機新，請重新整理計算機（Ctrl+F5）後再試,This data uses a newer format than the calculator. Reload the calculator (Ctrl+F5) and try again,Estos datos usan un formato más nuevo que la calculadora. Recarga la calculadora (Ctrl+F5) e inténtalo de nuevo,Diese Daten haben ein neueres Format als der Rechner. Lade den Rechner neu (Strg+F5) und versuche es erneut,ข้อมูลนี้ใช้รูปแบบที่ใหม่กว่าเครื่องคำนวณ กรุณารีเฟรชเครื่องคำนวณ (Ctrl+F5) แล้วลองอีกครั้ง,Ces données utilisent un format plus récent que le calculateur. Rechargez le calculateur (Ctrl+F5) et réessayez
+ui.charimport.errapply,匯入失敗,Import failed,Error al importar,Import fehlgeschlagen,นำเข้าไม่สำเร็จ,Échec de l'import
+ui.charimport.approxjob,（近似：計算機沒有這個職業，用最接近的）,"(approximate: the calculator has no such job, using the closest one)","(aproximado: la calculadora no tiene este job, se usa el más cercano)","(ungefähr: der Rechner hat diesen Job nicht, nächstliegender wird verwendet)",(ใกล้เคียง: เครื่องคำนวณไม่มีอาชีพนี้ ใช้อาชีพที่ใกล้ที่สุด),"(approximatif : le calculateur n'a pas ce job, le plus proche est utilisé)"
+ui.nav.status,角色,Character,Personaje,Charakter,ตัวละคร,Personnage
+ui.nav.skill,技能,Skill,Habilidad,Fertigkeit,สกิล,Compétence
+ui.nav.equip,裝備,Equipment,Equipo,Ausrüstung,อุปกรณ์,Équipement
+ui.nav.result,結果,Results,Resultados,Ergebnisse,ผลลัพธ์,Résultats
+nav.more,更多,More,Más,Mehr,เพิ่มเติม,Plus
+ui.equip.more,更多,More,Más,Mehr,เพิ่มเติม,Plus
+ui.share.nojob,請先選擇職業,Please select a job first,Selecciona primero un job,Bitte zuerst einen Job wählen,กรุณาเลือกอาชีพก่อน,Choisissez d'abord un job
+ui.share.errbuild,建立分享連結失敗,Failed to create share link,No se pudo crear el enlace,Teilen-Link konnte nicht erstellt werden,สร้างลิงก์แชร์ไม่สำเร็จ,Impossible de créer le lien
+ui.share.manual,無法自動複製，請手動複製下面的連結,Couldn't copy automatically. Please copy the link below,No se pudo copiar automáticamente. Copia el enlace de abajo,Automatisches Kopieren fehlgeschlagen. Bitte den Link unten kopieren,คัดลอกอัตโนมัติไม่ได้ กรุณาคัดลอกลิงก์ด้านล่างเอง,Copie automatique impossible. Copiez le lien ci-dessous
+ui.share.copied,已複製分享連結，對方打開就會載入這套配置,Share link copied. Opening it loads this build,Enlace copiado. Al abrirlo se carga esta configuración,Link kopiert. Beim Öffnen wird dieser Build geladen,คัดลอกลิงก์แล้ว เมื่อเปิดจะโหลดบิลด์นี้,"Lien copié. En l’ouvrant, ce build sera chargé"
+ui.share.long,（連結較長，部分聊天軟體可能會截斷）, (the link is long; some chat apps may cut it off), (el enlace es largo; algunas apps de chat podrían cortarlo), (der Link ist lang; manche Chat-Apps kürzen ihn evtl.), (ลิงก์ยาว แอปแชทบางตัวอาจตัดทอน), (lien long ; certaines messageries peuvent le tronquer)
+ui.share.errnewer,這個分享連結的格式比計算機新，請重新整理計算機（Ctrl+F5）後再試,This share link uses a newer format. Reload the calculator (Ctrl+F5) and try again,Este enlace usa un formato más nuevo. Recarga la calculadora (Ctrl+F5) e inténtalo de nuevo,Dieser Link nutzt ein neueres Format. Rechner neu laden (Strg+F5) und erneut versuchen,ลิงก์นี้ใช้รูปแบบใหม่กว่า กรุณารีเฟรช (Ctrl+F5) แล้วลองอีกครั้ง,Ce lien utilise un format plus récent. Rechargez le calculateur (Ctrl+F5) et réessayez
+ui.share.errformat,分享連結損毀或不完整，請確認連結有完整複製,The share link is broken or incomplete. Make sure it was copied in full,El enlace está dañado o incompleto. Comprueba que se copió entero,Der Link ist beschädigt oder unvollständig. Bitte vollständig kopieren,ลิงก์เสียหายหรือไม่ครบ กรุณาตรวจสอบว่าคัดลอกมาครบ,Le lien est corrompu ou incomplet. Vérifiez qu’il a été copié en entier
+ui.share.title,載入分享的配置,Load Shared Build,Cargar configuración compartida,Geteilten Build laden,โหลดบิลด์ที่แชร์,Charger le build partagé
+ui.share.confirm,要載入這個分享的配置嗎？會取代目前頁面的配置（載入後可以按 Ctrl+Z 還原）,Load this shared build? It replaces the current page (Ctrl+Z undoes it),¿Cargar esta configuración? Reemplaza la página actual (Ctrl+Z para deshacer),Diesen Build laden? Ersetzt die aktuelle Seite (Strg+Z macht es rückgängig),โหลดบิลด์นี้หรือไม่? จะแทนที่หน้าปัจจุบัน (กด Ctrl+Z เพื่อย้อนกลับ),Charger ce build ? Il remplace la page actuelle (Ctrl+Z pour annuler)
+ui.share.load,載入,Load,Cargar,Laden,โหลด,Charger
+ui.share.loaded,已載入分享的配置,Shared build loaded,Configuración compartida cargada,Geteilter Build geladen,โหลดบิลด์ที่แชร์แล้ว,Build partagé chargé
+ui.share.errapply,載入分享的配置失敗,Failed to load the shared build,No se pudo cargar la configuración,Geteilter Build konnte nicht geladen werden,โหลดบิลด์ที่แชร์ไม่สำเร็จ,Impossible de charger le build partagé
+ui.share.btn,分享,Share,Compartir,Teilen,แชร์,Partager
+ui.allset.empty,還沒有儲存的配置，可以從「配置 ▸ 儲存配置」新增,"No saved builds yet. Add one from ""Build ▸ Save Build""","Aún no hay configuraciones. Añade una desde ""Configuración ▸ Guardar configuración""","Noch keine gespeicherten Builds. Über „Build ▸ Build speichern“ hinzufügen",ยังไม่มีบิลด์ที่บันทึกไว้ เพิ่มได้จาก “บิลด์ ▸ บันทึกบิลด์”,"Aucun build enregistré. Ajoutez-en un via « Build ▸ Enregistrer le build »"
+ui.allset.moveup,上移,Move up,Subir,Nach oben,เลื่อนขึ้น,Monter
+ui.allset.movedown,下移,Move down,Bajar,Nach unten,เลื่อนลง,Descendre
+ui.allset.star,加星號並置頂,Star and pin to top,Destacar y fijar arriba,Markieren und oben anheften,ติดดาวและปักหมุดไว้บนสุด,Mettre en favori et épingler en haut
+ui.allset.unstar,取消星號,Remove star,Quitar destacado,Markierung entfernen,เลิกติดดาว,Retirer des favoris
+nav.buildimage,產生配裝圖,Build Image,Imagen de la build,Build-Bild,สร้างรูปบิลด์,Image du build
+ui.bimg.btn,配裝圖,Image,Imagen,Bild,รูปบิลด์,Image
+ui.bimg.tip,把素質、裝備、BUFF、面板和傷害畫成一張圖，方便分享,"Draw stats, gear, buffs, panel and damage as one image to share","Dibuja stats, equipo, buffs, panel y daño en una imagen para compartir","Werte, Ausrüstung, Buffs, Panel und Schaden als ein Bild zum Teilen","รวมสเตตัส อุปกรณ์ บัฟ แผง และดาเมจเป็นรูปเดียวเพื่อแชร์","Stats, équipement, buffs, panneau et dégâts en une image à partager"
+ui.bimg.watermark,署名,Signature,Firma,Signatur,ลายเซ็น,Signature
+ui.bimg.stats,素質,Stats,Stats,Werte,สเตตัส,Stats
+ui.bimg.buffs,BUFF / 消耗品,Buffs / Consumables,Buffs / Consumibles,Buffs / Verbrauchsgüter,บัฟ / ไอเทมใช้แล้วหมด,Buffs / Consommables
+ui.bimg.buffonly,BUFF,Buffs,Buffs,Buffs,บัฟ,Buffs
+ui.bimg.consumables,消耗品,Consumables,Consumibles,Verbrauchsgüter,ไอเทมใช้แล้วหมด,Consommables
+ui.bimg.equip,裝備,Equipment,Equipo,Ausrüstung,อุปกรณ์,Équipement
+ui.bimg.panel,面板,Panel,Panel,Panel,แผงสเตตัส,Panneau
+ui.bimg.ammo,彈藥,Ammo,Munición,Munition,กระสุน,Munitions
+ui.bimg.sets,套裝,Sets,Sets,Sets,เซ็ต,Panoplies
+ui.bimg.hint,下載的圖片內含這套配置，用「配置 ▸ 讀取配置檔案」選這張圖就能直接載入（複製貼到聊天軟體可能會被壓縮而失去配置資料）,"The downloaded image contains this build: pick it in Builds ▸ Load Build File to load it (copy-pasting into chat apps may compress it and lose the build data)","La imagen descargada contiene esta build: elígela en Configuración ▸ Cargar archivo para cargarla (copiarla en apps de chat puede comprimirla y perder los datos)","Das heruntergeladene Bild enthält diesen Build: über Builds ▸ Datei laden auswählen (beim Einfügen in Chat-Apps kann es komprimiert werden und die Daten verlieren)","รูปที่ดาวน์โหลดมีข้อมูลบิลด์นี้ เลือกรูปนี้ใน บิลด์ ▸ โหลดไฟล์ เพื่อโหลด (การคัดลอกไปวางในแอปแชทอาจถูกบีบอัดจนข้อมูลหาย)","L’image téléchargée contient ce build : choisissez-la dans Builds ▸ Charger un fichier (la coller dans une messagerie peut la compresser et perdre les données)"
+ui.bimg.copy,複製圖片,Copy Image,Copiar imagen,Bild kopieren,คัดลอกรูป,Copier l’image
+ui.bimg.download,下載 PNG,Download PNG,Descargar PNG,PNG herunterladen,ดาวน์โหลด PNG,Télécharger PNG
+ui.bimg.copied,已複製圖片，可以直接貼到聊天軟體,Image copied. Paste it into your chat app,Imagen copiada. Pégala en tu app de chat,Bild kopiert. In die Chat-App einfügen,คัดลอกรูปแล้ว วางในแอปแชทได้เลย,Image copiée. Collez-la dans votre messagerie
+ui.bimg.copyfail,這個瀏覽器不能複製圖片，請改用「下載 PNG」,"This browser can't copy images, please use Download PNG","Este navegador no puede copiar imágenes, usa Descargar PNG","Dieser Browser kann keine Bilder kopieren, bitte PNG herunterladen","เบราว์เซอร์นี้คัดลอกรูปไม่ได้ กรุณาใช้ ดาวน์โหลด PNG","Ce navigateur ne peut pas copier d’images, utilisez Télécharger PNG"
+ui.bimg.error,產生配裝圖失敗,Failed to create the build image,No se pudo crear la imagen,Build-Bild konnte nicht erstellt werden,สร้างรูปบิลด์ไม่สำเร็จ,Impossible de créer l’image
+ui.bimg.footer,圖片內含配置，可用「讀取配置檔案」開啟,Contains build data · open with Load Build File,Contiene la build · ábrela con Cargar archivo,Enthält Build-Daten · mit Datei laden öffnen,มีข้อมูลบิลด์ · เปิดด้วย โหลดไฟล์,Contient le build · ouvrir avec Charger un fichier
+ui.bimg.nolink,這張圖片沒有配置資料（可能被聊天軟體壓縮過），請使用計算機下載的原始圖檔,This image has no build data (it may have been compressed by a chat app). Use the original file downloaded from the calculator,Esta imagen no tiene datos de build (quizá la comprimió una app de chat). Usa el archivo original descargado,Dieses Bild enthält keine Build-Daten (evtl. von einer Chat-App komprimiert). Bitte die Originaldatei verwenden,รูปนี้ไม่มีข้อมูลบิลด์ (อาจถูกแอปแชทบีบอัด) กรุณาใช้ไฟล์ต้นฉบับที่ดาวน์โหลดจากเครื่องคำนวณ,Cette image ne contient pas de build (peut-être compressée par une messagerie). Utilisez le fichier original téléchargé
+ui.bimg.jobname,職業名稱,Job name,Nombre del job,Jobname,ชื่ออาชีพ,Nom du job
+ui.bimg.grade,級, grade, grado, Grad, เกรด, grade
+ui.bimg.refine,精煉,Refine,Refinamiento,Veredelung,ตีบวก,Raffinement
+ui.bimg.overrefine,過度精煉,Over-refine,Sobre-refinamiento,Überveredelung,ตีบวกเกิน,Sur-raffinement
+ui.bimg.watermarkph,例如角色名、公會，可留空,"e.g. character or guild, optional","p. ej. personaje o gremio, opcional","z. B. Charakter oder Gilde, optional",เช่น ชื่อตัวละครหรือกิลด์ เว้นว่างได้,"personnage, guilde…, facultatif"
+ui.bimg.title,標題,Title,Título,Titel,หัวข้อ,Titre
+ui.bimg.titleph,例如：深淵 100 層配裝，可留空,"e.g. my endgame build, optional","p. ej. mi build final, opcional","z. B. mein Endgame-Build, optional",เช่น บิลด์ลงดันเจี้ยน เว้นว่างได้,"ex. mon build endgame, facultatif"
+ui.bimg.silm,剪影：男,Silhouette: male,Silueta: masculino,Silhouette: männlich,เงา: ชาย,Silhouette : homme
+ui.bimg.silf,剪影：女,Silhouette: female,Silueta: femenino,Silhouette: weiblich,เงา: หญิง,Silhouette : femme
+ui.bimg.siloff,不顯示剪影,No silhouette,Sin silueta,Keine Silhouette,ไม่แสดงเงา,Pas de silhouette
+ui.bimg.noncrit,非暴擊,Non-crit,Sin crít.,Ohne Krit,ไม่คริ,Sans crit.
+ui.bimg.crit,暴擊,Crit,Crít.,Krit,คริ,Crit.
+ui.bimg.critrate,暴擊率,Crit rate,Prob. crít.,Kritrate,อัตราคริ,Taux crit.
