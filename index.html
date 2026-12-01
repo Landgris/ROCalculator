@@ -17101,15 +17101,12 @@
                     if (this.enemyattribute.race == null) this.enemyattribute.race = 0;
                     this.fillEnemyReduceDefaults(this.enemyattribute);
 
-                    if(AllsetObject.Consumable != null){
-                        this.StoreDB_Consumable = _.cloneDeep(AllsetObject.Consumable);
-                        this.parseConsumable();
-                    }
-                    if(AllsetObject.SupportSkill != null){
-                        this.StoreDB_SupportSkill = _.cloneDeep(AllsetObject.SupportSkill);
-                        this.parseSupportSkill();
-                        this.parseSupportSkillLv(AllsetObject.SupportSkillLv);
-                    }
+                    // 配置裡沒有消耗品/輔助技能（舊存檔或沒勾任何一個）時當成空的，不要沿用載入前頁面上的
+                    this.StoreDB_Consumable = _.cloneDeep(AllsetObject.Consumable || []);
+                    this.parseConsumable();
+                    this.StoreDB_SupportSkill = _.cloneDeep(AllsetObject.SupportSkill || []);
+                    this.parseSupportSkill();
+                    this.parseSupportSkillLv(AllsetObject.SupportSkillLv);
 
                     if (!fromAutoSave) {
                         // 確保職業 ID 正確讀取

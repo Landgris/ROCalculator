@@ -32,7 +32,7 @@
 | JT_MAGICIAN | JT_SAGE | SO | 賢者/妖術師/元素支配者 |
 | JT_ARCHER | JT_HUNTER | RA | 獵人/遊俠/風鷹狩獵者 |
 | JT_ARCHER | JT_BARD | MI | 詩人/宮廷樂師/天籟頌者 |
-| JT_ARCHER | JT_DANCER | WA | 舞孃/浪跡舞者/樂之舞靈 |
+| JT_ARCHER | JT_DANCER | WA | 舞孃/浪姬舞者/樂之舞靈 |
 | JT_ACOLYTE | JT_PRIEST | AB | 祭司/大主教/樞機主教 |
 | JT_ACOLYTE | JT_MONK | SU | 武僧/修羅/聖裁者 |
 | JT_MERCHANT | JT_BLACKSMITH | ME | 鐵匠/機械工匠/機甲神匠 |

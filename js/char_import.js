@@ -390,7 +390,10 @@
 
     const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+    // 匯入一律全部帶入，而且先清空：裝備（含自訂/卡片/詞條/武器欄位）與開著的支援技能、消耗品都先清掉。
+    // choice 參數保留是為了相容舊呼叫，內容會被忽略
     async function apply(vm, pv, choice) {
+        choice = { stats: true, equips: true, buffs: true, clearBuffs: true };
         // 匯入前的變動先記成一步；匯入過程（含 Worker 回來後帶入武器欄位）不記，結束時一次記成一步 → Ctrl+Z 一次還原整次匯入
         vm.flushAutoSave();
         vm.historyApplying = true;
@@ -414,19 +417,21 @@
                 summary.push(vm.t('ui.charimport.donestats', '素質'));
             }
 
-            if (choice.equips && pv.equips) {
-                const parts = Object.keys(GameEquip.PART_GAME_SLOT).map(Number).filter(pi => pi !== RUNE_PART);
-                parts.forEach(pi => {
-                    const part = vm.equipspartlist[pi];
-                    const prev = part.gameItem;
-                    if (prev && prev.id && part.equipname === vm.gameItemName(prev.id)) part.equipname = '';
+            {
+                // 匯入裝備前先整個清空（角色資料沒有裝備時也清空）：所有部位（含卡片/詞條欄、手動輸入的自訂裝備）、彈藥、手動武器欄位，
+                // 不保留匯入前的裝備。符文石碑除外（角色資料裡沒有，保留使用者原本的設定）
+                vm.equipspartlist.forEach((part, pi) => {
+                    if (pi === RUNE_PART) return;
+                    part.equipname = '';
                     vm.$set(part, 'gameItem', null);
-                    // 舊裝備的詞條跟著舊裝備走；沒有詞條部位的部位只清掉之前匯入的列
-                    const ai = affixPartOf(pi);
-                    if (ai > -1) vm.equipspartlist[ai].effectlist.splice(0);
-                    else part.effectlist.splice(0, part.effectlist.length, ...part.effectlist.filter(x => !x.imported));
+                    part.effectlist.splice(0);
                 });
-                pv.equips.rows.forEach(r => {
+                vm.weapon = JSON.parse(JSON.stringify(vm.weapon_init));
+                vm.subweapon = JSON.parse(JSON.stringify(vm.subweapon_init));
+                vm.lastGameEquipSig = '';
+                vm.lastGameWeaponSig = '';
+                const eqRows = pv.equips ? pv.equips.rows : [];
+                eqRows.forEach(r => {
                     const part = vm.equipspartlist[r.pi];
                     const grade = GameEquip.itemHasGrade(vm.gameItemNames, r.id) ? r.grade : 0;
                     vm.$set(part, 'gameItem', GameEquip.normalizeGameItem({ id: r.id, refine: r.ref, grade, slots: r.slots }));
@@ -439,16 +444,17 @@
                     const ai = affixPartOf(r.pi);
                     (ai > -1 ? vm.equipspartlist[ai] : part).effectlist.push(...rows);
                 });
-                vm.gameAmmo = pv.equips.ammo ? { id: pv.equips.ammo.id } : null;
+                vm.gameAmmo = pv.equips && pv.equips.ammo ? { id: pv.equips.ammo.id } : null;
                 vm.requestGameEquip();
-                summary.push(vm.t('ui.charimport.doneequips', '裝備') + ' ' + pv.equips.rows.length);
+                vm.ChangeWeapon(); // 武器欄位已重置；沒有遊戲武器時也要重算精煉 ATK 等
+                summary.push(vm.t('ui.charimport.doneequips', '裝備') + ' ' + eqRows.length);
             }
 
-            if (choice.buffs && pv.buffs) {
-                if (choice.clearBuffs) {
-                    vm.DefaultDB_SupportSkill.forEach(x => { if (!x.skill.passive) x.skill.active = false; });
-                    vm.consumablelist.forEach(c => vm.$set(c, 'active', false));
-                }
+            // 先關掉目前開著的支援技能與消耗品（角色資料沒有 Buff 時也關掉）
+            vm.DefaultDB_SupportSkill.forEach(x => { if (!x.skill.passive) x.skill.active = false; });
+            vm.consumablelist.forEach(c => vm.$set(c, 'active', false));
+            if (!pv.buffs) vm.OnComputeConsumable();
+            if (pv.buffs) {
                 pv.buffs.mapped.forEach(b => {
                     if (b.kind === 'support') {
                         const row = vm.DefaultDB_SupportSkill.find(x => x.skill.id === b.id);
@@ -498,12 +504,12 @@
             t: { type: Function, required: true },
         },
         data() {
-            return { choice: { stats: true, equips: true, buffs: true, clearBuffs: false }, text: '' };
+            return { choice: { stats: true, equips: true, buffs: true, clearBuffs: true }, text: '' };
         },
         watch: {
             preview(p) {
                 if (!p) return;
-                this.choice = { stats: !!p.stats, equips: !!p.equips, buffs: !!p.buffs, clearBuffs: false };
+                this.choice = { stats: !!p.stats, equips: !!p.equips, buffs: !!p.buffs, clearBuffs: true };
             },
             visible(v) { if (v && this.pasteMode) this.text = ''; },
         },
@@ -520,8 +526,8 @@
                 return d.getFullYear() + '/' + z(d.getMonth() + 1) + '/' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes());
             },
             canApply() {
-                const p = this.preview, c = this.choice;
-                return p && !p.mismatch && ((c.stats && p.stats) || (c.equips && p.equips) || (c.buffs && p.buffs));
+                const p = this.preview;
+                return p && !p.mismatch && !!(p.stats || p.equips || p.buffs);
             },
         },
         methods: {
@@ -555,8 +561,8 @@
         :title="t('ui.charimport.mismatch', '這份資料是 {0}，計算機目前是其他版本，要先切換版本才能匯入。').replace('{0}', preview.editionLabel)"></el-alert>
 
     <div v-if="preview.stats" class="ci-section">
-      <el-checkbox v-model="choice.stats" class="ci-check">{{ t('ui.charimport.secstats', '職業與素質') }}</el-checkbox>
-      <div class="ci-body" :class="{ 'ci-off': !choice.stats }">
+      <div class="ci-check">{{ t('ui.charimport.secstats', '職業與素質') }}</div>
+      <div class="ci-body">
         <div class="ci-job" v-if="preview.stats.jobLabel || preview.stats.blv">
           <b>{{ preview.stats.jobLabel }}</b>
           <span v-if="preview.stats.blv">Base Lv {{ preview.stats.blv }}</span>
@@ -573,8 +579,8 @@
     </div>
 
     <div v-if="preview.equips" class="ci-section">
-      <el-checkbox v-model="choice.equips" class="ci-check">{{ t('ui.charimport.secequips', '裝備') }}（{{ preview.equips.rows.length }}）</el-checkbox>
-      <div class="ci-body" :class="{ 'ci-off': !choice.equips }">
+      <div class="ci-check">{{ t('ui.charimport.secequips', '裝備') }}（{{ preview.equips.rows.length }}）</div>
+      <div class="ci-body">
         <div v-for="r in preview.equips.rows" :key="r.pi" class="ci-eq">
           <span class="ci-part">{{ r.part }}</span>
           <div class="ci-eq-main">
@@ -594,13 +600,13 @@
           <span class="ci-part">{{ t('ui.charimport.unmapped', '未對應') }}</span>
           <div class="ci-eq-main">{{ u.title }} <span class="ci-src">wear={{ u.wear }}</span></div>
         </div>
-        <div class="ci-note">{{ t('ui.charimport.equipsnote', '會取代目前所有遊戲道具部位（符文石碑除外）；詞條放進各部位的「詞條」欄') }}</div>
+        <div class="ci-note">{{ t('ui.charimport.equipsnote2', '會先清空目前所有裝備（符文石碑除外）再帶入；詞條放進各部位的「詞條」欄') }}</div>
       </div>
     </div>
 
     <div v-if="preview.buffs" class="ci-section">
-      <el-checkbox v-model="choice.buffs" class="ci-check">Buff（{{ preview.buffs.mapped.length }}）</el-checkbox>
-      <div class="ci-body" :class="{ 'ci-off': !choice.buffs }">
+      <div class="ci-check">Buff（{{ preview.buffs.mapped.length }}）</div>
+      <div class="ci-body">
         <div class="ci-buffs">
           <span v-for="b in preview.buffs.mapped" :key="b.kind + b.id" class="ci-buff" :title="b.from">{{ b.text }}</span>
           <span v-if="!preview.buffs.mapped.length" class="ci-note">{{ t('ui.charimport.nobuff', '沒有計算機認得的 Buff') }}</span>
@@ -609,7 +615,7 @@
           <span class="ci-un-label">{{ t('ui.charimport.unmapped', '未對應') }}：</span>
           <span v-for="b in preview.buffs.unmapped" :key="'e' + b.efst" class="ci-buff" :title="'EFST ' + b.efst + ' (' + b.v + ')'">{{ b.text }}</span>
         </div>
-        <el-checkbox v-model="choice.clearBuffs" size="mini" class="ci-clear">{{ t('ui.charimport.clearbuffs', '先關掉目前開著的支援技能與消耗品') }}</el-checkbox>
+        <div class="ci-note">{{ t('ui.charimport.clearbuffsnote', '會先關掉目前開著的支援技能與消耗品再帶入') }}</div>
       </div>
     </div>
    </div>
