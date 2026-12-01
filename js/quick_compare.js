@@ -23,7 +23,7 @@
 
     /*
      * 挑主指標：有總傷就以總傷為主。
-     *   kind: 'total'（多段總傷平均）/ 'single'（單次傷害平均）/ 'critexp'（暴擊技能：依暴擊率加權的期望值）
+     *   kind: 'total'（多段總傷平均）/ 'single'（單次傷害平均）/ 'critexp'（暴擊技能：依暴擊率加權的期望值）/ 'dualexp'（物理+魔法：魔法依觸發機率加權）
      * ctx = { damageType, ca: computeattribute, hit: EvalFormula(skill.hitnumber), critical, cri, aspd, skillId }
      */
     function pickMetrics(ctx) {
@@ -70,6 +70,11 @@
                 range(ca.FalconDMG, ca.FalconDMG);
                 p.kind = 'single';
                 if (hasAspd) dps = num(ca.FalconDMG_DPS);
+                break;
+            case 6: // 物理+魔法：物理 100% + 魔法×觸發機率 的期望值
+                range(ca.dual_exp_min, ca.dual_exp_max);
+                p.kind = 'dualexp';
+                if (hasAspd) dps = num(ca.dual_DPS);
                 break;
         }
         return { primary: p, dps: dps };

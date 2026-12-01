@@ -323,6 +323,13 @@ ui.skill.keyword,關鍵字,Keyword,Palabra clave,Schlüsselwort,คีย์เ�
 ui.skill.function,功能,Function,Función,Funktion,ฟังก์ชัน,Fonction
 ui.skill.level,技能等級,Skill Level,Nivel de habilidad,Skillstufe,ระดับสกิล,Niveau de compétence
 ui.skill.hitnumber,傷害次數,Hit Count,Número de golpes,Trefferanzahl,จำนวนฮิต,Nombre de coups
+ui.skill.dualmagicformula,魔法倍率公式,Magic Multiplier Formula,Fórmula multiplicador mágico,Magie-Multiplikator-Formel,สูตรตัวคูณเวท,Formule multiplicateur magique
+ui.skill.dualmagicrate,魔法觸發機率,Magic Trigger Chance,Prob. activación mágica,Magie-Auslösechance,โอกาสเวททำงาน,Chance de déclenchement magique
+ui.skill.dualmagicratetip,每次普攻：物理部分一定觸發，魔法部分依這個機率觸發；期望傷害與 DPS 會乘上這個機率,"On each normal attack the physical hit always triggers and the magic hit triggers at this chance; expected damage and DPS are multiplied by it","En cada ataque normal el golpe físico siempre se activa y el mágico con esta probabilidad; el daño esperado y DPS se multiplican por ella","Bei jedem Normalangriff löst der physische Treffer immer aus, der magische mit dieser Chance; erwarteter Schaden und DPS werden damit multipliziert","ทุกครั้งที่โจมตีปกติ ส่วนกายภาพทำงานเสมอ ส่วนเวทตามโอกาสนี้ ดาเมจคาดหวังและ DPS จะคูณด้วยโอกาสนี้","À chaque attaque normale, le coup physique se déclenche toujours et le coup magique avec cette chance ; dégâts espérés et DPS en tiennent compte"
+ui.skill.dualphysshort,物,P,F,P,P,P
+ui.skill.dualmagicshort,魔,M,M,M,M,M
+ui.skill.dualmagicelement,魔法段屬性,Magic part element,Elemento parte mágica,Element (magischer Teil),ธาตุส่วนเวท,Élément partie magique
+ui.skill.dualmagicelementfollow,跟隨攻擊屬性,Same as attack element,Igual al elemento de ataque,Wie Angriffselement,ตามธาตุโจมตี,Comme l'élément d'attaque
 ui.skill.hitnumbertooltip,"傷害次數, 負數時為分段傷害不會增加總傷害",Hit count. Negative values are split damage and won't add to the total damage.,Número de golpes. Los valores negativos representan daño dividido y no se suman al daño total.,Trefferanzahl. Negative Werte sind aufgeteilter Schaden und werden nicht zum Gesamtschaden addiert.,จำนวนฮิต ค่าติดลบเป็นความเสียหายแบบแบ่งช่วงและจะไม่เพิ่มความเสียหายรวม,Nombre de coups. Les valeurs négatives correspondent à des dégâts fractionnés qui ne s'ajoutent pas aux dégâts totaux.
 ui.skill.fixedcast,固定詠唱,Fixed Cast,Lanzamiento fijo,Feste Zauberzeit,ร่ายคงที่,Incantation fixe
 ui.skill.variablecast,變動詠唱,Variable Cast,Lanzamiento variable,Variable Zauberzeit,ร่ายแปรผัน,Incantation variable
@@ -363,6 +370,7 @@ damagetype_2,龍息傷害,Dragon Breath Damage,Daño de Aliento de Dragón,Drach
 damagetype_3,陷阱傷害,Trap Damage,Daño de trampa,Fallenschaden,ความเสียหายกับดัก,Dégâts de piège
 damagetype_4,混和傷害,Mixed Damage,Daño mixto,Gemischter Schaden,ความเสียหายผสม,Dégâts mixtes
 damagetype_5,獵鷹傷害,Falcon Damage,Daño de Halcón,Falkenschaden,ความเสียหายเหยี่ยว,Dégâts de Faucon
+damagetype_6,物理+魔法,Physical + Magic,Físico + Mágico,Physisch + Magisch,กายภาพ + เวท,Physique + Magique
 ui.elementtable.dialogtitle,屬性相剋倍率表,Element Multiplier Chart,Tabla de multiplicadores elementales,Elementmultiplikator-Tabelle,ตารางตัวคูณธาตุ,Table des multiplicateurs élémentaires
 ui.elementtable.uselatest,使用新版屬性表,Use Updated Element Table,Usar tabla elemental actualizada,Aktualisierte Elementtabelle verwenden,ใช้ตารางธาตุใหม่,Utiliser la table des éléments mise à jour
 ui.elementtable.atkdef,攻 \ 守,Atk \ Def,Atk \ Def,Atk \ Def,Atk \ Def,Atk \ Def
@@ -402,6 +410,16 @@ ui.panel.skilltotaldmgavg,技能總傷害(平均),Total Skill DMG (Avg),DMG tota
 ui.panel.skillcritdmg,技能暴擊傷害,Skill Crit DMG,DMG crítico de habilidad,Skill-Krit-DMG,DMG คริติคอลสกิล,DMG critique de compétence
 ui.panel.skillcritdmgavg,技能暴擊傷害(平均),Skill Crit DMG (Avg),DMG crítico de habilidad (prom.),Skill-Krit-DMG (Ø),DMG คริติคอลสกิล (เฉลี่ย),DMG critique de compétence (moy.)
 ui.panel.skilldps,技能DPS,Skill DPS,DPS de habilidad,Skill-DPS,DPS สกิล,DPS de compétence
+ui.panel.dualcalc,物理+魔法 合併,Physical + Magic Combined,Físico + Mágico combinado,Physisch + Magisch kombiniert,กายภาพ + เวท รวม,Physique + Magique combinés
+ui.panel.dualphys,物理傷害,Physical damage,Daño físico,Physischer Schaden,ดาเมจกายภาพ,Dégâts physiques
+ui.panel.dualmagic,魔法傷害,Magic damage,Daño mágico,Magischer Schaden,ดาเมจเวท,Dégâts magiques
+ui.panel.dualboth,雙發時合計(平均),Both hit total (avg),Total si ambos (prom.),Summe bei beiden (Ø),รวมเมื่อออกทั้งคู่ (เฉลี่ย),Total si les deux (moy.)
+ui.panel.dualexp,期望傷害(平均),Expected damage (avg),Daño esperado (prom.),Erwarteter Schaden (Ø),ดาเมจคาดหวัง (เฉลี่ย),Dégâts espérés (moy.)
+ui.panel.dualdpsnote,魔法×機率,magic × chance,mágico × prob.,Magie × Chance,เวท × โอกาส,magie × chance
+ui.panel.dualperattack,每秒普攻次數,Normal attacks / sec,Ataques normales / s,Normalangriffe / s,โจมตีปกติ / วินาที,Attaques normales / s
+ui.panel.dualskilldps,二道聖光DPS,Duple Light DPS,DPS de Duple Light,Duple-Light-DPS,DPS Duple Light,DPS Duple Light
+ui.panel.dualtotaldps,普攻+二道聖光 DPS,Normal attack + Duple Light DPS,DPS ataque normal + Duple Light,DPS Normalangriff + Duple Light,DPS โจมตีปกติ + Duple Light,DPS attaque normale + Duple Light
+ui.panel.dualnote,每次普攻觸發：物理 100%、魔法依機率；DPS 以普攻頻率(ASPD)計算，物理部分未計算 HIT 命中率,"Triggers on every normal attack: physical 100%, magic by chance; DPS uses the normal-attack rate (ASPD); HIT rate is not applied to the physical part","Se activa en cada ataque normal: físico 100%, mágico según prob.; el DPS usa la frecuencia de ataque (ASPD); no se aplica la tasa de HIT al físico","Löst bei jedem Normalangriff aus: physisch 100%, magisch nach Chance; DPS nutzt die Angriffsrate (ASPD); HIT-Rate wird beim physischen Teil nicht berücksichtigt","ทำงานทุกครั้งที่โจมตีปกติ: กายภาพ 100% เวทตามโอกาส; DPS คิดจากความถี่โจมตีปกติ (ASPD) ส่วนกายภาพยังไม่คิดอัตรา HIT","Se déclenche à chaque attaque normale : physique 100 %, magie selon la chance ; le DPS utilise la cadence d'attaque (ASPD) ; le taux de HIT n'est pas appliqué à la partie physique"
 ui.panel.currentaspd,目前ASPD,Current ASPD,ASPD actual,Aktuelle ASPD,ASPD ปัจจุบัน,ASPD actuel
 ui.panel.equipmatkboost,裝備MATK&魔力增幅,Equip MATK & Magic Amp,MATK de equipo y amplificación mágica,Ausrüstungs-MATK & Magieverstärkung,MATK อุปกรณ์ & เพิ่มพลังเวท,MATK d'équipement et amplification magique
 ui.panel.finalmatk,最終MATK,Final MATK,MATK final,Finale MATK,MATK สุดท้าย,MATK final
@@ -648,6 +666,7 @@ ui.compare.savefail,快速比較記錄儲存失敗（瀏覽器空間不足）,Fa
 ui.compare.kind.total,總傷(平均),Total (avg),Total (prom.),Gesamt (Ø),รวม (เฉลี่ย),Total (moy.)
 ui.compare.kind.single,傷害(平均),Damage (avg),Daño (prom.),Schaden (Ø),ดาเมจ (เฉลี่ย),Dégâts (moy.)
 ui.compare.kind.critexp,含暴擊期望,Expected (w/ crit),Esperado (con crít.),Erwartet (inkl. Krit),คาดหวัง (รวมคริ),Espéré (avec crit.)
+ui.compare.kind.dualexp,期望傷害(物+魔),Expected (phys+magic),Esperado (fís.+mág.),Erwartet (phys.+mag.),คาดหวัง (กายภาพ+เวท),Espéré (phys.+mag.)
 ui.compare.diff.class,職業,Job,Clase,Klasse,อาชีพ,Classe
 ui.compare.diff.skill,技能,Skill,Habilidad,Skill,สกิล,Compétence
 ui.compare.diff.refine,精煉,Refine,Refinado,Verf.,ตีบวก,Raffinage
@@ -826,3 +845,6 @@ ui.bimg.siloff,不顯示剪影,No silhouette,Sin silueta,Keine Silhouette,ไม
 ui.bimg.noncrit,非暴擊,Non-crit,Sin crít.,Ohne Krit,ไม่คริ,Sans crit.
 ui.bimg.crit,暴擊,Crit,Crít.,Krit,คริ,Crit.
 ui.bimg.critrate,暴擊率,Crit rate,Prob. crít.,Kritrate,อัตราคริ,Taux crit.
+ui.panel.notapplied,不適用,N/A,No aplica,Nicht anwendbar,ไม่มีผล,Non applicable
+ui.panel.allskills,全技能,All skills,Todas las habilidades,Alle Fertigkeiten,ทุกสกิล,Toutes les compétences
+ui.panel.fctnoeffect,無效,no effect,sin efecto,wirkungslos,ไม่มีผล,sans effet

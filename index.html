@@ -606,7 +606,7 @@
                             <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
                                 <el-col class="textcenter" :span="12">{{ t('ui.panel.skillmulti', '技能倍率') }}</el-col>
                                 <el-col class="textcenter" :span="8">
-                                    {{option.SkillPercent}}
+                                    {{option.SkillPercent}}<template v-if="skill.DamageTypeIdx==6"> / {{option.SkillPercent2}}</template>
                                 </el-col>
                                 <el-col class="textcenter" :span="4">%</el-col>
                             </el-row>
@@ -636,6 +636,32 @@
                                     </el-popover>
                                 </el-col>
                             </el-row>
+                            <template v-if="skill.DamageTypeIdx==6">
+                                <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                                    <el-col class="textcenter" :span="12">{{ t('ui.skill.dualmagicformula', '魔法倍率公式') }}</el-col>
+                                    <el-col :span="12">
+                                        <el-input v-model="skill.formula2" v-on:change="onSkillPercentChange" placeholder="Magic %"></el-input>
+                                    </el-col>
+                                </el-row>
+                                <el-tooltip effect="dark" :content="t('ui.skill.dualmagicratetip', '每次普攻：物理部分一定觸發，魔法部分依這個機率觸發；期望傷害與 DPS 會乘上這個機率')" placement="bottom-start">
+                                    <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                                        <el-col class="textcenter" :span="12">{{ t('ui.skill.dualmagicrate', '魔法觸發機率') }}</el-col>
+                                        <el-col :span="9">
+                                            <el-input v-model.number="skill.magicRate" v-on:change="onSkillPercentChange" placeholder="50"></el-input>
+                                        </el-col>
+                                        <el-col class="textcenter" :span="3">%</el-col>
+                                    </el-row>
+                                </el-tooltip>
+                                <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                                    <el-col class="textcenter" :span="12">{{ t('ui.skill.dualmagicelement', '魔法段屬性') }}</el-col>
+                                    <el-col :span="12">
+                                        <el-select v-model="skill.magicElement" v-on:change="onSkillPercentChange" popper-append-to-body :popper-options="{ placement: 'auto' }">
+                                            <el-option :key="-1" :label="t('ui.skill.dualmagicelementfollow', '跟隨攻擊屬性')" :value="-1"></el-option>
+                                            <el-option v-for="item in elementtypelist" :key="item.id" :label="t('elementtype_' + item.id, item.label)" :value="item.id"></el-option>
+                                        </el-select>
+                                    </el-col>
+                                </el-row>
+                            </template>
                             <el-row class="statusbox bg-purple-light" :gutter="4" type="flex"
                                 align="middle">
                                 <el-col class="textcenter" :span="12">{{ t('ui.skill.level', '技能等級') }}</el-col>
@@ -4282,7 +4308,11 @@
                                            <span> Lv  {{skill.level}}</span>
                                     </el-col>
                                     <el-col class="textcenter" :span="12">
-                                            <span>{{option.SkillPercent | currency2}} %</span>
+                                            <div v-if="skill.DamageTypeIdx==6" class="dual-skillpct">
+                                                <div><small>{{ t('ui.skill.dualphysshort', '物') }}</small>{{ +Number(option.SkillPercent).toFixed(2) }}%</div>
+                                                <div><small>{{ t('ui.skill.dualmagicshort', '魔') }}</small>{{ +Number(option.SkillPercent2).toFixed(2) }}%<small class="dual-skillpct-rate">×{{skill.magicRate}}%</small></div>
+                                            </div>
+                                            <span v-else>{{option.SkillPercent | currency2}} %</span>
                                     </el-col>
                                 </el-row>
                                 <el-collapse-transition>
@@ -4313,6 +4343,32 @@
                                                 </el-popover>
                                             </el-col>
                                         </el-row>
+                                        <template v-if="skill.DamageTypeIdx==6">
+                                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                                                <el-col class="textcenter" :span="12">{{ t('ui.skill.dualmagicformula', '魔法倍率公式') }}</el-col>
+                                                <el-col :span="12">
+                                                    <el-input v-model="skill.formula2" v-on:change="onSkillPercentChange" placeholder="Magic %"></el-input>
+                                                </el-col>
+                                            </el-row>
+                                            <el-tooltip effect="dark" :content="t('ui.skill.dualmagicratetip', '每次普攻：物理部分一定觸發，魔法部分依這個機率觸發；期望傷害與 DPS 會乘上這個機率')" placement="bottom-start">
+                                                <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                                                    <el-col class="textcenter" :span="12">{{ t('ui.skill.dualmagicrate', '魔法觸發機率') }}</el-col>
+                                                    <el-col :span="9">
+                                                        <el-input v-model.number="skill.magicRate" v-on:change="onSkillPercentChange" placeholder="50"></el-input>
+                                                    </el-col>
+                                                    <el-col class="textcenter" :span="3">%</el-col>
+                                                </el-row>
+                                            </el-tooltip>
+                                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                                                <el-col class="textcenter" :span="12">{{ t('ui.skill.dualmagicelement', '魔法段屬性') }}</el-col>
+                                                <el-col :span="12">
+                                                    <el-select v-model="skill.magicElement" v-on:change="onSkillPercentChange" popper-append-to-body :popper-options="{ placement: 'auto' }">
+                                                        <el-option :key="-1" :label="t('ui.skill.dualmagicelementfollow', '跟隨攻擊屬性')" :value="-1"></el-option>
+                                                        <el-option v-for="item in elementtypelist" :key="item.id" :label="t('elementtype_' + item.id, item.label)" :value="item.id"></el-option>
+                                                    </el-select>
+                                                </el-col>
+                                            </el-row>
+                                        </template>
                                         <el-row class="statusbox bg-purple-light" :gutter="4" type="flex"
                                             align="middle">
                                             <el-col class="textcenter" :span="12">{{ t('ui.skill.level', '技能等級') }}</el-col>
@@ -5491,6 +5547,69 @@
                                             </el-button>
                                         </el-tooltip>
                                     </div>
+                                    <div v-show="UIPanel['DualPanel']" v-loading="apiLoading.atk || apiLoading.matk" class="dual-panel">
+                                        <el-alert v-if="apiError.atk || apiError.matk" :title="t('ui.panel.apierror','連線失敗，請稍後再試')" type="error" show-icon :closable="false" style="margin-bottom:8px;"></el-alert>
+                                        <el-row class="titlebox" type="flex" align="middle" justify="center" style="height:40px; padding: 0px 5px;">
+                                            <span class="textcenter">{{ t('ui.panel.dualcalc','物理+魔法 合併') }}</span>
+                                        </el-row>
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around" style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.dualphys','物理傷害') }} <small>(100%)</small></span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{computeattribute.SkillDamage_min | currency }} ~ {{computeattribute.SkillDamage_max | currency }}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around" style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.dualmagic','魔法傷害') }} <small>({{ t('elementtype_' + dualMagicElement(), (elementtypelist.find(x => x.id == dualMagicElement()) || {}).label) }}, {{computeattribute.dual_rate}}%)</small></span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{computeattribute.matkmulti_min | currency }} ~ {{computeattribute.matkmulti_max | currency }}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around" style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.dualboth','雙發時合計(平均)') }}</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{computeattribute.dual_both_avg | currency }}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around" style="height:40px;">
+                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.dualexp','期望傷害(平均)') }}</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{computeattribute.dual_exp_avg | currency }}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around" style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.dualperattack','每秒普攻次數') }}</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{computeattribute.dual_hitpersec}}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around" style="height:40px;">
+                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.dualskilldps','二道聖光DPS') }} <small>({{ t('ui.panel.dualdpsnote','魔法×機率') }})</small></span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{computeattribute.dual_DPS | currency }}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around" style="height:40px;">
+                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.dualtotaldps','普攻+二道聖光 DPS') }}</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{computeattribute.dual_total_DPS | currency }}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <div class="dual-note">{{ t('ui.panel.dualnote','每次普攻觸發：物理 100%、魔法依機率；DPS 以普攻頻率(ASPD)計算，物理部分未計算 HIT 命中率') }}</div>
+                                    </div>
                                     <div v-show="UIPanel['ATKPanel']" v-loading="apiLoading.atk">
                                         <el-alert v-if="apiError.atk" :title="t('ui.panel.apierror','連線失敗，請稍後再試')" type="error" show-icon :closable="false" style="margin-bottom:8px;"></el-alert>
                                         <el-row class="titlebox" type="flex" align="middle" justify="end"
@@ -5717,7 +5836,7 @@
                                                 <span>{{computeattribute.SkillDamageCRI_max | currency }}</span>
                                             </el-col>
                                         </el-row>
-                                        <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
+                                        <el-row v-if="attritube['ASPD']!=0 && skill.DamageTypeIdx!=6" class="statusbox" type="flex" align="middle" justify="space-around"
                                             style="height:40px;">
                                             <el-col class="" :span="10" style="text-align: right;">
                                                 <span>{{ t('ui.panel.skilldps','技能DPS') }}</span>
@@ -5876,7 +5995,7 @@
                                                 <span>{{computeattribute.matkmulti_avg | currency }}</span>
                                             </el-col>
                                         </el-row>
-                                        <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
+                                        <el-row v-if="attritube['ASPD']!=0 && skill.DamageTypeIdx!=6" class="statusbox" type="flex" align="middle" justify="space-around"
                                             style="height:40px;">
                                             <el-col class="" :span="10" style="text-align: right;">
                                                 <span>{{ t('ui.panel.skilldps','技能DPS') }}</span>
@@ -6137,17 +6256,17 @@
                                             <span class="textcenter">{{ t('ui.panel.general','一般') }}</span>
                                         </el-col>
                                         <el-col class="textcenter panel-mode-btns" :span="10" style="text-align: right;">
-                                            <el-button v-if="skill.DamageTypeIdx==0 || skill.DamageTypeIdx==3 || skill.DamageTypeIdx==4" type="info" size="mini" v-on:click="ToggleAtkDetail">
+                                            <el-button v-if="skill.DamageTypeIdx==0 || skill.DamageTypeIdx==3 || skill.DamageTypeIdx==4 || skill.DamageTypeIdx==6" type="info" size="mini" v-on:click="ToggleAtkDetail">
                                                 {{ t('ui.panel.displaymode','顯示模式') }}:{{ getDetailModeValue('atk') + 1 }}
                                             </el-button>
-                                            <el-button v-if="skill.DamageTypeIdx==1 || skill.DamageTypeIdx==4" type="info" size="mini" v-on:click="ToggleMatkDetail" style="margin-left: 4px;">
+                                            <el-button v-if="skill.DamageTypeIdx==1 || skill.DamageTypeIdx==4 || skill.DamageTypeIdx==6" type="info" size="mini" v-on:click="ToggleMatkDetail" style="margin-left: 4px;">
                                                 {{ t('ui.panel.displaymode','顯示模式') }}:{{ getDetailModeValue('matk') + 1 }}
                                             </el-button>
                                         </el-col>
                                     </el-row>
                                     <el-collapse-transition>
                                     <div v-show="UIPanel['General']" id="general-panel">
-                                        <div v-if="skill.DamageTypeIdx==0 || skill.DamageTypeIdx==3 || skill.DamageTypeIdx==4">
+                                        <div v-if="skill.DamageTypeIdx==0 || skill.DamageTypeIdx==3 || skill.DamageTypeIdx==4 || skill.DamageTypeIdx==6">
                                             <el-row class="statusbox" type="flex" align="middle" justify="space-around"
                                                 style="height:40px;">
                                                 <el-col class="bg-purple-light" :span="10" style="text-align: right;">
@@ -6790,6 +6909,18 @@
                                                     <span>{{option.EquipSkillAddDamage}} %</span>
                                                 </el-col>
                                             </el-row>
+                                            <!-- 技能增傷明細：依指定技能分列，目前技能吃不到的標「不適用」（值只算目前技能，見 option.EquipSkillAddDamage） -->
+                                            <el-row v-if="skillDamageBreakdown.length" class="statusbox" type="flex"
+                                                align="middle" justify="space-around" style="height:auto;">
+                                                <el-col class="textcenter" :span="10" style="text-align: right;">
+                                                    <span></span>
+                                                </el-col>
+                                                <el-col class="textcenter" :span="10">
+                                                    <div v-for="row in skillDamageBreakdown" :key="row.key" :class="{ 'skill-dmg-na': !row.applies }">
+                                                        <span>{{ row.label }} {{ row.value > 0 ? '+' : '' }}{{ row.value }}%{{ row.applies ? '' : '（' + t('ui.panel.notapplied', '不適用') + '）' }}</span>
+                                                    </div>
+                                                </el-col>
+                                            </el-row>
                                             <el-row class="statusbox" type="flex" align="middle" justify="space-around"
                                                 style="height:40px;">
                                                 <el-col class="bg-purple-light" :span="10" style="text-align: right;">
@@ -6828,7 +6959,7 @@
                                                 </el-col>
                                             </el-row>
                                         </div>
-                                        <div v-if="skill.DamageTypeIdx==1 || skill.DamageTypeIdx==4">
+                                        <div v-if="skill.DamageTypeIdx==1 || skill.DamageTypeIdx==4 || skill.DamageTypeIdx==6">
                                             <el-row class="statusbox" type="flex" align="middle" justify="space-around"
                                                 style="height:40px;">
                                                 <el-col class="bg-purple-light" :span="10" style="text-align: right;">
@@ -7285,7 +7416,19 @@
                                                     <span>{{ t('SkillDamagePercent','技能增傷') }}:</span>
                                                 </el-col>
                                                 <el-col class="textcenter" :span="10">
-                                                    <span>{{effecttypelist[GetETLIndex('SkillDamagePercent')].totalvalue}} %</span>
+                                                    <span>{{option.EquipSkillAddDamage}} %</span>
+                                                </el-col>
+                                            </el-row>
+                                            <!-- 技能增傷明細：依指定技能分列，目前技能吃不到的標「不適用」（值只算目前技能，見 option.EquipSkillAddDamage） -->
+                                            <el-row v-if="skillDamageBreakdown.length" class="statusbox" type="flex"
+                                                align="middle" justify="space-around" style="height:auto;">
+                                                <el-col class="textcenter" :span="10" style="text-align: right;">
+                                                    <span></span>
+                                                </el-col>
+                                                <el-col class="textcenter" :span="10">
+                                                    <div v-for="row in skillDamageBreakdown" :key="row.key" :class="{ 'skill-dmg-na': !row.applies }">
+                                                        <span>{{ row.label }} {{ row.value > 0 ? '+' : '' }}{{ row.value }}%{{ row.applies ? '' : '（' + t('ui.panel.notapplied', '不適用') + '）' }}</span>
+                                                    </div>
                                                 </el-col>
                                             </el-row>
                                             <el-row class="statusbox" type="flex" align="middle" justify="space-around"
@@ -7360,7 +7503,19 @@
                                                     <span>{{ t('SkillDamagePercent','技能增傷') }}:</span>
                                                 </el-col>
                                                 <el-col class="textcenter" :span="10">
-                                                    <span>{{effecttypelist[GetETLIndex('SkillDamagePercent')].totalvalue}} %</span>
+                                                    <span>{{option.EquipSkillAddDamage}} %</span>
+                                                </el-col>
+                                            </el-row>
+                                            <!-- 技能增傷明細：依指定技能分列，目前技能吃不到的標「不適用」（值只算目前技能，見 option.EquipSkillAddDamage） -->
+                                            <el-row v-if="skillDamageBreakdown.length" class="statusbox" type="flex"
+                                                align="middle" justify="space-around" style="height:auto;">
+                                                <el-col class="textcenter" :span="10" style="text-align: right;">
+                                                    <span></span>
+                                                </el-col>
+                                                <el-col class="textcenter" :span="10">
+                                                    <div v-for="row in skillDamageBreakdown" :key="row.key" :class="{ 'skill-dmg-na': !row.applies }">
+                                                        <span>{{ row.label }} {{ row.value > 0 ? '+' : '' }}{{ row.value }}%{{ row.applies ? '' : '（' + t('ui.panel.notapplied', '不適用') + '）' }}</span>
+                                                    </div>
                                                 </el-col>
                                             </el-row>
                                             <el-row class="statusbox" type="flex" align="middle" justify="space-around"
@@ -7693,6 +7848,18 @@
                                                     <span>{{attritube['FCTP']}} %</span>
                                                 </el-col>
                                             </el-row>
+                                            <!-- 固詠% 來源：全部列出，只有最大值有效（其他標「無效」，讓使用者知道哪些多餘） -->
+                                            <el-row v-if="fixedCastBreakdown().length > 1" class="statusbox" type="flex"
+                                                align="middle" justify="space-around" style="height:auto;">
+                                                <el-col class="textcenter" :span="10" style="text-align: right;">
+                                                    <span></span>
+                                                </el-col>
+                                                <el-col class="textcenter" :span="10">
+                                                    <div v-for="(row, i) in fixedCastBreakdown()" :key="'fct' + i" :class="{ 'skill-dmg-na': !row.effective }">
+                                                        <span>{{ row.source }} -{{ row.value }}%{{ row.effective ? '' : '（' + t('ui.panel.fctnoeffect', '無效') + '）' }}</span>
+                                                    </div>
+                                                </el-col>
+                                            </el-row>
                                             <el-row class="statusbox" type="flex" align="middle" justify="space-around"
                                                 style="height:40px;">
                                                 <el-col class="bg-purple-light" :span="10" style="text-align: right;">
@@ -7839,7 +8006,7 @@
     <script src="js/game_equip.js?v=24"></script>
     <script src="js/char_import.js?v=7"></script>
     <script src="js/share_link.js?v=2"></script>
-    <script src="js/build_image.js?v=7"></script>
+    <script src="js/build_image.js?v=8"></script>
     <script src="js/radial_jump.js?v=11"></script>
     <script src="js/lua_table_parser.js?v=2"></script>
     <script src="js/skill_tree_data.js?v=3"></script>
@@ -8569,6 +8736,9 @@
                     name: '',
                     level: 0,
                     formula: 0,
+                    formula2: 0,        // 傷害類型 6（物理+魔法）的魔法倍率公式；formula 是物理倍率
+                    magicRate: 50,      // 傷害類型 6 的魔法觸發機率 %（物理部分固定 100%）
+                    magicElement: -1,   // 傷害類型 6 的魔法段屬性：-1 = 跟隨攻擊屬性，0~9 = 固定屬性（二道聖光魔法段固定無屬性）
                     ranged: false,
                     critical: false,
                     cannon: false,
@@ -8601,7 +8771,8 @@
                     { id: 2, label: '龍息傷害' },
                     { id: 3, label: '陷阱傷害' },
                     { id: 4, label: '混和傷害' },
-                    { id: 5, label: '獵鷹傷害' }
+                    { id: 5, label: '獵鷹傷害' },
+                    { id: 6, label: '物理+魔法' }
                 ],
                 skilloption: {
                     AttackElementalIdx: 0,      //玩家攻擊屬性
@@ -8615,6 +8786,7 @@
                 {
                     MagnumPoison2Value: 0,          //怒暴致毒
                     SkillPercent: 0,
+                    SkillPercent2: 0,               //傷害類型 6（物理+魔法）的魔法倍率
                     SkillFormulaError: '',
                     EquipSkillAddDamage: 0,         //裝備技能增傷
                     BaseCriticalValue: 40,          //基礎暴擊增傷
@@ -8755,6 +8927,7 @@
                     matkmulti_min_DPS: 0,
                     matkmulti_max_DPS: 0,
                     matkmulti_DPS: 0,
+                    dual_rate: 50, dual_exp_min: 0, dual_exp_max: 0, dual_exp_avg: 0, dual_both_avg: 0, dual_DPS: 0, dual_hitpersec: 0, dual_na_DPS: 0, dual_total_DPS: 0,
 
                     /*
                     魔法最終傷害公式=
@@ -8850,6 +9023,7 @@
                     TrapPanel: false,
                     MixedPanel: false,
                     FalconPanel: false,
+                    DualPanel: false,
                 },
                 atkDetailMode: 0,
                 matkDetailMode: 0,
@@ -9528,6 +9702,7 @@
                 },
                 getEquipEffectItems(effectId, targetId) {
                     const normalizedTargetId = this.normalizeTargetId(targetId);
+                    if (this.gameEquipResult) return this.getGameEquipEffectItems(effectId, normalizedTargetId);
                     const map = new Map();
                     this.equipEffectParts().forEach(equip => {
                         if (!equip.effectlist) return;
@@ -9550,6 +9725,60 @@
                             source: source,
                             value: value
                         }));
+                },
+                // 遊戲道具模式的裝備來源明細：Worker 每次回應都附的逐部位結果（parts：遊戲部位 slot / 'set:<id>' / 'ammo'，
+                // 只含遊戲道具），加上各部位的手動效果（詞條、自訂、手動裝備）。不需要額外請求。
+                // 固詠% 是取最大值，同一部位（本體 + 4 洞）在 Worker 端已經取過最大
+                buildImagePartLabel(pi) {
+                    const p = this.equipspartlist[pi];
+                    if (!p) return '';
+                    if (p.id === 'acc1') return this.t('ui.radial.accr', '飾品右');
+                    if (p.id === 'acc2') return this.t('ui.radial.accl', '飾品左');
+                    return this.t(p.id, p.label);
+                },
+                getGameEquipEffectItems(effectId, normalizedTargetId) {
+                    const r = this.gameEquipResult;
+                    const map = new Map();
+                    const add = (label, v) => { if (v) map.set(label, (map.get(label) || 0) + v); };
+                    const slotToPi = {};
+                    Object.keys(GameEquip.PART_GAME_SLOT).forEach(pi => { slotToPi[GameEquip.PART_GAME_SLOT[pi]] = Number(pi); });
+                    Object.keys(r.parts || {}).forEach(g => {
+                        let label;
+                        if (g.startsWith('set:')) {
+                            const set = (r.sets || []).find(x => String(x.id) === g.slice(4));
+                            label = this.t('ui.bimg.sets', '套裝') + (set ? '（' + [...new Set(set.items)].map(id => this.gameItemName(id)).join('、') + '）' : '');
+                        } else if (g === 'ammo') {
+                            label = this.t('ui.bimg.ammo', '彈藥');
+                        } else {
+                            const pi = slotToPi[g];
+                            label = pi != null ? this.buildImagePartLabel(pi) : this.t('ui.common.equip', '裝備');
+                        }
+                        r.parts[g].forEach(x => {
+                            if (x.id === effectId && this.normalizeTargetId(x.targetId) === normalizedTargetId) add(label, Number(x.value) || 0);
+                        });
+                    });
+                    this.equipspartlist.forEach((p, pi) => {
+                        (p.effectlist || []).forEach(e => {
+                            if (!e || !e.Enable || !e.EffectType || e.EffectType.id !== effectId || !Number(e.EffectNumber)) return;
+                            if (this.normalizeTargetId(e.targetId) !== normalizedTargetId) return;
+                            const host = this.cardPartHost(pi);
+                            const label = this.isAffixPart(pi) && host > -1
+                                ? this.t('ui.gameitem.affix', '詞條') + '（' + this.buildImagePartLabel(host) + '）'
+                                : this.buildImagePartLabel(pi);
+                            add(label, Number(e.EffectNumber));
+                        });
+                    });
+                    return [...map.entries()].map(([source, value]) => ({ source, value }));
+                },
+                // 固詠% 明細：所有來源都列出，只有最大的那個有效（固詠% 不疊加、取最大）
+                fixedCastBreakdown() {
+                    const rows = this.getEquipEffectItems('FixedCastPercent', null).map(x => ({ source: x.source, value: Math.abs(Number(x.value) || 0) }));
+                    const cons = Math.abs(Number((this.consumableeffecttypelist.find(x => x.id === 'FixedCastPercent') || {}).totalvalue) || 0);
+                    if (cons) rows.push({ source: this.t('ui.bimg.consumables', '消耗品'), value: cons });
+                    this.getSupportEffectItems('FixedCastPercent', null).forEach(x => rows.push({ source: x.source, value: Math.abs(Number(x.value) || 0) }));
+                    const list = rows.filter(x => x.value).sort((a, b) => b.value - a.value);
+                    list.forEach((x, i) => { x.effective = i === 0; });
+                    return list;
                 },
                 getEquipRemainderValue(row) {
                     if (!row || !row.equipItems || row.equipItems.length === 0) return 0;
@@ -10565,6 +10794,27 @@
                 buildImageFxList(part) {
                     return ((part && part.effectlist) || []).filter(e => e && e.EffectType && e.Enable !== false).map(e => this.buildImageFxText(e));
                 },
+                // 攻擊屬性（技能區的「攻擊屬性」下拉）
+                buildImageAttackElement() {
+                    const el = this.elementtypelist.find(x => x.id == this.skilloption.AttackElementalIdx);
+                    return el ? this.t('ui.skill.attackelement', '攻擊屬性') + '：' + this.t('elementtype_' + el.id, el.label) : '';
+                },
+                // 敵人：名稱、屬性 Lv、種族、體型、階級、DEF（硬 + 軟）、MDEF（硬 + 軟）
+                buildImageEnemyInfo(name) {
+                    const e = this.enemyattribute || {};
+                    const pick = (list, id, prefix) => { const it = (list || []).find(x => x.id == id); return it ? this.t(prefix + it.id, it.label) : ''; };
+                    const n = v => Number(v) || 0;
+                    const el = pick(this.elementtypelist, e.elemental, 'elementtype_');
+                    return [
+                        name || e.name || '-',
+                        el ? el + ' Lv' + (e.elementallevel || 1) : '',
+                        pick(this.racetypelist, e.race, 'racetype_'),
+                        pick(this.sizetypelist, e.size, 'sizetype_'),
+                        pick(this.leveltypelist, e.leveltype, 'leveltype_'),
+                        'DEF ' + n(e.WeaponDEF) + ' + ' + n(e.StatusDEF),
+                        'MDEF ' + n(e.WeaponMDEF) + ' + ' + n(e.StatusMDEF),
+                    ];
+                },
                 // 主手(0)/副手(1)的武器資訊：種類・屬性・Lv・階級，ATK/MATK、精煉 ATK/MATK、過精（彈藥另外一格）。
                 // 遊戲道具模式用武器資訊卡同一份資料（gameMainWeaponCard / gameSubWeaponCard），手動模式讀武器欄
                 buildImageWeaponInfo(pi) {
@@ -10738,6 +10988,13 @@
                         rangeText = this.t('ui.bimg.noncrit', '非暴擊') + ' ' + f(nMin) + ' ~ ' + f(nMax)
                             + '   ｜   ' + this.t('ui.bimg.crit', '暴擊') + ' ' + f(ca.SkillDamageCRI_min) + ' ~ ' + f(ca.SkillDamageCRI_max)
                             + '   ｜   ' + this.t('ui.bimg.critrate', '暴擊率') + ' ' + (Number(this.attritube['CRI']) || 0) + '%';
+                    } else if (m.primary && m.primary.kind === 'dualexp') {
+                        // 物理+魔法：分別列出物理與魔法（含觸發機率），主數字是期望值
+                        const ca = this.computeattribute || {};
+                        const f = v => Math.round(Number(v) || 0).toLocaleString('en-US');
+                        rangeText = this.t('ui.panel.dualphys', '物理傷害') + ' ' + f(ca.SkillDamage_min) + ' ~ ' + f(ca.SkillDamage_max)
+                            + '   ｜   ' + this.t('ui.panel.dualmagic', '魔法傷害') + ' ' + f(ca.matkmulti_min) + ' ~ ' + f(ca.matkmulti_max)
+                            + ' (' + (Number(ca.dual_rate) || 0) + '%)';
                     }
                     const extra = [];
                     if (m.dps) extra.push({ label: 'DPS', value: Math.round(m.dps).toLocaleString('en-US') });
@@ -10751,6 +11008,8 @@
                         date: now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate()),
                         skillName,
                         skillLine: skillName ? skillName + ' Lv' + (summary.skill.level || '') : '',
+                        attackElement: this.buildImageAttackElement(),
+                        enemyInfo: this.buildImageEnemyInfo(summary.enemy),
                         enemy: summary.enemy,
                         damage: m.primary && m.primary.max ? { kindLabel: this.quickCompareKindLabel(m.primary.kind), avg: m.primary.avg, min: m.primary.min, max: m.primary.max, rangeText, extra } : null,
                         stats,
@@ -12551,6 +12810,17 @@
                         });
                         const apiResult = await res.json();
                         if (!res.ok || apiResult.error) throw new Error(apiResult.error || ('HTTP ' + res.status));
+                        this.ApplyATKResult(apiResult);
+                        this.apiError.atk = false;
+                    } catch (e) {
+                        console.warn('[compute-atk] 呼叫失敗:', e);
+                        this.apiError.atk = true;
+                    } finally {
+                        this.apiLoading.atk = false;
+                    }
+                }, 300),
+                // 把 /compute-atk 結果套用到 computeattribute（ATK 與「物理+魔法」共用）
+                ApplyATKResult(apiResult) {
                         Object.assign(this.computeattribute, apiResult);
                         // DPS/平均值是由上面這些欄位算出來的衍生值，套用 API 結果後要一併重算
                         this.computeattribute.normalattack_DPS = this.ComputeATKDPS(
@@ -12562,14 +12832,7 @@
                         this.computeattribute.atkmulti_DPS = this.ComputeATKDPS(
                             this.computeattribute.SkillDamage_min, this.computeattribute.SkillDamage_max,
                             this.computeattribute.SkillDamageCRI_min, this.computeattribute.SkillDamageCRI_max);
-                        this.apiError.atk = false;
-                    } catch (e) {
-                        console.warn('[compute-atk] 呼叫失敗:', e);
-                        this.apiError.atk = true;
-                    } finally {
-                        this.apiLoading.atk = false;
-                    }
-                }, 300),
+                },
                 // 呼叫 /compute-aspd 並把結果套用到畫面上
                 FetchAndApplyASPD: debouncePromise(async function(formula, aspdInput) {
                     this.apiLoading.aspd = true;
@@ -12679,12 +12942,7 @@
                             this.computeattribute.matkmulti_min = totalMin;
                             this.computeattribute.matkmulti_max = totalMax;
                         } else {
-                            const r = await this.FetchMATKRaw(0);
-                            Object.assign(this.computeattribute, r);
-                            this.computeattribute.matk4_avg = (this.computeattribute.matk4_min + this.computeattribute.matk4_max) * 0.5;
-                            this.computeattribute.matkmulti_min = Number(r.Min);
-                            this.computeattribute.matkmulti_max = Number(r.Max);
-                            this.computeattribute.matkmulti_avg = (this.computeattribute.matkmulti_min + this.computeattribute.matkmulti_max) * 0.5;
+                            this.ApplyMATKResult(await this.FetchMATKRaw(0));
                         }
                         this.computeattribute.matkmulti_DPS = this.ComputeMATKDPS(
                             this.computeattribute.matkmulti_min, this.computeattribute.matkmulti_max);
@@ -12693,6 +12951,104 @@
                         console.warn('[compute-matk] 呼叫失敗:', e);
                         this.apiError.matk = true;
                     } finally {
+                        this.apiLoading.matk = false;
+                    }
+                }, 300),
+                // 把單次 /compute-matk 結果套用到 computeattribute（MATK 與「物理+魔法」共用）
+                ApplyMATKResult(r) {
+                    Object.assign(this.computeattribute, r);
+                    this.computeattribute.matk4_avg = (this.computeattribute.matk4_min + this.computeattribute.matk4_max) * 0.5;
+                    this.computeattribute.matkmulti_min = Number(r.Min);
+                    this.computeattribute.matkmulti_max = Number(r.Max);
+                    this.computeattribute.matkmulti_avg = (this.computeattribute.matkmulti_min + this.computeattribute.matkmulti_max) * 0.5;
+                },
+                // 物理+魔法的魔法段屬性：-1 跟隨攻擊屬性；否則固定成該屬性（例：二道聖光魔法段固定無屬性）
+                dualMagicElement() {
+                    const e = Number(this.skill.magicElement);
+                    return Number.isInteger(e) && e >= 0 ? e : Number(this.skilloption.AttackElementalIdx);
+                },
+                // 把 /compute-matk 的 input 改成用魔法段自己的屬性計算。跟攻擊屬性有關的 4 個地方都要換：
+                //   1. 屬性相剋倍率 skilloption.ElementalPercent
+                //   2. 敵方屬性抗性 enemyattribute.ElementResist
+                //   3. 屬性魔法 % attritube.ElementalMagicPercent（裝備/輔助技能「指定屬性」的部分）
+                //   4. 屬性傷害增加 attritube.ELEDDI（同上）
+                // 3、4 是「全屬性部分 + 目前攻擊屬性的指定部分」加總，這裡扣掉攻擊屬性的指定部分、換成魔法段屬性的
+                ApplyDualMagicElement(matkInput) {
+                    const cur = Number(this.skilloption.AttackElementalIdx);
+                    const elem = this.dualMagicElement();
+                    if (elem === cur) return;
+                    const specific = (effectId, e) => {
+                        const tid = this.makeElementTargetId(e);
+                        return this.getEquipEffectItems(effectId, tid).concat(this.getSupportEffectItems(effectId, tid))
+                            .reduce((sum, x) => sum + (Number(x.value) || 0), 0);
+                    };
+                    [['ElementalMagicPercent', 'ElementalMagicPercent'], ['ELEDDI', 'ElementDamageDealtIncreasedPercent']].forEach(([key, effectId]) => {
+                        matkInput.attritube[key] = Number(matkInput.attritube[key]) - specific(effectId, cur) + specific(effectId, elem);
+                    });
+                    matkInput.skilloption.ElementalPercent = this.getElementalPercent(elem, this.enemyattribute.elemental, this.enemyattribute.elementallevel);
+                    matkInput.skilloption.AttackElementalIdx = elem;
+                    matkInput.enemyattribute.ElementResist = this.getEnemyResist('ElementResist', elem);
+                },
+                // 傷害類型 6「物理+魔法」（例：Zero 二道聖光）：一次觸發同時算物理（formula，100% 發動）
+                // 與魔法（formula2，magicRate% 機率發動）。兩邊各自呼叫 /compute-atk、/compute-matk，
+                // 回傳欄位不重疊，分別套用後再算合併的期望傷害 / DPS（魔法部分乘上觸發機率）。
+                FetchAndApplyDual: debouncePromise(async function() {
+                    this.apiLoading.atk = true;
+                    this.apiLoading.matk = true;
+                    try {
+                        const atkInput = this.BuildComputeATKInput();
+                        const matkInput = this.BuildComputeMATKInput();
+                        matkInput.option.SkillPercent = this.option.SkillPercent2;
+                        matkInput.mflag = 0;
+                        this.ApplyDualMagicElement(matkInput);
+                        const post = async (path, body) => {
+                            const res = await fetch(this.apiBaseUrl + path, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(body),
+                            });
+                            const json = await res.json();
+                            if (!res.ok || json.error) throw new Error(json.error || ('HTTP ' + res.status));
+                            return json;
+                        };
+                        const [atkRes, matkRes] = await Promise.all([post('/compute-atk', atkInput), post('/compute-matk', matkInput)]);
+                        this.ApplyATKResult(atkRes);
+                        this.ApplyMATKResult(matkRes);
+                        const ca = this.computeattribute;
+                        ca.matkmulti_DPS = this.ComputeMATKDPS(ca.matkmulti_min, ca.matkmulti_max);
+                        const rate = this.clamp(Number(this.skill.magicRate) || 0, 0, 100) / 100;
+                        ca.dual_rate = rate * 100;
+                        ca.dual_exp_min = Number(ca.SkillDamage_min) + Number(ca.matkmulti_min) * rate;
+                        ca.dual_exp_max = Number(ca.SkillDamage_max) + Number(ca.matkmulti_max) * rate;
+                        ca.dual_exp_avg = (ca.dual_exp_min + ca.dual_exp_max) * 0.5;
+                        ca.dual_both_avg = Number(ca.SkillDamage_avg) + Number(ca.matkmulti_avg);
+                        // 觸發時機是「每次普攻」：頻率用普攻間隔（ASPD），不看技能的詠唱/延遲欄位
+                        const aspdDelay = (200 - Number(this.attritube.ASPD)) / 50;
+                        const atkPerSec = aspdDelay > 0 ? Math.min(7.14, Math.floor(1 / aspdDelay * 100) / 100) : 0;
+                        ca.dual_hitpersec = atkPerSec;
+                        // 物理部分：有勾「技能可暴擊」才依暴擊率加權，否則用非暴擊平均
+                        const physAvg = (Number(ca.SkillDamage_min) + Number(ca.SkillDamage_max)) / 2;
+                        let physExp = physAvg;
+                        if (this.skill.critical) {
+                            const c = this.clamp(Number(this.attritube['CRI']) || 0, 0, 100) / 100;
+                            physExp = physAvg * (1 - c) + (Number(ca.SkillDamageCRI_min) + Number(ca.SkillDamageCRI_max)) / 2 * c;
+                        }
+                        const magicAvg = (Number(ca.matkmulti_min) + Number(ca.matkmulti_max)) / 2;
+                        ca.dual_DPS = Math.floor((physExp + magicAvg * rate) * atkPerSec * 100) / 100;
+                        // 普攻本身 + 二道聖光（普攻 DPS 也用同一個普攻頻率重算）
+                        const c2 = this.clamp(Number(this.attritube['CRI']) || 0, 0, 100) / 100;
+                        const naExp = Math.floor((Number(ca.normalattack_min) + Number(ca.normalattack_max)) / 2) * (1 - c2)
+                            + Math.floor((Number(ca.normalcritical_min) + Number(ca.normalcritical_max)) / 2) * c2;
+                        ca.dual_na_DPS = Math.floor(naExp * atkPerSec * 100) / 100;
+                        ca.dual_total_DPS = Math.floor((ca.dual_na_DPS + ca.dual_DPS) * 100) / 100;
+                        this.apiError.atk = false;
+                        this.apiError.matk = false;
+                    } catch (e) {
+                        console.warn('[compute-dual] 呼叫失敗:', e);
+                        this.apiError.atk = true;
+                        this.apiError.matk = true;
+                    } finally {
+                        this.apiLoading.atk = false;
                         this.apiLoading.matk = false;
                     }
                 }, 300),
@@ -12801,6 +13157,9 @@
                         this.computeattribute.matkmulti_min = Number(apiResult.Min);
                         this.computeattribute.matkmulti_max = Number(apiResult.Max);
                         this.computeattribute.matkmulti_avg = (this.computeattribute.matkmulti_min + this.computeattribute.matkmulti_max) * 0.5;
+                        // 混傷面板與快速比較都讀 matkmulti_DPS，這裡沒重算會顯示上一次魔法技能留下的舊值
+                        this.computeattribute.matkmulti_DPS = this.ComputeMATKDPS(
+                            this.computeattribute.matkmulti_min, this.computeattribute.matkmulti_max);
                         this.apiError.mixed = false;
                     } catch (e) {
                         console.warn('[compute-mixed] 呼叫失敗:', e);
@@ -13088,7 +13447,9 @@
                     var _formula = this.skill.formula;
                     try{
                         this.option.SkillPercent = this.EvalFormula(_formula, this.status.Level < 100 ? { BLV: 100 } : null);
-                        if(!this.Consent) this.option.SkillPercent = 0;
+                        this.option.SkillPercent2 = this.skill.DamageTypeIdx == 6
+                            ? this.EvalFormula(this.skill.formula2 || 0, this.status.Level < 100 ? { BLV: 100 } : null) : 0;
+                        if(!this.Consent) { this.option.SkillPercent = 0; this.option.SkillPercent2 = 0; }
                     } catch (e) {
                         console.log( "SkillPercent error:" + e);
                         console.log( "_formula:" + _formula);
@@ -13105,12 +13466,14 @@
                         3: 'TrapPanel',
                         4: 'MixedPanel',
                         5: 'FalconPanel',
+                        6: ['DualPanel', 'ATKPanel', 'MATKPanel'], // 物理+魔法：合併摘要＋兩邊的計算面板
                     };
-                    const targetPanel = damageTypePanels[this.skill.DamageTypeIdx];
-                    for (const panelName of Object.values(damageTypePanels)) {
-                        if (panelName !== targetPanel) this.ClosePanel(panelName);
+                    const targetPanels = [].concat(damageTypePanels[this.skill.DamageTypeIdx] || []);
+                    const allPanels = new Set([].concat(...Object.values(damageTypePanels)));
+                    for (const panelName of allPanels) {
+                        if (!targetPanels.includes(panelName)) this.ClosePanel(panelName);
                     }
-                    this.OpenPanel(targetPanel);
+                    targetPanels.forEach(p => this.OpenPanel(p));
                     switch (this.skill.DamageTypeIdx) {
                         case 0:
                             await this.FetchAndApplyATK();
@@ -13129,6 +13492,9 @@
                             break;
                         case 5:
                             await this.FetchAndApplyFalcon();
+                            break;
+                        case 6:
+                            await this.FetchAndApplyDual();
                             break;
                     }
                 },
@@ -13964,6 +14330,7 @@
                     // 搖擺舞
                     if (this.IsSupportActive('WA_SWING_DANCE')){
                         this.attritube['FCTP'] = Math.max(this.attritube['FCTP'], 30);
+                        this.addSupportEffectDetail('FixedCastPercent', null, 30, this.getSkillName('WA_SWING_DANCE'));
                         this.attritube['ASPDP'] += 25;
                         this.addSupportEffectDetail('AspdPercent', null, 25, this.getSkillName('WA_SWING_DANCE'));
                     }
@@ -13979,6 +14346,7 @@
                     // 與狼共舞
                     if (this.IsSupportActive('WM_DANCE_WITH_WUG')){
                         this.attritube['FCTP'] = Math.max(this.attritube['FCTP'], 70);
+                        this.addSupportEffectDetail('FixedCastPercent', null, 70, this.getSkillName('WM_DANCE_WITH_WUG'));
                         this.attritube['ASPDP'] += 25;
                         this.attritube['RNGDP'] += 5;
                         this.addSupportEffectDetail('AspdPercent', null, 25, this.getSkillName('WM_DANCE_WITH_WUG'));
@@ -14550,12 +14918,14 @@
                     //聖典
                     if (this.IsSupportActive('AB_SECRAMENT')){
                         this.attritube['FCTP'] = Math.max(this.attritube['FCTP'], 50);
+                        this.addSupportEffectDetail('FixedCastPercent', null, 50, this.getSkillName('AB_SECRAMENT'));
                     }
                     //祈禱文
                     if (this.IsSupportActive('AB_ORATIO')){
                         if (this.skilloption.AttackElementalIdx == 6) {
                             switch (this.skill.DamageTypeIdx) {
                                 case 0:
+                                case 6:
                                     this.computeattribute['SpecialATK1'] += this.weapon.ATK * ((this.GetSupportSkill('AB_ORATIO').lv * 2) / 100);
                                     break;
                                 case 1:
@@ -14757,6 +15127,7 @@
                         this.attritube['MATK'] += Math.floor(this.status.JOBLevel / 2) * 5;
                         this.attritube['SK1VCTP'] += 50;
                         this.attritube['FCTP'] = Math.max(this.attritube['FCTP'], 100);
+                        this.addSupportEffectDetail('FixedCastPercent', null, 100, this.getSkillName('KO_IZAYOI'));
                         this.addSupportEffectDetail('Matk', null, Math.floor(this.status.JOBLevel / 2) * 5, this.getSkillName('KO_IZAYOI'));
                     }
                     //上弦月
@@ -16398,6 +16769,9 @@
                     if (this.skill.SpecialMATK2 == null) this.skill.SpecialMATK2 = 0;
                     if (this.skill.SpecialMATK3 == null) this.skill.SpecialMATK3 = 0;
                     if (this.skill.DamageTypeIdx == null) this.skill.DamageTypeIdx = 0;
+                    if (this.skill.formula2 == null) this.$set(this.skill, 'formula2', 0);
+                    if (this.skill.magicRate == null) this.$set(this.skill, 'magicRate', 50);
+                    if (this.skill.magicElement == null) this.$set(this.skill, 'magicElement', -1);
                     this.ApplyOfficialSkillDelay();
                     this.skilloption.AttackElementalIdx = this.skill.elemental;
                     this.skilloption.CarWeight = 10500;
@@ -16551,6 +16925,7 @@
                 quickCompareKindLabel(kind) {
                     if (kind === 'total') return this.t('ui.compare.kind.total', '總傷(平均)');
                     if (kind === 'critexp') return this.t('ui.compare.kind.critexp', '含暴擊期望');
+                    if (kind === 'dualexp') return this.t('ui.compare.kind.dualexp', '期望傷害(物+魔)');
                     return this.t('ui.compare.kind.single', '傷害(平均)');
                 },
                 // 目前整套配置的快照（跟「儲存配置」同一份格式，可直接丟給 onLoadAllSetSave 還原）。
@@ -16959,6 +17334,9 @@
                     if (this.skill.SpecialMATK2 == null) this.skill.SpecialMATK2 = 0;
                     if (this.skill.SpecialMATK3 == null) this.skill.SpecialMATK3 = 0;
                     if (this.skill.DamageTypeIdx == null) this.skill.DamageTypeIdx = 0;
+                    if (this.skill.formula2 == null) this.$set(this.skill, 'formula2', 0);
+                    if (this.skill.magicRate == null) this.$set(this.skill, 'magicRate', 50);
+                    if (this.skill.magicElement == null) this.$set(this.skill, 'magicElement', -1);
                     if (this.skilloption.CarWeight == null) this.skilloption.CarWeight = 10500;
                     if (this.status.UseJobMaxPoint == null) this.status.UseJobMaxPoint = false;
                     if (!this.status.AspdFormula) this.status.AspdFormula = 'official';
@@ -18611,6 +18989,31 @@
                 //   外圈正上方：游標所在部位的詳細內容（精煉+名稱、卡片/附魔、詞條）；正下方：右 = 寵物、左 = 石碑
                 // 外圈逐格對齊內圈：頭上/中/下→服飾頭上/中/下、衣服→影子衣服、副手→影子盾牌、鞋子→影子戰靴、
                 // 飾品左→影子墜子、飾品右→影子耳環、披肩→服飾斗篷、主手→影子手套
+                // 「技能增傷」明細（一般面板）：裝備效果依指定技能分組加總，加上輔助技能給的增傷。
+                // applies = 目前技能吃得到（全技能、指定目前技能或連動技能，例：魔力拳依屬性吃對應的箭矢技能）
+                skillDamageBreakdown() {
+                    const linked = this.currentLinkedSkillIds();
+                    const groups = new Map();
+                    this.equipEffectParts().forEach(part => {
+                        (part.effectlist || []).forEach(e => {
+                            if (!e || !e.Enable || !e.EffectType || e.EffectType.id !== 'SkillDamagePercent' || !Number(e.EffectNumber)) return;
+                            const target = e.targetId ? this.normalizeSkillId(e.targetId) : '';
+                            const g = groups.get(target) || { key: 'eq-' + target, value: 0,
+                                label: target ? this.getSkillName(target) : this.t('ui.panel.allskills', '全技能'),
+                                applies: !target || linked.includes(target) };
+                            g.value += Number(e.EffectNumber);
+                            groups.set(target, g);
+                        });
+                    });
+                    const rows = [...groups.values()].filter(g => g.value)
+                        .sort((a, b) => (b.applies - a.applies) || (b.value - a.value));
+                    (this.supportSkillEffects || []).forEach((e, i) => {
+                        if (e.type === '增傷' && Number(e.value)) rows.push({ key: 'sp-' + i, label: e.source || e.skillName, value: Number(e.value), applies: true });
+                    });
+                    // 只有一筆而且就是目前技能吃到的，跟上面的總數一樣，不用再列
+                    if (rows.length === 1 && rows[0].applies) return [];
+                    return rows;
+                },
                 radialJumpInner() {
                     const acc = { acc1: this.t('ui.radial.accr', '飾品右'), acc2: this.t('ui.radial.accl', '飾品左') };
                     const part = i => { const p = this.equipspartlist[i]; return { id: p.id, label: acc[p.id] || this.t(p.id, p.label), sub: this.radialPartSub(i) }; };

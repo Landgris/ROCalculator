@@ -82,8 +82,10 @@
     function drawHeader(ctx, draw, d, y) {
         var head = [d.title, d.watermark].filter(function (x) { return x; }).join(' - ');
         var lvText = 'Base Lv ' + d.lv + ' / Job Lv ' + d.jlv;
-        var skill = d.skillLine + (d.enemy ? '  →  ' + d.enemy : '');
-        var h = head ? 124 : 92;
+        // 技能行：技能 Lv · 攻擊屬性；敵人行：名稱 ｜ 屬性 Lv ｜ 種族 ｜ 體型 ｜ 階級 ｜ DEF ｜ MDEF
+        var skill = [d.skillLine, d.attackElement].filter(function (x) { return x; }).join('  ·  ');
+        var enemy = (d.enemyInfo || []).filter(function (x) { return x; });
+        var h = (head ? 124 : 92) + (enemy.length ? 28 : 0);
         if (!draw) return y + h;
         var maxW = W - PAD * 2 - 200; // 右上留給版本/日期
         ctx.textBaseline = 'alphabetic';
@@ -119,7 +121,20 @@
         // 技能 → 敵人
         ctx.font = font(18);
         ctx.fillStyle = C.sub;
-        ctx.fillText(fitText(ctx, skill, W - PAD * 2), PAD, y + h - 18);
+        var sy = y + h - 18 - (enemy.length ? 28 : 0);
+        ctx.fillText(fitText(ctx, skill, W - PAD * 2), PAD, sy);
+        if (enemy.length) {
+            // 敵人名稱亮一點，其餘欄位用分隔線隔開
+            ctx.font = font(16, true);
+            ctx.fillStyle = C.text;
+            var ex = PAD;
+            var name = '⚔ ' + enemy[0];
+            ctx.fillText(name, ex, sy + 28);
+            ex += ctx.measureText(name).width;
+            ctx.font = font(16);
+            ctx.fillStyle = C.sub;
+            ctx.fillText(fitText(ctx, enemy.slice(1).map(function (x) { return '  ｜  ' + x; }).join(''), W - PAD - ex), ex, sy + 28);
+        }
         return y + h;
     }
 

@@ -2151,3 +2151,15 @@ table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weig
 /* 標題 / 署名的前置標籤：用面板標題色（深藍底白字），不要 Element 預設的灰字淺底 */
 .build-image-dialog .el-input-group__prepend { background: var(--panel-accent-dark); border-color: var(--panel-accent-dark);
     color: #fff; font-weight: bold; padding: 0 14px; }
+/* 技能增傷明細：目前技能吃不到的來源 */
+.skill-dmg-na { opacity: .5; font-size: 12px; }
+
+/* 傷害類型 6「物理+魔法」合併摘要面板 */
+.dual-panel { margin-bottom: 8px; }
+.dual-panel small { opacity: 0.75; font-size: 0.85em; }
+.dual-panel .dual-note { font-size: 12px; opacity: 0.7; text-align: center; padding: 4px 8px; }
+
+/* 技能區倍率：物理+魔法時兩行精簡顯示 */
+.dual-skillpct { font-size: 20px; line-height: 1.25; white-space: nowrap; }
+.dual-skillpct small { font-size: 12px; opacity: 0.8; margin-right: 4px; }
+.dual-skillpct small.dual-skillpct-rate { margin: 0 0 0 4px; }
