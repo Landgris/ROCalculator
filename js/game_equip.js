@@ -99,14 +99,18 @@
         return it[2].some(s => s >= 41 && s <= 44) || /^\(服飾\)/.test(it[1]);
     }
 
-    // RO 版「技能後延遲Lv.1~3」各有兩個同名附魔、效果不同（遊戲說明也只差數字），選好之後分不出來：
-    // 名稱後面補上效果（2026-12-01 使用者指定只改這幾個）
+    // 同名但效果不同的道具，選好之後分不出來：名稱後面補上效果（只改使用者指定的這幾個）
+    // '*' = 所有版本；其他 key = 只有該版本（同一個 id 在別的版本可能沒有同名問題）
     const NAME_SUFFIX = {
-        4948: '(-2%)', 4949: '(-4%)', 4950: '(-6%)',
-        310851: '(-1%)', 310852: '(-3%)', 310853: '(-5%)',
+        // RO 版「技能後延遲Lv.1~3」各有兩個同名附魔（2026-12-01）
+        '*': {
+            4948: '(-2%)', 4949: '(-4%)', 4950: '(-6%)',
+            310851: '(-1%)', 310852: '(-3%)', 310853: '(-5%)',
+        },
     };
-    function applyNameSuffix(list) {
-        return list.map(x => (NAME_SUFFIX[x[0]] ? [x[0], x[1] + ' ' + NAME_SUFFIX[x[0]], ...x.slice(2)] : x));
+    function applyNameSuffix(list, version) {
+        const map = Object.assign({}, NAME_SUFFIX['*'], NAME_SUFFIX[version] || {});
+        return list.map(x => (map[x[0]] ? [x[0], x[1] + ' ' + map[x[0]], ...x.slice(2)] : x));
     }
 
     // 道具清單第 4 欄 = 1 表示有階級（五級武器、二級防具）
@@ -126,9 +130,13 @@
         return [...new Set(it[2].map(s => SLOT_LABEL[s] || s))].join('/');
     }
 
-    // 名稱比對不分大小寫（Global 版是英文名稱，Sword / sword 都要找得到）
+    // 名稱比對不分大小寫（Global 版是英文名稱，Sword / sword 都要找得到）；
+    // 常打錯的同音字/異體字兩邊都換成同一個字再比（玩家常把「邪骸弓箭手卡片」打成「邪駭」）
+    const NAME_ALIAS = { '駭': '骸', '臺': '台', '鍊': '煉' };
+    const ALIAS_RE = new RegExp('[' + Object.keys(NAME_ALIAS).join('') + ']', 'g');
+    const normName = (s) => s.toLowerCase().replace(ALIAS_RE, c => NAME_ALIAS[c]);
     function nameMatch(name, q) {
-        return name.toLowerCase().includes(q.toLowerCase());
+        return normName(name).includes(normName(q));
     }
 
     // 依關鍵字篩選：數字 = 依 id 找（不受部位限制）；文字 = 名稱包含
@@ -327,13 +335,12 @@
       <i class="el-icon-success"></i> {{ r.text }}
     </el-col>
     <template v-else-if="!r.unmapped">
-      <el-col class="textcenter" style="text-align: right;" :span="12">
+      <el-col class="textcenter" style="text-align: right;" :span="14">
         <span class="EffectType" :class="r.tagClass">{{ r.label }}</span>
       </el-col>
       <el-col class="textcenter" :span="2"><span>{{ r.oper }}</span></el-col>
-      <el-col class="textcenter" :span="3"><span>{{ r.value }}</span></el-col>
-      <el-col class="textcenter" :span="2"><span>{{ r.suffix }}</span></el-col>
-      <el-col :span="5"></el-col>
+      <el-col class="textcenter effect-value-col" :span="6"><span>{{ r.value }}</span> <span class="effect-suffix">{{ r.suffix }}</span></el-col>
+      <el-col :span="2"></el-col>
     </template>
     <el-col v-else-if="r.unmapped" :span="24" class="game-item-unmapped-row">{{ r.text }}</el-col>
   </el-row>
@@ -407,6 +414,7 @@
     // 主手/副手選了遊戲道具後的「武器資訊卡」（唯讀；數值都從道具資料讀出來，不再手動輸入）
     // info: { kind: 'weapon' | 'shield', typeLabel, elementLabel, level, refine, atk, matk,
     //         refineAtk, refineMatk, ammoLabel, ammoName, ammoAtk, weight, showSizeTable }
+    // info.manual = true：開遊戲道具但沒選遊戲武器、用手動武器設定時，同一張卡片前面多一個「手動輸入」tag（點了開手動輸入視窗）
     Vue.component('game-weapon-card', {
         props: {
             info: { type: Object, required: true },
@@ -431,6 +439,7 @@
 <div class="game-weapon-card">
   <div class="gwc-head">
     <div class="gwc-tags">
+      <span v-if="info.manual" class="gwc-chip gwc-chip-manual" @click="$emit('manual-click')">{{ t('ui.equip.manualinput', '手動輸入') }}</span>
       <span class="gwc-chip gwc-chip-type">{{ info.typeLabel }}</span>
       <span v-if="info.elementLabel" class="gwc-chip">{{ info.elementLabel }}</span>
       <span v-if="info.level" class="gwc-chip">Lv {{ info.level }}</span>

@@ -75,7 +75,7 @@
             });
         }
     </script>
-    <link rel='stylesheet' href='./css/styles.css?v=46' />
+    <link rel='stylesheet' href='./css/styles.css?v=48' />
 </head>
 
 <body>
@@ -1112,11 +1112,23 @@
             <el-row :gutter="2">
                 <el-col :span="6" class="statusbox ">
                     <el-col class="textcenter" :span="24">
+                        <!-- 開遊戲道具時，主手/副手的手動武器設定放在左欄上方（選了遊戲武器就由遊戲道具帶入，只顯示提示）；
+                             下方效果預覽清單的高度用 editEquipListClass 扣掉這塊 -->
+                        <div v-if="gameItemEnabled && (EquipSelectId == 0 || EquipSelectId == 1)" class="edit-equip-weapon-settings">
+                            <div class="edit-equip-weapon-settings-title">
+                                {{ t('ui.equip.weaponsettings', '武器設定') }}
+                                <span class="edit-equip-weapon-settings-hint">{{ t('ui.equip.weaponsettingshint', '修改即時生效，不需按確定') }}</span>
+                            </div>
+                            <div v-if="EquipSelectId == 0 ? gameMainWeaponCard : gameSubWeaponCard" class="edit-equip-weapon-settings-hint">
+                                {{ t('ui.equip.weaponsettingsfromgame', '已選擇遊戲武器，武器數值由遊戲道具自動帶入') }}
+                            </div>
+                            <weapon-settings v-else :hand="EquipSelectId == 0 ? 'main' : 'sub'"></weapon-settings>
+                        </div>
                         <el-row>
-                            <el-input v-model="PreviewEN" placeholder="裝備名字">
+                            <el-input v-model="PreviewEN" :placeholder="gameItemEnabled ? t('ui.equip.customnote', '自訂備註') : '裝備名字'">
                             </el-input>
                         </el-row>
-                        <el-scrollbar wrap-class="EquipEffectList-container" :native="false" :noresize="false">
+                        <el-scrollbar :wrap-class="editEquipListClass" :native="false" :noresize="false">
                             <el-row>
                                 <div class="Item" v-for="(item, index) in PreviewETL" v-bind:key="item.id">
                                     <el-row v-if="item.totalvalue!=0" class="effectline previeweffectbox" :gutter="4" type="flex"
@@ -1845,6 +1857,18 @@
                                             <el-col class="textcenter" :span="12">
                                                 <el-input v-if="PreviewETL[0]"
                                                     v-model="PreviewETL[GetETLIndex('RangedDamagePercent')].totalvalue"
+                                                    v-on:keyup.enter.native="OnEditEquipEffect()" placeholder="效果參數">
+                                                </el-input>
+                                            </el-col>
+                                        </el-row>
+
+                                        <el-row :class="PreviewETL[GetETLIndex('BowDamagePercent')].totalvalue!=0?'previeweffectbox2':''" :gutter="6" type="flex" align="middle">
+                                            <el-col class="textcenter" :span="12">
+                                                {{ t('BowDamagePercent', '弓傷 %') }}
+                                            </el-col>
+                                            <el-col class="textcenter" :span="12">
+                                                <el-input v-if="PreviewETL[0]"
+                                                    v-model="PreviewETL[GetETLIndex('BowDamagePercent')].totalvalue"
                                                     v-on:keyup.enter.native="OnEditEquipEffect()" placeholder="效果參數">
                                                 </el-input>
                                             </el-col>
@@ -4829,19 +4853,19 @@
                                             <span class="equip-slot-label">{{t(equipspartlist[0].id, equipspartlist[0].label)}}</span>
                                         </el-col>
                                     </el-row>
-                                    <el-row class="effectline" :gutter="4" type="flex" align="middle">
+                                    <el-row v-if="!gameItemEnabled" class="effectline equip-manual-row" :gutter="4" type="flex" align="middle">
                                         <el-col class="textcenter">
                                             <div>
                                                 <el-input v-model="equipspartlist[0].equipname" :placeholder="t('ui.equip.equipnamecol', '裝備名稱')">
                                                 </el-input>
                                             </div>
                                         </el-col>
-                                        <el-col class="textcenter" :span="5">
+                                        <el-col class="textcenter" :span="3">
                                             <el-button v-on:click="onClearEquipPart(0)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
                                             </el-button>
                                         </el-col>
-                                        <el-col class="textcenter" :span="5">
-                                            <el-button v-on:click="OpenEditEquipDialogue(0)" type="success"
+                                        <el-col class="textcenter" :span="7">
+                                            <el-button v-on:click="OpenEditEquipDialogue(0)" type="success" size="mini" class="equip-manual-btn"
                                                 plain>
                                                 {{ t('ui.common.edit', '編輯') }}
                                             </el-button>
@@ -4859,152 +4883,51 @@
                                     <game-item-effects v-if="gameItemEnabled" :rows="gameEquipAmmoRows"></game-item-effects>
                                     <game-weapon-card v-if="gameMainWeaponCard" :info="gameMainWeaponCard" :t="t"
                                         v-on:size-table="onOpenWeaponSizeTable"></game-weapon-card>
+                                    <game-weapon-card v-else-if="manualMainWeaponCard" :info="manualMainWeaponCard" :t="t"
+                                        v-on:size-table="onOpenWeaponSizeTable" v-on:manual-click="OpenEditEquipDialogue(0)"></game-weapon-card>
                                     <el-row v-if="gameMainWeaponCard && (status.classid=='ME'|status.classid=='GE')" class="effectline" :gutter="4" type="flex" align="middle">
                                         <el-col :span="12" style="text-align: right;"><span>{{ t('ui.equip.shellatk', '砲彈ATK') }}:</span></el-col>
                                         <el-col :span="12"><el-input v-model.number="weapon.BulletATK" size="small" :placeholder="t('ui.equip.shellatk', '砲彈ATK')"></el-input></el-col>
                                     </el-row>
-                                    <el-row v-if="!gameMainWeaponCard" class="bg-purple" :gutter="4" style="padding: 2px 4px;">
-                                        <el-row :gutter="4" type="flex" align="middle" justify="start">
-                                            <el-col :span="4" style="text-align: right;">
-                                                <span>{{ t('ui.equip.type', '類型') }}</span>
-                                            </el-col>
-                                            <el-col :span="12">
-                                                <el-select value-key="id" v-model="weapon.type"
-                                                    v-on:change="onSelectedWeaponType" :placeholder="t('ui.equip.weapontype', '武器類型')">
-                                                    <el-option v-for="item in weapontypelist" :key="item.id"
-                                                        :label="t(item.id, item.label)" :value="item">
-                                                    </el-option>
-                                                </el-select>
-                                            </el-col>
-                                            <el-col :span="8">
-                                                <el-button v-on:click="onOpenWeaponSizeTable" size="mini" type="success" round style="width:100%; padding-left:4px; padding-right:4px;">
-                                                    {{ t('ui.equip.weaponsizetable', '武器懲罰表') }}
-                                                </el-button>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-show="weapon.type.id!='Empty'">
-                                            <el-row class="" :gutter="4" type="flex" align="middle"
-                                                justify="space-around">
-                                                <el-col :span="6" style="text-align: right;">
-                                                    <span>{{ t('ui.equip.weaponlevel', '武器等級') }}</span>
+                                    <weapon-settings v-if="!gameItemEnabled && !gameMainWeaponCard" hand="main"></weapon-settings>
+                                    <!-- 手動輸入（自訂備註 + 手動效果）：遊戲道具模式放在自動代入的裝備效果跟詞條中間 -->
+                                    <el-row v-if="gameItemEnabled" class="effectline equip-manual-row" :gutter="4" type="flex" align="middle">
+                                        <el-col class="textcenter">
+                                            <div>
+                                                <el-input v-model="equipspartlist[0].equipname" :placeholder="t('ui.equip.customnote', '自訂備註')">
+                                                </el-input>
+                                            </div>
+                                        </el-col>
+                                        <el-col class="textcenter" :span="3">
+                                            <el-button v-on:click="onClearEquipPart(0)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
+                                            </el-button>
+                                        </el-col>
+                                        <el-col class="textcenter" :span="7">
+                                            <el-button v-on:click="OpenEditEquipDialogue(0)" type="success" size="mini" class="equip-manual-btn"
+                                                plain>
+                                                {{ t('ui.equip.manualinput', '手動輸入') }}
+                                            </el-button>
+                                        </el-col>
+                                    </el-row>
+                                    <el-row>
+                                        <div class="Item" v-for="(item, index) in equipspartlist[0].effectlist"
+                                            v-bind:key="item.effecttypelist">
+                                            <el-row class="effectline" :gutter="4" type="flex" align="middle"
+                                                justify="end" style="height:40px;">
+                                                <el-col class="textcenter" style="text-align: right;" :span="14">
+                                                    <span class="EffectType" :class="getEffectTagClass(item)">{{ formatEffectLabelForEffect(item) }}</span>
                                                 </el-col>
-                                                <el-col :span="6">
-                                                    <el-select value-key="id" v-model="weapon.level"
-                                                        v-on:change="onSelectedWeaponLevel" :placeholder="t('ui.equip.weaponlevel', '武器等級')">
-                                                        <el-option v-for="item in weaponlevellist" :key="item.id"
-                                                            :label="t('weaponlevel_' + item.id, item.label)" :value="item">
-                                                        </el-option>
-                                                    </el-select>
+                                                <el-col class="textcenter" :span="2">
+                                                    <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].opersymbol }}</span>
                                                 </el-col>
-                                                <el-col :span="6" style="text-align: right;">
-                                                    <span>{{ t('ui.equip.refinelevel', '精鍊等級') }}</span>
+                                                <el-col class="textcenter effect-value-col" :span="6">
+                                                    <span class="">{{ item.EffectNumber!=9999?item.EffectNumber:'' }}</span> <span class="effect-suffix">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
                                                 </el-col>
-                                                <el-col :span="6">
-                                                    <div>
-                                                        <el-input v-model.number="weapon.refinelevel"
-                                                            v-on:input="onChangeRefineLevel" :placeholder="t('ui.equip.refinelevel', '精鍊等級')">
-                                                        </el-input>
-                                                    </div>
+                                                <el-col class="textcenter"  :span="2">
+                                                    <el-checkbox v-model="item.Enable" @change="EnableEffect(0, index)"></el-checkbox>
                                                 </el-col>
                                             </el-row>
-                                            <el-row v-if="this.weapon.level.id==5"
-                                                class="" :gutter="4" type="flex" align="middle"
-                                                justify="space-around">
-                                                <el-col :span="6" style="text-align: right;">
-                                                    <span>{{ t('ui.equip.grade', 'Grade等級') }}</span>
-                                                </el-col>
-                                                <el-col :span="6">
-                                                    <el-select value-key="id" v-model="weapon.grade"
-                                                        v-on:change="onSelectedWeaponLevel" :placeholder="t('ui.equip.grade', 'Grade等級')">
-                                                        <el-option v-for="item in weapongradelist" :key="item.id"
-                                                            :label="t('weapongrade_' + item.id, item.label)" :value="item">
-                                                        </el-option>
-                                                    </el-select>
-                                                </el-col>
-                                                <el-col :span="12" style="text-align: right;">
-                                                </el-col>
-                                            </el-row>
-                                            <el-row class="" :gutter="4" type="flex" align="middle" justify="start">
-                                                <el-col :span="6" style="text-align: right;">
-                                                    <span>{{ t('ui.equip.weaponatk', '武器ATK') }}: </span>
-                                                </el-col>
-                                                <el-col :span="6">
-                                                    <el-input v-model="weapon.ATK" :placeholder="t('ui.equip.weaponatk', '武器ATK')">
-                                                    </el-input>
-                                                </el-col>
-                                                <el-col :span="6" style="text-align: right;">
-                                                    <span>{{ t('ui.equip.weaponmatk', '武器MATK') }}: </span>
-                                                </el-col>
-                                                <el-col :span="6">
-                                                    <el-input v-model.number="weapon.MATK" :placeholder="t('ui.equip.weaponmatk', '武器MATK')">
-                                                    </el-input>
-                                                </el-col>
-                                            </el-row>
-                                            <el-row class="bg-purple-light" type="flex" align="middle" justify="center" style="height: 24px; line-height: 1.4;">
-                                                <el-col class="textcenter" :span="18" style="text-align: right;">
-                                                    <span>{{ t('ui.equip.refineatkmatk', '精鍊Atk / Matk') }}:</span>
-                                                </el-col>
-                                                <el-col class="textcenter" :span="6">
-                                                    <span>{{weapon.refineatk}} / {{weapon.refinematk}}</span>
-                                                </el-col>
-                                            </el-row>
-                                            <el-row class="bg-purple-light" type="flex" align="middle" justify="center" style="height: 24px; line-height: 1.4;">
-                                                <el-col class="textcenter" :span="18" style="text-align: right;">
-                                                    <span>{{ t('ui.equip.overrefineatkmatk', '過度精鍊Atk / Matk') }}:</span>
-                                                </el-col>
-                                                <el-col class="textcenter" :span="6">
-                                                    <span>{{weapon.refineatk2}}</span>
-                                                </el-col>
-                                            </el-row>
-                                            <el-row class="" :gutter="4" type="flex" align="middle" justify="start"
-                                                v-show="(status.classid=='ME'|status.classid=='GE')|(weapon.type.id=='Bows'|weapon.type.id=='Instruments'|weapon.type.id=='Whips')|isGunType(weapon.type.id)">
-                                                <el-col :span="6" style="text-align: right;">
-                                                    <span v-if="status.classid=='ME'|status.classid=='GE'">{{ t('ui.equip.shellatk', '砲彈ATK') }}:</span>
-                                                    <span v-else-if="weapon.type.id=='Bows'|weapon.type.id=='Instruments'|weapon.type.id=='Whips'">{{ t('ui.equip.arrowatk', '箭矢ATK') }}:</span>
-                                                    <span v-else-if="isGunType(weapon.type.id)">{{ t('ui.equip.bulletatk', '子彈ATK') }}:</span>
-                                                </el-col>
-                                                <el-col :span="6">
-                                                    <el-input v-if="status.classid=='ME'|status.classid=='GE'" v-model.number="weapon.BulletATK" :placeholder="t('ui.equip.shellatk', '砲彈ATK')">
-                                                    </el-input>
-                                                    <el-input v-else-if="weapon.type.id=='Bows'|weapon.type.id=='Instruments'|weapon.type.id=='Whips'" v-model.number="weapon.ArrowATK" :placeholder="t('ui.equip.arrowatk', '箭矢ATK')">
-                                                    </el-input>
-                                                    <el-input v-else-if="isGunType(weapon.type.id)" v-model.number="weapon.ArrowATK" :placeholder="t('ui.equip.bulletatk', '子彈ATK')">
-                                                    </el-input>
-                                                </el-col>
-                                            </el-row>
-                                            <!-- 武器重量跟砲彈/箭矢/子彈ATK是不同機制，不該共用同一個顯示條件——
-                                                 WGT 是不少一般武器技能公式(例如 WLV*WGT)都會用到的通用欄位，武器類型/職業
-                                                 不符合上面條件時也要看得到，不然那些技能公式根本沒地方輸入武器重量 -->
-                                            <el-row class="" :gutter="4" type="flex" align="middle" justify="start">
-                                                <el-col :span="6" style="text-align: right;">
-                                                    <span>{{ t('ui.equip.weaponweight', '武器重量') }}: </span>
-                                                </el-col>
-                                                <el-col :span="6">
-                                                    <el-input v-model.number="weapon.Weight" placeholder="WGT">
-                                                    </el-input>
-                                                </el-col>
-                                            </el-row>
-                                        </el-row>
-                                        <el-row v-if="TestMode" :gutter="4" type="flex" align="middle" justify="start">
-                                            <el-row :gutter="4" type="flex" align="middle" justify="space-around">
-                                                <el-col :span="12" style="text-align: right;">
-                                                    <span>{{ t('ui.equip.arrowatk', '箭矢ATK') }}:</span>
-                                                </el-col>
-                                                <el-col :span="12">
-                                                    <el-input v-model.number="weapon.ArrowATK" :placeholder="t('ui.equip.arrowatk', '箭矢ATK')">
-                                                    </el-input>
-                                                </el-col>
-                                            </el-row>
-                                            <el-row :gutter="4" type="flex" align="middle" justify="space-around">
-                                                <el-col :span="12" style="text-align: right;">
-                                                    <span>{{ t('ui.equip.shellatk', '砲彈ATK') }}:</span>
-                                                </el-col>
-                                                <el-col :span="12">
-                                                    <el-input v-model.number="weapon.BulletATK" :placeholder="t('ui.equip.shellatk', '砲彈ATK')">
-                                                    </el-input>
-                                                </el-col>
-                                            </el-row>
-                                        </el-row>
+                                        </div>
                                     </el-row>
                                     <el-row class="effectline" type="flex" align="middle">
                                         <el-col class="textcenter" :span="24">
@@ -5019,12 +4942,12 @@
                                                 </el-input>
                                             </div>
                                         </el-col>
-                                        <el-col class="textcenter" :span="5">
+                                        <el-col class="textcenter" :span="3">
                                             <el-button v-on:click="onClearEquipPart(14)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
                                             </el-button>
                                         </el-col>
-                                        <el-col class="textcenter" :span="5">
-                                            <el-button v-on:click="OpenEditEquipDialogue(14)" type="success"
+                                        <el-col class="textcenter" :span="7">
+                                            <el-button v-on:click="OpenEditEquipDialogue(14)" type="success" size="mini" class="equip-manual-btn"
                                                 plain>
                                                 {{ t('ui.common.edit', '編輯') }}
                                             </el-button>
@@ -5045,58 +4968,32 @@
                                                     </el-input>
                                                 </div>
                                             </el-col>
-                                            <el-col class="textcenter" :span="5">
+                                            <el-col class="textcenter" :span="3">
                                                 <el-button v-on:click="onClearEquipPart(eqindex+30)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
                                             </el-button>
                                             </el-col>
-                                            <el-col class="textcenter" :span="5">
-                                                <el-button v-on:click="OpenEditEquipDialogue(eqindex+30)" type="success" plain>
+                                            <el-col class="textcenter" :span="7">
+                                                <el-button v-on:click="OpenEditEquipDialogue(eqindex+30)" type="success" size="mini" class="equip-manual-btn" plain>
                                                     {{ t('ui.common.edit', '編輯') }}
                                                 </el-button>
                                             </el-col>
                                         </el-row>
                                     </div>
                                     <el-row>
-                                        <div class="Item" v-for="(item, index) in equipspartlist[0].effectlist"
-                                            v-bind:key="item.effecttypelist">
-                                            <el-row class="effectline" :gutter="4" type="flex" align="middle"
-                                                justify="end" style="height:40px;">
-                                                <el-col class="textcenter" style="text-align: right;" :span="12">
-                                                    <span class="EffectType" :class="getEffectTagClass(item)">{{ formatEffectLabelForEffect(item) }}</span>
-                                                </el-col>
-                                                <el-col class="textcenter" :span="2">
-                                                    <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].opersymbol }}</span>
-                                                </el-col>
-                                                <el-col class="textcenter" :span="3">
-                                                    <span class="">{{ item.EffectNumber!=9999?item.EffectNumber:'' }}</span>
-                                                </el-col>
-                                                <el-col class="textcenter" :span="2">
-                                                    <span lass="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
-                                                </el-col>
-                                                <el-col class="textcenter"  :span="5">
-                                                    <el-checkbox v-model="item.Enable" @change="EnableEffect(1, index)"></el-checkbox>
-                                                </el-col>
-                                            </el-row>
-                                        </div>
-                                    </el-row>
-                                    <el-row>
                                         <div class="Item bg-purple-light2" v-for="(item, index) in equipspartlist[14].effectlist"
                                             v-bind:key="item.effecttypelist" >
                                             <el-row class="effectline" :gutter="4" type="flex" align="middle"
                                                 justify="end" style="height:40px;">
-                                                <el-col class="textcenter" style="text-align: right;" :span="12">
+                                                <el-col class="textcenter" style="text-align: right;" :span="14">
                                                     <span class="EffectType" :class="getEffectTagClass(item)">{{ formatEffectLabelForEffect(item) }}</span>
                                                 </el-col>
                                                 <el-col class="textcenter" :span="2">
                                                     <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].opersymbol }}</span>
                                                 </el-col>
-                                                <el-col class="textcenter" :span="3">
-                                                    <span class="">{{ item.EffectNumber!=9999?item.EffectNumber:'' }}</span>
+                                                <el-col class="textcenter effect-value-col" :span="6">
+                                                    <span class="">{{ item.EffectNumber!=9999?item.EffectNumber:'' }}</span> <span class="effect-suffix">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
                                                 </el-col>
-                                                <el-col class="textcenter" :span="2">
-                                                    <span lass="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
-                                                </el-col>
-                                                    <el-col class="textcenter"  :span="5">
+                                                    <el-col class="textcenter"  :span="2">
                                                         <el-checkbox v-model="item.Enable" @change="EnableEffect(14, index)"></el-checkbox>
                                                     </el-col>
                                             </el-row>
@@ -5106,19 +5003,16 @@
                                             <el-row>
                                             <div v-for="(effect, index) in item.effectlist" v-bind:key="effect.effecttypelist">
                                                 <el-row class="effectline" :gutter="4" type="flex" align="middle" justify="end" style="height:40px;">
-                                                    <el-col class="textcenter" style="text-align: right;" :span="12">
+                                                    <el-col class="textcenter" style="text-align: right;" :span="14">
                                                         <span class="EffectType" :class="getEffectTagClass(effect)">{{ formatEffectLabelForEffect(effect) }}</span>
                                                     </el-col>
                                                     <el-col class="textcenter" :span="2">
                                                         <span class="">{{ effecttypelist[GetETLIndex(effect.EffectType.id)].opersymbol }}</span>
                                                     </el-col>
-                                                    <el-col class="textcenter" :span="3">
-                                                        <span class="">{{ effect.EffectNumber != 9999 ? effect.EffectNumber : '' }}</span>
+                                                    <el-col class="textcenter effect-value-col" :span="6">
+                                                        <span class="">{{ effect.EffectNumber != 9999 ? effect.EffectNumber : '' }}</span> <span class="effect-suffix">{{ effecttypelist[GetETLIndex(effect.EffectType.id)].suffixsymbol }}</span>
                                                     </el-col>
                                                     <el-col class="textcenter" :span="2">
-                                                        <span class="">{{ effecttypelist[GetETLIndex(effect.EffectType.id)].suffixsymbol }}</span>
-                                                    </el-col>
-                                                    <el-col class="textcenter" :span="5">
                                                         <el-checkbox v-model="effect.Enable" @change="EnableEffect(eqindex + 30, index)"></el-checkbox>
                                                     </el-col>
                                                 </el-row>
@@ -5133,7 +5027,7 @@
                                             <span class="equip-slot-label">{{t(equipspartlist[1].id, equipspartlist[1].label)}}</span>
                                         </el-col>
                                     </el-row>
-                                    <el-row class="effectline" :gutter="4" type="flex" align="middle">
+                                    <el-row v-if="!gameItemEnabled" class="effectline equip-manual-row" :gutter="4" type="flex" align="middle">
                                         <el-col class="textcenter">
                                             <div>
                                                 <el-input v-model="equipspartlist[1].equipname" clearable
@@ -5141,12 +5035,12 @@
                                                 </el-input>
                                             </div>
                                         </el-col>
-                                        <el-col class="textcenter" :span="5">
+                                        <el-col class="textcenter" :span="3">
                                             <el-button v-on:click="onClearEquipPart(1)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
                                             </el-button>
                                         </el-col>
-                                        <el-col class="textcenter" :span="5">
-                                            <el-button v-on:click="OpenEditEquipDialogue(1)" type="success"
+                                        <el-col class="textcenter" :span="7">
+                                            <el-button v-on:click="OpenEditEquipDialogue(1)" type="success" size="mini" class="equip-manual-btn"
                                                 plain>
                                                 {{ t('ui.common.edit', '編輯') }}
                                             </el-button>
@@ -5157,120 +5051,49 @@
                                         v-on:input="onGameItemInput(1, $event)"></game-item-picker>
                                     <game-item-effects v-if="gameItemEnabled" :rows="gameEquipPartRows(1)" v-on:set-click="jumpToGameSet"></game-item-effects>
                                     <game-weapon-card v-if="gameSubWeaponCard" :info="gameSubWeaponCard" :t="t"></game-weapon-card>
-                                    <template v-if="!gameSubWeaponCard">
-                                    <el-row class="statusbox bg-purple" :gutter="4" type="flex" align="middle"
-                                        justify="start" v-show="weapon.type.isTwohand?false:true">
-                                        <el-col :span="6" style="text-align: right;">
-                                            <span>{{ t('ui.equip.type', '類型') }}</span>
-                                        </el-col>
-                                        <el-col :span="18">
-                                            <el-select value-key="id" v-model="subweapon.type"
-                                                v-on:change="onSelectedWeaponType" :placeholder="t('ui.equip.type', '類型')">
-                                                <el-option v-for="item in subhandtype" :key="item.id"
-                                                    :label="t('subhand_' + item.id, item.label)" :value="item">
-                                                </el-option>
-                                            </el-select>
-                                        </el-col>
-                                    </el-row>
-                                    <el-row class="effectline" :gutter="4" type="flex" align="middle"
-                                        v-show="subweapon.type.id==1">
-                                        <el-col :span="6" style="text-align: right;">
-                                            <span>{{ t('ui.equip.shieldrefine', '盾牌精煉') }}: </span>
-                                        </el-col>
-                                        <el-col :span="6">
-                                            <div class="grid-content">
-                                                <el-input v-model.number="subweapon.refinelevel" placeholder="SRL">
+                                    <game-weapon-card v-else-if="manualSubWeaponCard" :info="manualSubWeaponCard" :t="t"
+                                        v-on:manual-click="OpenEditEquipDialogue(1)"></game-weapon-card>
+                                    <weapon-settings v-if="!gameItemEnabled && !gameSubWeaponCard" hand="sub"></weapon-settings>
+                                    <!-- 手動輸入（自訂備註 + 手動效果）：遊戲道具模式放在自動代入的裝備效果跟詞條中間 -->
+                                    <el-row v-if="gameItemEnabled" class="effectline equip-manual-row" :gutter="4" type="flex" align="middle">
+                                        <el-col class="textcenter">
+                                            <div>
+                                                <el-input v-model="equipspartlist[1].equipname" clearable
+                                                    :placeholder="t('ui.equip.customnote', '自訂備註')">
                                                 </el-input>
                                             </div>
                                         </el-col>
-                                        <el-col :span="6" style="text-align: right;">
-                                            <span>{{ t('ui.equip.shieldweight', '盾牌重量') }}: </span>
+                                        <el-col class="textcenter" :span="3">
+                                            <el-button v-on:click="onClearEquipPart(1)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
+                                            </el-button>
                                         </el-col>
-                                        <el-col :span="6">
-                                            <div class="grid-content">
-                                                <el-input v-model.number="subweapon.ShieldWeight" placeholder="SHW">
-                                                </el-input>
-                                            </div>
+                                        <el-col class="textcenter" :span="7">
+                                            <el-button v-on:click="OpenEditEquipDialogue(1)" type="success" size="mini" class="equip-manual-btn"
+                                                plain>
+                                                {{ t('ui.equip.manualinput', '手動輸入') }}
+                                            </el-button>
                                         </el-col>
                                     </el-row>
-                                    <div v-show="subweapon.type.id==2">
-                                        <el-row class="" :gutter="4" type="flex" align="middle" justify="space-around">
-                                            <el-col :span="6" style="text-align: right;">
-                                                <span>{{ t('ui.equip.subweapontype', '副手武器類型') }}</span>
-                                            </el-col>
-                                            <el-col :span="18">
-                                                <el-select value-key="id" v-model="subweapon.weapontype"
-                                                    v-on:change="onOption" :placeholder="t('ui.equip.subweapontype', '副手武器類型')">
-                                                    <el-option v-for="item in weapontypelist" :key="item.id"
-                                                        :label="t(item.id, item.label)" :value="item">
-                                                    </el-option>
-                                                </el-select>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row class="" :gutter="4" type="flex" align="middle" justify="space-around">
-                                            <el-col :span="6" style="text-align: right;">
-                                                <span>{{ t('ui.equip.weaponlevel', '武器等級') }}</span>
-                                            </el-col>
-                                            <el-col :span="6">
-                                                <div class="grid-content">
-                                                    <el-select value-key="id" v-model="subweapon.level"
-                                                        v-on:change="onSelectedWeaponLevel" :placeholder="t('ui.equip.weaponlevel', '武器等級')">
-                                                        <el-option v-for="item in weaponlevellist" :key="item.id"
-                                                            :label="t('weaponlevel_' + item.id, item.label)" :value="item">
-                                                        </el-option>
-                                                    </el-select>
-                                                </div>
-                                            </el-col>
-                                            <el-col :span="6" style="text-align: right;">
-                                                <span>{{ t('ui.equip.refinelevel', '精鍊等級') }}</span>
-                                            </el-col>
-                                            <el-col :span="6">
-                                                <div>
-                                                    <el-input v-model.number="subweapon.refinelevel"
-                                                        v-on:input="onChangeRefineLevel" :placeholder="t('ui.equip.refinelevel', '精鍊等級')">
-                                                    </el-input>
-                                                </div>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="this.subweapon.level.id==5"
-                                            class="" :gutter="4" type="flex" align="middle"
-                                            justify="space-around">
-                                            <el-col :span="6" style="text-align: right;">
-                                                <span>{{ t('ui.equip.grade', 'Grade等級') }}</span>
-                                            </el-col>
-                                            <el-col :span="6">
-                                                <el-select value-key="id" v-model="subweapon.grade"
-                                                    v-on:change="onSelectedWeaponLevel" :placeholder="t('ui.equip.grade', 'Grade等級')">
-                                                    <el-option v-for="item in weapongradelist" :key="item.id"
-                                                        :label="t('weapongrade_' + item.id, item.label)" :value="item">
-                                                    </el-option>
-                                                </el-select>
-                                            </el-col>
-                                            <el-col :span="12" style="text-align: right;">
-                                            </el-col>
-                                        </el-row>
-                                        <el-row class="" :gutter="4" type="flex" align="middle" justify="start">
-                                            <el-col :span="6" style="text-align: right;">
-                                                <span>{{ t('ui.equip.weaponatk', '武器ATK') }}: </span>
-                                            </el-col>
-                                            <el-col :span="6">
-                                                <div class="grid-content">
-                                                    <el-input v-model.number="subweapon.ATK" :placeholder="t('ui.equip.weaponatk', '武器ATK')">
-                                                    </el-input>
-                                                </div>
-                                            </el-col>
-                                            <el-col :span="6" style="text-align: right;">
-                                                <span>{{ t('ui.equip.weaponmatk', '武器MATK') }}: </span>
-                                            </el-col>
-                                            <el-col :span="6">
-                                                <div class="grid-content">
-                                                    <el-input v-model.number="subweapon.MATK" :placeholder="t('ui.equip.weaponmatk', '武器MATK')">
-                                                    </el-input>
-                                                </div>
-                                            </el-col>
-                                        </el-row>
-                                    </div>
-                                    </template>
+                                    <el-row>
+                                        <div class="Item" v-for="(item, index) in equipspartlist[1].effectlist"
+                                            v-bind:key="item.effecttypelist">
+                                            <el-row class="effectline" :gutter="4" type="flex" align="middle"
+                                                justify="end" style="height:40px;">
+                                                <el-col class="textcenter" style="text-align: right;" :span="14">
+                                                    <span class="EffectType" :class="getEffectTagClass(item)">{{ formatEffectLabelForEffect(item) }}</span>
+                                                </el-col>
+                                                <el-col class="textcenter" :span="2">
+                                                    <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].opersymbol }}</span>
+                                                </el-col>
+                                                <el-col class="textcenter effect-value-col" :span="6">
+                                                    <span class="">{{ item.EffectNumber!=9999?item.EffectNumber:'' }}</span> <span class="effect-suffix">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
+                                                </el-col>
+                                                    <el-col class="textcenter"  :span="2">
+                                                        <el-checkbox v-model="item.Enable" @change="EnableEffect(1, index)"></el-checkbox>
+                                                    </el-col>
+                                            </el-row>
+                                        </div>
+                                    </el-row>
                                     <el-row class="effectline" type="flex" align="middle">
                                         <el-col class="textcenter" :span="24">
                                             <span class="equip-slot-label">{{ gameItemEnabled ? t('ui.gameitem.affix', '詞條') : t('ui.equip.cardenchant', '卡片/附魔') }}</span>
@@ -5284,58 +5107,32 @@
                                                 </el-input>
                                             </div>
                                         </el-col>
-                                        <el-col class="textcenter" :span="5">
+                                        <el-col class="textcenter" :span="3">
                                             <el-button v-on:click="onClearEquipPart(1+14)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
                                             </el-button>
                                         </el-col>
-                                        <el-col class="textcenter" :span="5">
-                                            <el-button v-on:click="OpenEditEquipDialogue(1+14)" type="success"
+                                        <el-col class="textcenter" :span="7">
+                                            <el-button v-on:click="OpenEditEquipDialogue(1+14)" type="success" size="mini" class="equip-manual-btn"
                                                 plain>
                                                 {{ t('ui.common.edit', '編輯') }}
                                             </el-button>
                                         </el-col>
                                     </el-row>
                                     <el-row>
-                                        <div class="Item" v-for="(item, index) in equipspartlist[1].effectlist"
-                                            v-bind:key="item.effecttypelist">
-                                            <el-row class="effectline" :gutter="4" type="flex" align="middle"
-                                                justify="end" style="height:40px;">
-                                                <el-col class="textcenter" style="text-align: right;" :span="12">
-                                                    <span class="EffectType" :class="getEffectTagClass(item)">{{ formatEffectLabelForEffect(item) }}</span>
-                                                </el-col>
-                                                <el-col class="textcenter" :span="2">
-                                                    <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].opersymbol }}</span>
-                                                </el-col>
-                                                <el-col class="textcenter" :span="3">
-                                                    <span class="">{{ item.EffectNumber!=9999?item.EffectNumber:'' }}</span>
-                                                </el-col>
-                                                <el-col class="textcenter" :span="2">
-                                                    <span lass="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
-                                                </el-col>
-                                                    <el-col class="textcenter"  :span="5">
-                                                        <el-checkbox v-model="item.Enable" @change="EnableEffect(1, index)"></el-checkbox>
-                                                    </el-col>
-                                            </el-row>
-                                        </div>
-                                    </el-row>
-                                    <el-row>
                                         <div v-for="(item, index) in equipspartlist[1+14].effectlist"
                                             v-bind:key="item.effecttypelist" class="bg-purple-light2">
                                             <el-row class="effectline" :gutter="4" type="flex" align="middle"
                                                 justify="end" style="height:40px;">
-                                                <el-col class="textcenter" style="text-align: right;" :span="12">
+                                                <el-col class="textcenter" style="text-align: right;" :span="14">
                                                     <span class="EffectType" :class="getEffectTagClass(item)">{{ formatEffectLabelForEffect(item) }}</span>
                                                 </el-col>
                                                 <el-col class="textcenter" :span="2">
                                                     <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].opersymbol }}</span>
                                                 </el-col>
-                                                <el-col class="textcenter" :span="3">
-                                                    <span class="">{{ item.EffectNumber!=9999?item.EffectNumber:'' }}</span>
+                                                <el-col class="textcenter effect-value-col" :span="6">
+                                                    <span class="">{{ item.EffectNumber!=9999?item.EffectNumber:'' }}</span> <span class="effect-suffix">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
                                                 </el-col>
-                                                <el-col class="textcenter" :span="2">
-                                                    <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
-                                                </el-col>
-                                                <el-col class="textcenter"  :span="5">
+                                                <el-col class="textcenter"  :span="2">
                                                     <el-checkbox v-model="item.Enable" @change="EnableEffect(1+14, index)"></el-checkbox>
                                                 </el-col>
                                             </el-row>
@@ -5351,46 +5148,28 @@
                                                 <span class="equip-slot-label">{{t(equipspartlist[pi].id, equipspartlist[pi].label)}}</span>
                                             </el-col>
                                         </el-row>
-                                        <el-row class="effectline" :gutter="4" type="flex" align="middle">
-                                            <el-col class="textcenter">
-                                                <div>
-                                                    <el-input v-model="equipspartlist[pi].equipname"
-                                                        :placeholder="t('ui.equip.equipnamecol', '裝備名稱')">
-                                                    </el-input>
-                                                </div>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="5">
-                                                <el-button v-on:click="onClearEquipPart(pi)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
-                                            </el-button>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="5">
-                                                <el-button v-on:click="OpenEditEquipDialogue(pi)" type="success"
-                                                    plain>
-                                                    {{ t('ui.common.edit', '編輯') }}
-                                                </el-button>
-                                            </el-col>
-                                        </el-row>
                                         <game-item-picker :show-grade="gameShowGrade" v-if="gameItemEnabled && partGameSlot(pi)" :value="equipspartlist[pi].gameItem"
                                             :game-slot="partGameSlot(pi)" :items="gameItemNames" :t="t"
                                             :desc-key="String(pi)" v-on:desc="toggleGameDesc"
                                             v-on:input="onGameItemInput(pi, $event)"></game-item-picker>
                                         <game-item-effects v-if="gameItemEnabled && partGameSlot(pi)" :rows="gameEquipPartRows(pi)" v-on:set-click="jumpToGameSet"></game-item-effects>
-                                        <el-row v-if="affixPartIndex(pi) > -1" class="effectline" :gutter="4" type="flex" align="middle">
+                                        <!-- 手動輸入（自訂備註 + 手動效果）：放在自動代入的裝備效果跟詞條中間 -->
+                                        <el-row class="effectline equip-manual-row" :gutter="4" type="flex" align="middle">
                                             <el-col class="textcenter">
                                                 <div>
-                                                    <el-input v-model="equipspartlist[affixPartIndex(pi)].equipname"
-                                                        :placeholder="isAffixPart(affixPartIndex(pi)) ? t('ui.gameitem.affix', '詞條') : t('ui.equip.cardname', '卡片名稱')">
+                                                    <el-input v-model="equipspartlist[pi].equipname"
+                                                        :placeholder="gameItemEnabled ? t('ui.equip.customnote', '自訂備註') : t('ui.equip.equipnamecol', '裝備名稱')">
                                                     </el-input>
                                                 </div>
                                             </el-col>
-                                            <el-col class="textcenter" :span="5">
-                                                <el-button v-on:click="onClearEquipPart(affixPartIndex(pi))" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
+                                            <el-col class="textcenter" :span="3">
+                                                <el-button v-on:click="onClearEquipPart(pi)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
                                             </el-button>
                                             </el-col>
-                                            <el-col class="textcenter" :span="5">
-                                                <el-button v-on:click="OpenEditEquipDialogue(affixPartIndex(pi))" type="success"
+                                            <el-col class="textcenter" :span="7">
+                                                <el-button v-on:click="OpenEditEquipDialogue(pi)" type="success" size="mini" class="equip-manual-btn"
                                                     plain>
-                                                    {{ t('ui.common.edit', '編輯') }}
+                                                    {{ gameItemEnabled ? t('ui.equip.manualinput', '手動輸入') : t('ui.common.edit', '編輯') }}
                                                 </el-button>
                                             </el-col>
                                         </el-row>
@@ -5399,42 +5178,55 @@
                                                 v-bind:key="item.effecttypelist">
                                                 <el-row class="effectline" :gutter="4" type="flex" align="middle"
                                                     justify="end" style="height:40px;">
-                                                    <el-col class="textcenter" style="text-align: right;" :span="12">
+                                                    <el-col class="textcenter" style="text-align: right;" :span="14">
                                                         <span class="EffectType" :class="getEffectTagClass(item)">{{ formatEffectLabelForEffect(item) }}</span>
                                                     </el-col>
                                                     <el-col class="textcenter" :span="2">
                                                         <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].opersymbol }}</span>
                                                     </el-col>
-                                                    <el-col class="textcenter" :span="3">
-                                                        <span class="">{{ item.EffectNumber!=9999?item.EffectNumber:'' }}</span>
+                                                    <el-col class="textcenter effect-value-col" :span="6">
+                                                        <span class="">{{ item.EffectNumber!=9999?item.EffectNumber:'' }}</span> <span class="effect-suffix">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
                                                     </el-col>
-                                                    <el-col class="textcenter" :span="2">
-                                                        <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
-                                                    </el-col>
-                                                    <el-col class="textcenter"  :span="5">
+                                                    <el-col class="textcenter"  :span="2">
                                                         <el-checkbox v-model="item.Enable" @change="EnableEffect(pi, index)"></el-checkbox>
                                                     </el-col>
                                                 </el-row>
                                             </div>
+                                        </el-row>
+                                        <el-row v-if="affixPartIndex(pi) > -1" class="effectline" :gutter="4" type="flex" align="middle">
+                                            <el-col class="textcenter">
+                                                <div>
+                                                    <el-input v-model="equipspartlist[affixPartIndex(pi)].equipname"
+                                                        :placeholder="isAffixPart(affixPartIndex(pi)) ? t('ui.gameitem.affix', '詞條') : t('ui.equip.cardname', '卡片名稱')">
+                                                    </el-input>
+                                                </div>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="3">
+                                                <el-button v-on:click="onClearEquipPart(affixPartIndex(pi))" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
+                                            </el-button>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="7">
+                                                <el-button v-on:click="OpenEditEquipDialogue(affixPartIndex(pi))" type="success" size="mini" class="equip-manual-btn"
+                                                    plain>
+                                                    {{ t('ui.common.edit', '編輯') }}
+                                                </el-button>
+                                            </el-col>
                                         </el-row>
                                         <el-row v-if="affixPartIndex(pi) > -1">
                                             <div v-for="(item, index) in equipspartlist[affixPartIndex(pi)].effectlist"
                                                 v-bind:key="item.effecttypelist" class="bg-purple-light2">
                                                 <el-row class="effectline" :gutter="4" type="flex" align="middle"
                                                     justify="end" style="height:40px;">
-                                                    <el-col class="textcenter" style="text-align: right;" :span="12">
+                                                    <el-col class="textcenter" style="text-align: right;" :span="14">
                                                         <span class="EffectType" :class="getEffectTagClass(item)">{{ formatEffectLabelForEffect(item) }}</span>
                                                     </el-col>
                                                     <el-col class="textcenter" :span="2">
                                                         <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].opersymbol }}</span>
                                                     </el-col>
-                                                    <el-col class="textcenter" :span="3">
-                                                        <span class="">{{ item.EffectNumber!=9999?item.EffectNumber:'' }}</span>
+                                                    <el-col class="textcenter effect-value-col" :span="6">
+                                                        <span class="">{{ item.EffectNumber!=9999?item.EffectNumber:'' }}</span> <span class="effect-suffix">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
                                                     </el-col>
-                                                    <el-col class="textcenter" :span="2">
-                                                        <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
-                                                    </el-col>
-                                                    <el-col class="textcenter"  :span="5">
+                                                    <el-col class="textcenter"  :span="2">
                                                         <el-checkbox v-model="item.Enable" @change="EnableEffect(affixPartIndex(pi), index)"></el-checkbox>
                                                     </el-col>
                                                 </el-row>
@@ -5476,19 +5268,16 @@
                                         <el-row>
                                             <div v-for="(item, index) in equipspartlist[eqindex+28].effectlist" v-bind:key="item.effecttypelist">
                                                 <el-row class="effectline" :gutter="4" type="flex" align="middle" justify="end" style="height:40px;">
-                                                    <el-col class="textcenter" style="text-align: right;" :span="12">
+                                                    <el-col class="textcenter" style="text-align: right;" :span="14">
                                                         <span class="EffectType" :class="getEffectTagClass(item)">{{ formatEffectLabelForEffect(item) }}</span>
                                                     </el-col>
                                                     <el-col class="textcenter" :span="2">
                                                         <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].opersymbol }}</span>
                                                     </el-col>
-                                                    <el-col class="textcenter" :span="3">
-                                                        <span class="">{{ item.EffectNumber != 9999 ? item.EffectNumber : '' }}</span>
+                                                    <el-col class="textcenter effect-value-col" :span="6">
+                                                        <span class="">{{ item.EffectNumber != 9999 ? item.EffectNumber : '' }}</span> <span class="effect-suffix">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
                                                     </el-col>
                                                     <el-col class="textcenter" :span="2">
-                                                        <span class="">{{ effecttypelist[GetETLIndex(item.EffectType.id)].suffixsymbol }}</span>
-                                                    </el-col>
-                                                    <el-col class="textcenter" :span="5">
                                                         <el-checkbox v-model="item.Enable" @change="EnableEffect(eqindex+28, index)"></el-checkbox>
                                                     </el-col>
                                                 </el-row>
@@ -6391,6 +6180,26 @@
                                                             <div v-else-if="row.equipValue" class="detail-breakdown-item">{{ t('ui.common.equip','裝備') }} {{ row.equipValue }}%</div>
                                                             <div v-for="item in row.supportItems" :key="row.key + '-' + item.source" class="detail-breakdown-item">
                                                                 {{ item.source }} {{ item.value }}%
+                                                            </div>
+                                                        </div>
+                                                    </template>
+                                                </el-col>
+                                            </el-row>
+                                            <el-row v-if="attritube['BowDamagePercent']" class="statusbox" type="flex" align="middle" justify="space-around"
+                                                style="height:auto;">
+                                                <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                    <span>{{ t('BowDamagePercent','弓傷') }}:</span>
+                                                </el-col>
+                                                <el-col class="textcenter" :span="10">
+                                                    <span>{{attritube['BowDamagePercent']}} %</span>
+                                                    <span class="detail-summary" style="cursor:default;">{{ weapon.type.id=='Bows' ? t('ui.panel.bowdmg.on','已計入遠傷') : t('ui.panel.bowdmg.off','武器不是弓，不計') }}</span>
+                                                    <template v-for="row in getDetailRows('BowDamagePercent','all')">
+                                                        <span v-if="hasDetailSources(row)" class="detail-summary" v-on:click="ToggleDetailBreakdown(row.key)">
+                                                            {{ getDetailSummaryText(row) }}
+                                                        </span>
+                                                        <div v-if="IsDetailBreakdownOpen(row.key)" class="detail-breakdown">
+                                                            <div v-for="equipItem in (row.equipItems || [])" :key="row.key + '-equip-' + equipItem.source" class="detail-breakdown-item">
+                                                                {{ equipItem.source }} {{ equipItem.value }}%
                                                             </div>
                                                         </div>
                                                     </template>
@@ -7997,13 +7806,278 @@
 
 
     <script src="js/aspd_calculator.js"></script>
+    <!-- 主手 / 副手的手動武器設定（類型、等級、精鍊、ATK…）。
+         沒開遊戲道具時直接顯示在裝備區；開遊戲道具時收進「手動輸入」視窗（選了遊戲武器就不需要）。 -->
+    <script type="text/x-template" id="tpl-weapon-settings">
+        <div class="weapon-settings">
+        <template v-if="hand === 'main'">
+        <el-row class="bg-purple" :gutter="4" style="padding: 2px 4px;">
+            <el-row :gutter="4" type="flex" align="middle" justify="start">
+                <el-col :span="4" style="text-align: right;">
+                    <span>{{ t('ui.equip.type', '類型') }}</span>
+                </el-col>
+                <el-col :span="12">
+                    <el-select value-key="id" v-model="weapon.type"
+                        v-on:change="onSelectedWeaponType" :placeholder="t('ui.equip.weapontype', '武器類型')">
+                        <el-option v-for="item in weapontypelist" :key="item.id"
+                            :label="t(item.id, item.label)" :value="item">
+                        </el-option>
+                    </el-select>
+                </el-col>
+                <el-col :span="8">
+                    <el-button v-on:click="onOpenWeaponSizeTable" size="mini" type="success" round style="width:100%; padding-left:4px; padding-right:4px;">
+                        {{ t('ui.equip.weaponsizetable', '武器懲罰表') }}
+                    </el-button>
+                </el-col>
+            </el-row>
+            <el-row v-show="weapon.type.id!='Empty'">
+                <el-row class="" :gutter="4" type="flex" align="middle"
+                    justify="space-around">
+                    <el-col :span="6" style="text-align: right;">
+                        <span>{{ t('ui.equip.weaponlevel', '武器等級') }}</span>
+                    </el-col>
+                    <el-col :span="6">
+                        <el-select value-key="id" v-model="weapon.level"
+                            v-on:change="onSelectedWeaponLevel" :placeholder="t('ui.equip.weaponlevel', '武器等級')">
+                            <el-option v-for="item in weaponlevellist" :key="item.id"
+                                :label="t('weaponlevel_' + item.id, item.label)" :value="item">
+                            </el-option>
+                        </el-select>
+                    </el-col>
+                    <el-col :span="6" style="text-align: right;">
+                        <span>{{ t('ui.equip.refinelevel', '精鍊等級') }}</span>
+                    </el-col>
+                    <el-col :span="6">
+                        <div>
+                            <el-input v-model.number="weapon.refinelevel"
+                                v-on:input="onChangeRefineLevel" :placeholder="t('ui.equip.refinelevel', '精鍊等級')">
+                            </el-input>
+                        </div>
+                    </el-col>
+                </el-row>
+                <el-row v-if="this.weapon.level.id==5"
+                    class="" :gutter="4" type="flex" align="middle"
+                    justify="space-around">
+                    <el-col :span="6" style="text-align: right;">
+                        <span>{{ t('ui.equip.grade', 'Grade等級') }}</span>
+                    </el-col>
+                    <el-col :span="6">
+                        <el-select value-key="id" v-model="weapon.grade"
+                            v-on:change="onSelectedWeaponLevel" :placeholder="t('ui.equip.grade', 'Grade等級')">
+                            <el-option v-for="item in weapongradelist" :key="item.id"
+                                :label="t('weapongrade_' + item.id, item.label)" :value="item">
+                            </el-option>
+                        </el-select>
+                    </el-col>
+                    <el-col :span="12" style="text-align: right;">
+                    </el-col>
+                </el-row>
+                <el-row class="" :gutter="4" type="flex" align="middle" justify="start">
+                    <el-col :span="6" style="text-align: right;">
+                        <span>{{ t('ui.equip.weaponatk', '武器ATK') }}: </span>
+                    </el-col>
+                    <el-col :span="6">
+                        <el-input v-model="weapon.ATK" :placeholder="t('ui.equip.weaponatk', '武器ATK')">
+                        </el-input>
+                    </el-col>
+                    <el-col :span="6" style="text-align: right;">
+                        <span>{{ t('ui.equip.weaponmatk', '武器MATK') }}: </span>
+                    </el-col>
+                    <el-col :span="6">
+                        <el-input v-model.number="weapon.MATK" :placeholder="t('ui.equip.weaponmatk', '武器MATK')">
+                        </el-input>
+                    </el-col>
+                </el-row>
+                <el-row class="bg-purple-light" type="flex" align="middle" justify="center" style="height: 24px; line-height: 1.4;">
+                    <el-col class="textcenter" :span="18" style="text-align: right;">
+                        <span>{{ t('ui.equip.refineatkmatk', '精鍊Atk / Matk') }}:</span>
+                    </el-col>
+                    <el-col class="textcenter" :span="6">
+                        <span>{{weapon.refineatk}} / {{weapon.refinematk}}</span>
+                    </el-col>
+                </el-row>
+                <el-row class="bg-purple-light" type="flex" align="middle" justify="center" style="height: 24px; line-height: 1.4;">
+                    <el-col class="textcenter" :span="18" style="text-align: right;">
+                        <span>{{ t('ui.equip.overrefineatkmatk', '過度精鍊Atk / Matk') }}:</span>
+                    </el-col>
+                    <el-col class="textcenter" :span="6">
+                        <span>{{weapon.refineatk2}}</span>
+                    </el-col>
+                </el-row>
+                <el-row class="" :gutter="4" type="flex" align="middle" justify="start"
+                    v-show="(status.classid=='ME'|status.classid=='GE')|(weapon.type.id=='Bows'|weapon.type.id=='Instruments'|weapon.type.id=='Whips')|isGunType(weapon.type.id)">
+                    <el-col :span="6" style="text-align: right;">
+                        <span v-if="status.classid=='ME'|status.classid=='GE'">{{ t('ui.equip.shellatk', '砲彈ATK') }}:</span>
+                        <span v-else-if="weapon.type.id=='Bows'|weapon.type.id=='Instruments'|weapon.type.id=='Whips'">{{ t('ui.equip.arrowatk', '箭矢ATK') }}:</span>
+                        <span v-else-if="isGunType(weapon.type.id)">{{ t('ui.equip.bulletatk', '子彈ATK') }}:</span>
+                    </el-col>
+                    <el-col :span="6">
+                        <el-input v-if="status.classid=='ME'|status.classid=='GE'" v-model.number="weapon.BulletATK" :placeholder="t('ui.equip.shellatk', '砲彈ATK')">
+                        </el-input>
+                        <el-input v-else-if="weapon.type.id=='Bows'|weapon.type.id=='Instruments'|weapon.type.id=='Whips'" v-model.number="weapon.ArrowATK" :placeholder="t('ui.equip.arrowatk', '箭矢ATK')">
+                        </el-input>
+                        <el-input v-else-if="isGunType(weapon.type.id)" v-model.number="weapon.ArrowATK" :placeholder="t('ui.equip.bulletatk', '子彈ATK')">
+                        </el-input>
+                    </el-col>
+                </el-row>
+                <!-- 武器重量跟砲彈/箭矢/子彈ATK是不同機制，不該共用同一個顯示條件——
+                     WGT 是不少一般武器技能公式(例如 WLV*WGT)都會用到的通用欄位，武器類型/職業
+                     不符合上面條件時也要看得到，不然那些技能公式根本沒地方輸入武器重量 -->
+                <el-row class="" :gutter="4" type="flex" align="middle" justify="start">
+                    <el-col :span="6" style="text-align: right;">
+                        <span>{{ t('ui.equip.weaponweight', '武器重量') }}: </span>
+                    </el-col>
+                    <el-col :span="6">
+                        <el-input v-model.number="weapon.Weight" placeholder="WGT">
+                        </el-input>
+                    </el-col>
+                </el-row>
+            </el-row>
+            <el-row v-if="TestMode" :gutter="4" type="flex" align="middle" justify="start">
+                <el-row :gutter="4" type="flex" align="middle" justify="space-around">
+                    <el-col :span="12" style="text-align: right;">
+                        <span>{{ t('ui.equip.arrowatk', '箭矢ATK') }}:</span>
+                    </el-col>
+                    <el-col :span="12">
+                        <el-input v-model.number="weapon.ArrowATK" :placeholder="t('ui.equip.arrowatk', '箭矢ATK')">
+                        </el-input>
+                    </el-col>
+                </el-row>
+                <el-row :gutter="4" type="flex" align="middle" justify="space-around">
+                    <el-col :span="12" style="text-align: right;">
+                        <span>{{ t('ui.equip.shellatk', '砲彈ATK') }}:</span>
+                    </el-col>
+                    <el-col :span="12">
+                        <el-input v-model.number="weapon.BulletATK" :placeholder="t('ui.equip.shellatk', '砲彈ATK')">
+                        </el-input>
+                    </el-col>
+                </el-row>
+            </el-row>
+        </el-row>
+        </template>
+        <template v-else>
+        <el-row class="statusbox bg-purple" :gutter="4" type="flex" align="middle"
+            justify="start" v-show="weapon.type.isTwohand?false:true">
+            <el-col :span="6" style="text-align: right;">
+                <span>{{ t('ui.equip.type', '類型') }}</span>
+            </el-col>
+            <el-col :span="18">
+                <el-select value-key="id" v-model="subweapon.type"
+                    v-on:change="onSelectedWeaponType" :placeholder="t('ui.equip.type', '類型')">
+                    <el-option v-for="item in subhandtype" :key="item.id"
+                        :label="t('subhand_' + item.id, item.label)" :value="item">
+                    </el-option>
+                </el-select>
+            </el-col>
+        </el-row>
+        <el-row class="effectline" :gutter="4" type="flex" align="middle"
+            v-show="subweapon.type.id==1">
+            <el-col :span="6" style="text-align: right;">
+                <span>{{ t('ui.equip.shieldrefine', '盾牌精煉') }}: </span>
+            </el-col>
+            <el-col :span="6">
+                <div class="grid-content">
+                    <el-input v-model.number="subweapon.refinelevel" placeholder="SRL">
+                    </el-input>
+                </div>
+            </el-col>
+            <el-col :span="6" style="text-align: right;">
+                <span>{{ t('ui.equip.shieldweight', '盾牌重量') }}: </span>
+            </el-col>
+            <el-col :span="6">
+                <div class="grid-content">
+                    <el-input v-model.number="subweapon.ShieldWeight" placeholder="SHW">
+                    </el-input>
+                </div>
+            </el-col>
+        </el-row>
+        <div v-show="subweapon.type.id==2">
+            <el-row class="" :gutter="4" type="flex" align="middle" justify="space-around">
+                <el-col :span="6" style="text-align: right;">
+                    <span>{{ t('ui.equip.subweapontype', '副手武器類型') }}</span>
+                </el-col>
+                <el-col :span="18">
+                    <el-select value-key="id" v-model="subweapon.weapontype"
+                        v-on:change="onOption" :placeholder="t('ui.equip.subweapontype', '副手武器類型')">
+                        <el-option v-for="item in weapontypelist" :key="item.id"
+                            :label="t(item.id, item.label)" :value="item">
+                        </el-option>
+                    </el-select>
+                </el-col>
+            </el-row>
+            <el-row class="" :gutter="4" type="flex" align="middle" justify="space-around">
+                <el-col :span="6" style="text-align: right;">
+                    <span>{{ t('ui.equip.weaponlevel', '武器等級') }}</span>
+                </el-col>
+                <el-col :span="6">
+                    <div class="grid-content">
+                        <el-select value-key="id" v-model="subweapon.level"
+                            v-on:change="onSelectedWeaponLevel" :placeholder="t('ui.equip.weaponlevel', '武器等級')">
+                            <el-option v-for="item in weaponlevellist" :key="item.id"
+                                :label="t('weaponlevel_' + item.id, item.label)" :value="item">
+                            </el-option>
+                        </el-select>
+                    </div>
+                </el-col>
+                <el-col :span="6" style="text-align: right;">
+                    <span>{{ t('ui.equip.refinelevel', '精鍊等級') }}</span>
+                </el-col>
+                <el-col :span="6">
+                    <div>
+                        <el-input v-model.number="subweapon.refinelevel"
+                            v-on:input="onChangeRefineLevel" :placeholder="t('ui.equip.refinelevel', '精鍊等級')">
+                        </el-input>
+                    </div>
+                </el-col>
+            </el-row>
+            <el-row v-if="this.subweapon.level.id==5"
+                class="" :gutter="4" type="flex" align="middle"
+                justify="space-around">
+                <el-col :span="6" style="text-align: right;">
+                    <span>{{ t('ui.equip.grade', 'Grade等級') }}</span>
+                </el-col>
+                <el-col :span="6">
+                    <el-select value-key="id" v-model="subweapon.grade"
+                        v-on:change="onSelectedWeaponLevel" :placeholder="t('ui.equip.grade', 'Grade等級')">
+                        <el-option v-for="item in weapongradelist" :key="item.id"
+                            :label="t('weapongrade_' + item.id, item.label)" :value="item">
+                        </el-option>
+                    </el-select>
+                </el-col>
+                <el-col :span="12" style="text-align: right;">
+                </el-col>
+            </el-row>
+            <el-row class="" :gutter="4" type="flex" align="middle" justify="start">
+                <el-col :span="6" style="text-align: right;">
+                    <span>{{ t('ui.equip.weaponatk', '武器ATK') }}: </span>
+                </el-col>
+                <el-col :span="6">
+                    <div class="grid-content">
+                        <el-input v-model.number="subweapon.ATK" :placeholder="t('ui.equip.weaponatk', '武器ATK')">
+                        </el-input>
+                    </div>
+                </el-col>
+                <el-col :span="6" style="text-align: right;">
+                    <span>{{ t('ui.equip.weaponmatk', '武器MATK') }}: </span>
+                </el-col>
+                <el-col :span="6">
+                    <div class="grid-content">
+                        <el-input v-model.number="subweapon.MATK" :placeholder="t('ui.equip.weaponmatk', '武器MATK')">
+                        </el-input>
+                    </div>
+                </el-col>
+            </el-row>
+        </div>
+        </template>
+        </div>
+    </script>
     <script src="js/formula_interpreter.js"></script>
     <script src="js/ai_equip_parser.js?v=32"></script>
     <script src="js/stat_change_flash.js?v=4"></script>
     <script src="js/quick_compare.js?v=1"></script>
     <script src="js/lua51_bytecode.js?v=1"></script>
     <script src="js/loader_runner_data.js?v=1"></script>
-    <script src="js/game_equip.js?v=24"></script>
+    <script src="js/game_equip.js?v=28"></script>
     <script src="js/char_import.js?v=7"></script>
     <script src="js/share_link.js?v=2"></script>
     <script src="js/build_image.js?v=8"></script>
@@ -8038,6 +8112,21 @@
                 });
             };
         }
+        // 手動武器設定（模板 #tpl-weapon-settings）：資料與方法都直接代理到根實例，
+        // 這樣同一份模板可以放在裝備區（沒開遊戲道具時）跟「手動輸入」視窗（開遊戲道具時）
+        (function () {
+            var dataKeys = ['weapon', 'subweapon', 'status', 'TestMode', 'weapontypelist', 'weaponlevellist', 'weapongradelist', 'subhandtype'];
+            var methodKeys = ['t', 'isGunType', 'onSelectedWeaponType', 'onSelectedWeaponLevel', 'onChangeRefineLevel', 'onOpenWeaponSizeTable', 'onOption'];
+            var computed = {}, methods = {};
+            dataKeys.forEach(function (k) { computed[k] = function () { return this.$root[k]; }; });
+            methodKeys.forEach(function (k) { methods[k] = function () { return this.$root[k].apply(this.$root, arguments); }; });
+            Vue.component('weapon-settings', {
+                template: '#tpl-weapon-settings',
+                props: { hand: { type: String, default: 'main' } },
+                computed: computed,
+                methods: methods
+            });
+        })();
         evue = new Vue({
             el: '#App',
             data: {
@@ -8353,6 +8442,8 @@
                     { label: '暴傷 %', id: 'CriDamagePercent', totalvalue: '0', opersymbol: '\+', suffixsymbol: '\%' },
                     { label: '近傷 %', id: 'MeleeDamagePercent', totalvalue: '0', opersymbol: '\+', suffixsymbol: '\%' },
                     { label: '遠傷 %', id: 'RangedDamagePercent', totalvalue: '0', opersymbol: '\+', suffixsymbol: '\%' },
+                    // 弓傷：官方 AddBowAttackDamage（說明「弓攻擊力」），只有武器是弓時才加進遠傷
+                    { label: '弓傷 %', id: 'BowDamagePercent', totalvalue: '0', opersymbol: '\+', suffixsymbol: '\%' },
                     { label: '近傷耐性減少 %', id: 'MeleeDamageDealtIncreasedPercent', totalvalue: '0', opersymbol: '\-', suffixsymbol: '\%' },
                     { label: '遠傷耐性減少 %', id: 'RangedDamageDealtIncreasedPercent', totalvalue: '0', opersymbol: '\-', suffixsymbol: '\%' },
                     { label: '無視物理防禦 %', id: 'BypassDEFPercent', totalvalue: '0', opersymbol: '\+', suffixsymbol: '\%' },
@@ -8569,6 +8660,7 @@
                     RaceAtkPercent: 0,
                     RaceMatkPercent: 0,
                     WeaponRangedDamagePercent: 0,
+                    BowDamagePercent: 0,
                 },
                 HP_JOB_A: 0, HP_JOB_B: 0,
                 attritube_init: {},
@@ -9464,6 +9556,7 @@
                         'CriDamagePercent',
                         'MeleeDamagePercent',
                         'RangedDamagePercent',
+                        'BowDamagePercent',
                         'WeaponRangedDamagePercent',
                         'MeleeDamageDealtIncreasedPercent',
                         'RangedDamageDealtIncreasedPercent',
@@ -9562,6 +9655,7 @@
                             { effectId: 'Atk', targetKind: 'all' },
                             { effectId: 'AtkPercent', targetKind: 'all' },
                             { effectId: 'RangedDamagePercent', targetKind: 'all' },
+                            { effectId: 'BowDamagePercent', targetKind: 'all' },
                             { effectId: 'WeaponRangedDamagePercent', targetKind: 'all' },
                             { effectId: 'MeleeDamagePercent', targetKind: 'all' },
                             { effectId: 'HitAtkDamagePercent', targetKind: 'all' },
@@ -11260,7 +11354,7 @@
                     ]).then(([baseList, baseDesc, userRec]) => {
                         // 有上傳自己語言的 iteminfo 就用上傳的名稱/說明，沒有就用網站附的（英文）
                         const merged = GameEquip.userItemInfo.merge(baseList, baseDesc, userRec);
-                        const list = GameEquip.applyNameSuffix(merged.list), desc = merged.desc;
+                        const list = GameEquip.applyNameSuffix(merged.list, v), desc = merged.desc;
                         this._gameItemBaseDesc = baseDesc; // 讀重量等欄位用原始版本（格式固定）
                         this._gameItemNameMap = new Map(list.map(x => [x[0], x[1]]));
                         this.gameItemNames = Object.freeze(list);
@@ -11295,7 +11389,7 @@
                     fetch(this.dataPath('item_names_' + v + '.json'))
                         .then(res => res.json())
                         .then(raw => {
-                            const list = GameEquip.applyNameSuffix(raw);
+                            const list = GameEquip.applyNameSuffix(raw, v);
                             // 4000+ 筆唯讀清單，凍結避免 Vue 對每一筆建立響應式
                             this._gameItemNameMap = new Map(list.map(x => [x[0], x[1]]));
                             this.gameItemNames = Object.freeze(list);
@@ -15766,6 +15860,9 @@
                     this.attritube['RNGDP'] += Number(this.effecttypelist.find(x => x.id == 'RangedDamagePercent').totalvalue)
                                             +Number(this.consumableeffecttypelist.find(x=>x.id=='RangedDamagePercent').totalvalue);
                     this.attritube['WeaponRangedDamagePercent'] += Number(this.effecttypelist.find(x => x.id == 'WeaponRangedDamagePercent').totalvalue);
+                    // 弓傷只在武器為弓時與遠傷相加；BowDamagePercent 保留原值給面板顯示
+                    this.attritube['BowDamagePercent'] += Number(this.effecttypelist.find(x => x.id == 'BowDamagePercent').totalvalue);
+                    if (this.weapon.type.id == 'Bows') this.attritube['RNGDP'] += this.attritube['BowDamagePercent'];
                     this.attritube['MELDP'] += Number(this.effecttypelist.find(x => x.id == 'MeleeDamagePercent').totalvalue)
                                             +Number(this.consumableeffecttypelist.find(x=>x.id=='MeleeDamagePercent').totalvalue);
                     this.attritube['HITAtkDP'] = Number(this.effecttypelist.find(x => x.id == 'HitAtkDamagePercent').totalvalue);
@@ -18936,6 +19033,14 @@
                     list.push(13);
                     return list;
                 },
+                // 裝備編輯視窗左欄的效果預覽清單：上方有武器設定區塊時要扣掉它的高度
+                editEquipListClass() {
+                    let cls = 'EquipEffectList-container';
+                    if (!this.gameItemEnabled) return cls;
+                    if (this.EquipSelectId == 0) cls += this.gameMainWeaponCard ? ' with-weapon-note' : ' with-weapon-main';
+                    else if (this.EquipSelectId == 1) cls += this.gameSubWeaponCard ? ' with-weapon-note' : ' with-weapon-sub';
+                    return cls;
+                },
                 // 主手資訊卡：Zero 模式、主手選了遊戲道具武器時才顯示（取代原本的手動輸入欄位）
                 gameMainWeaponCard() {
                     const g = this.equipspartlist[0].gameItem;
@@ -18959,6 +19064,51 @@
                         ammoAtk: this.isGunType(tid) ? this.weapon.BulletATK : this.weapon.ArrowATK,
                         weight: this.weapon.Weight,
                     };
+                },
+                // 手動武器資訊卡：開遊戲道具但主手沒選遊戲武器時，用手動武器設定（手動輸入視窗）組出同樣的卡片
+                manualMainWeaponCard() {
+                    if (!this.gameItemEnabled || this.gameMainWeaponCard) return null;
+                    const tp = this.weapon.type || {};
+                    if (!tp.id || tp.id === 'Empty') return null;
+                    const tid = tp.id, cls = this.status.classid;
+                    let ammoLabel = '', ammoAtk = 0;
+                    if (cls == 'ME' || cls == 'GE') { ammoLabel = this.t('ui.equip.shellatk', '砲彈ATK'); ammoAtk = this.weapon.BulletATK; }
+                    else if (tid == 'Bows' || tid == 'Instruments' || tid == 'Whips') { ammoLabel = this.t('ui.equip.arrowatk', '箭矢ATK'); ammoAtk = this.weapon.ArrowATK; }
+                    else if (this.isGunType(tid)) { ammoLabel = this.t('ui.equip.bulletatk', '子彈ATK'); ammoAtk = this.weapon.ArrowATK; }
+                    const lv = (this.weapon.level && this.weapon.level.id) || 0;
+                    const gr = this.weapon.grade || {};
+                    return {
+                        kind: 'weapon', manual: true, showSizeTable: true,
+                        typeLabel: this.t(tid, tp.label),
+                        level: lv, refine: this.weapon.refinelevel,
+                        gradeLabel: lv == 5 && gr.id ? gr.label : '',
+                        atk: this.weapon.ATK, matk: this.weapon.MATK,
+                        refineAtk: this.weapon.refineatk, refineMatk: this.weapon.refinematk - (this.subweapon.refinematk || 0),
+                        overRefine: this.weapon.refineatk2,
+                        ammoLabel, ammoAtk,
+                        weight: this.weapon.Weight,
+                    };
+                },
+                manualSubWeaponCard() {
+                    if (!this.gameItemEnabled || this.gameSubWeaponCard || this.weapon.type.isTwohand) return null;
+                    const st = this.subweapon.type || {};
+                    if (st.id == 1) {
+                        return { kind: 'shield', manual: true, typeLabel: this.t('subhand_1', '盾牌'), level: 0,
+                            refine: this.subweapon.refinelevel, weight: this.subweapon.ShieldWeight };
+                    }
+                    if (st.id == 2) {
+                        const wt = this.subweapon.weapontype || {};
+                        const lv = (this.subweapon.level && this.subweapon.level.id) || 0;
+                        const gr = this.subweapon.grade || {};
+                        return {
+                            kind: 'weapon', manual: true, typeLabel: this.t(wt.id, wt.label),
+                            level: lv, refine: this.subweapon.refinelevel,
+                            gradeLabel: lv == 5 && gr.id ? gr.label : '',
+                            atk: this.subweapon.ATK, matk: this.subweapon.MATK,
+                            refineAtk: this.subweapon.refineatk || 0, refineMatk: this.subweapon.refinematk, weight: '-',
+                        };
+                    }
+                    return null;
                 },
                 // 副手資訊卡：武器或盾牌
                 gameSubWeaponCard() {

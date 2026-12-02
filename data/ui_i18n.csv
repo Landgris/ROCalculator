@@ -258,6 +258,11 @@ ui.equip.search,搜尋,Search,Buscar,Suchen,ค้นหา,Rechercher
 ui.equip.filterall,全部,All,Todos,Alle,ทั้งหมด,Tous
 ui.equip.slot,部位,Slot,Ranura,Slot,ช่อง,Emplacement
 ui.equip.equipnamecol,裝備名字,Equipment Name,Nombre del equipo,Ausrüstungsname,ชื่ออุปกรณ์,Nom de l'équipement
+ui.equip.customnote,自訂備註,Custom Note,Nota personalizada,Eigene Notiz,บันทึกเอง,Note personnalisée
+ui.equip.manualinput,手動輸入,Manual Input,Entrada manual,Manuelle Eingabe,ป้อนเอง,Saisie manuelle
+ui.equip.weaponsettings,武器設定,Weapon Settings,Ajustes de arma,Waffeneinstellungen,ตั้งค่าอาวุธ,Réglages de l'arme
+ui.equip.weaponsettingshint,修改即時生效，不需按確定,Changes apply immediately,Los cambios se aplican al instante,Änderungen gelten sofort,มีผลทันที,Les modifications s'appliquent immédiatement
+ui.equip.weaponsettingsfromgame,已選擇遊戲武器，武器數值由遊戲道具自動帶入,Game weapon selected; weapon stats come from the game item,Arma del juego seleccionada; sus valores se cargan automáticamente,Spielwaffe gewählt; Werte werden automatisch übernommen,เลือกอาวุธจากเกมแล้ว ค่าอาวุธนำเข้าอัตโนมัติ,Arme du jeu sélectionnée ; ses valeurs sont importées automatiquement
 ui.common.load,載入,Load,Cargar,Laden,โหลด,Charger
 ui.common.delete,刪除,Delete,Eliminar,Löschen,ลบ,Supprimer
 ui.enemy.title,敵方,Enemy,Enemigo,Gegner,ศัตรู,Ennemi
@@ -848,3 +853,6 @@ ui.bimg.critrate,暴擊率,Crit rate,Prob. crít.,Kritrate,อัตราคร
 ui.panel.notapplied,不適用,N/A,No aplica,Nicht anwendbar,ไม่มีผล,Non applicable
 ui.panel.allskills,全技能,All skills,Todas las habilidades,Alle Fertigkeiten,ทุกสกิล,Toutes les compétences
 ui.panel.fctnoeffect,無效,no effect,sin efecto,wirkungslos,ไม่มีผล,sans effet
+BowDamagePercent,弓傷 %,Bow DMG %,DMG con arco %,Bogen-DMG %,DMG ธนู %,DMG à l'arc %
+ui.panel.bowdmg.on,已計入遠傷,Added to Ranged DMG,Sumado a DMG a distancia,Zu Fernkampf-DMG addiert,รวมใน DMG ระยะไกลแล้ว,Ajouté aux DMG à distance
+ui.panel.bowdmg.off,武器不是弓，不計,Not a bow - ignored,No es un arco - ignorado,Kein Bogen - ignoriert,ไม่ใช่ธนู - ไม่นับ,Pas un arc - ignoré

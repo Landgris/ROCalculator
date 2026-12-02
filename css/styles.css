@@ -307,6 +307,30 @@ body {
     padding: 4px;
     font-size: 12px;
 }
+/* 「手動輸入」視窗裡的武器設定區（開遊戲道具時才出現在這裡） */
+.edit-equip-weapon-settings {
+    margin: 0 0 6px;
+    padding: 4px 6px 6px;
+    border: 1px solid var(--border-color, #dcdfe6);
+    border-radius: 6px;
+}
+.edit-equip-weapon-settings-title {
+    font-weight: bold;
+    text-align: center;
+    margin-bottom: 4px;
+}
+.edit-equip-weapon-settings-hint {
+    font-weight: normal;
+    font-size: 12px;
+    opacity: 0.7;
+    margin-left: 6px;
+}
+/* 裝備部位「手動輸入」按鈕：矮一點、撐滿欄寬 */
+.equip-manual-btn.el-button {
+    width: 100%;
+    padding: 5px 6px;
+    font-size: 13px;
+}
 /* 裝備區塊專用，預留 title 高度 50px，另外多預留 42px 給快速跳轉下拉列 */
 .body2col-container-equip {
     height: calc(100vh - (50px + 35px + 52px + 42px));
@@ -678,6 +702,19 @@ body.el-popup-parent--hidden {
 .EquipEffectList-container {
     height: calc(100vh - (50px + 35px + 240px));
 }
+/* 左欄上方有武器設定區塊（開遊戲道具、編輯主手/副手）時，扣掉那塊的高度 */
+.EquipEffectList-container.with-weapon-main {
+    height: calc(100vh - (50px + 35px + 240px + 390px));
+    min-height: 120px;
+}
+.EquipEffectList-container.with-weapon-sub {
+    height: calc(100vh - (50px + 35px + 240px + 250px));
+    min-height: 120px;
+}
+.EquipEffectList-container.with-weapon-note {
+    height: calc(100vh - (50px + 35px + 240px + 60px));
+    min-height: 120px;
+}
 
 /* AI裝備解析對話框：左右兩欄各自跟著對話框的實際高度撐滿、內部各自捲動。
    注意：.Dialogue-container .el-dialog { display:flex } 這條規則其實從未生效過
@@ -858,6 +895,21 @@ body.el-popup-parent--hidden {
 .effectline {
     line-height: 3;
     margin: auto;
+}
+/* 效果名稱太長換行時，不要吃 .effectline 的 3 倍行高（兩行會被拉得很開）；
+   名稱自己用緊湊行高，整塊在列裡垂直置中 */
+.effectline .EffectType {
+    display: inline-block;
+    line-height: 1.25;
+    vertical-align: middle;
+}
+/* 裝備區效果列：數值跟單位（%）合成一欄，靠左貼近 + 號，欄寬保留四位數 */
+.effectline .effect-value-col {
+    text-align: left;
+    white-space: nowrap;
+}
+.effectline .effect-value-col .effect-suffix {
+    margin-left: 2px;
 }
 
 .boxborder {
@@ -1689,6 +1741,9 @@ body.el-popup-parent--hidden {
 .gwc-chip { font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 10px;
     background: var(--panel-accent); color: var(--text-color); white-space: nowrap; }
 .gwc-chip-type { background: var(--panel-accent-dark); color: #fff; font-weight: bold; }
+/* 手動武器設定的卡片：「手動輸入」tag，點了開手動輸入視窗 */
+.gwc-chip-manual { background: #e6a23c; color: #fff; font-weight: bold; cursor: pointer; }
+.gwc-chip-manual:hover { filter: brightness(1.1); }
 .gwc-refine { font-size: 22px; font-weight: bold; color: var(--panel-accent-dark); letter-spacing: 1px; }
 .gwc-refine-zero { opacity: 0.4; }
 .gwc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
