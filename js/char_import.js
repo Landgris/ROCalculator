@@ -289,13 +289,44 @@
         return s;
     }
 
+    // skills [[技能數字 id, 等級]] → 這個職業轉職線各頁的配點；不在技能樹上的（初心者技能等）只列出來
+    function analyzeSkills(vm, snap, out) {
+        // 有送職業但計算機不認得：不能把技能寫到目前職業的技能樹
+        const jobId = out.stats && out.stats.jobId;
+        const classid = jobId ? (out.stats.job && out.stats.job.classid) : vm.status.classid;
+        const ds = snap.edition === 'twro' ? 'standard' : 'zero';
+        const line = SkillTreeData.DATASETS[ds].lineage.find(l => l.finalClass === classid);
+        const stages = line ? line.stages : [];
+        const tree = {};
+        stages.forEach(p => { tree[p] = {}; });
+        const unmapped = [];
+        let count = 0;
+        snap.skills.forEach(row => {
+            const id = Number(row && row[0]), lv = Math.min(35, Number(row && row[1]) || 0);
+            if (!id || lv <= 0) return;
+            const names = (ShareDict.skid[id] || '').split(' ').filter(Boolean);
+            for (const p of stages) {
+                const hit = names.find(n => (ShareDict.tree[ds][p] || '').split(' ').includes(n));
+                if (hit) { tree[p][hit] = lv; count++; return; }
+            }
+            unmapped.push({ id, text: (names[0] ? vm.getSkillName(names[0]) : '#' + id) + ' Lv' + lv });
+        });
+        const pages = stages.map(p => {
+            const tr = vm.jobTranslations[p];
+            const lvs = Object.values(tree[p]);
+            return { key: p, label: tr ? tr[vm.uiLocale] || tr.en || tr['zh-TW'] || p : p, skills: lvs.length, levels: lvs.reduce((a, b) => a + b, 0) };
+        });
+        // 沒有任何對得上的技能：不要動配點
+        return { tree: count ? tree : null, pages, count, unmapped };
+    }
+
     function analyze(vm, snap) {
         const out = {
             edition: snap.edition, editionLabel: EDITION_LABEL[snap.edition] || snap.edition,
             current: vm.gameEquipVersion, mismatch: snap.edition !== vm.gameEquipVersion,
             src: snap.src || '', at: snap.at ? new Date(snap.at * 1000) : null,
             name: (snap.char && snap.char.name) || '',
-            stats: null, equips: null, buffs: null,
+            stats: null, equips: null, buffs: null, skills: null,
         };
 
         // 職業與素質
@@ -316,6 +347,9 @@
                 points: st.points,
             };
         }
+
+        // 技能 → 技能樹配點
+        if (Array.isArray(snap.skills)) out.skills = analyzeSkills(vm, snap, out);
 
         // 裝備
         if (Array.isArray(snap.equips)) {
@@ -415,6 +449,11 @@
                 st.rows.forEach(r => { if (r.base) s[r.key] = r.base; });
                 st.traits.forEach(r => { s[r.key] = r.base; });
                 summary.push(vm.t('ui.charimport.donestats', '素質'));
+            }
+            // 技能樹配點要在職業換好之後、裝備計算（GetSkillLevel）之前寫入
+            if (pv.skills && pv.skills.tree) {
+                vm.parseSkillTree(pv.skills.tree);
+                summary.push(vm.t('ui.charimport.doneskills', '技能') + ' ' + pv.skills.count);
             }
 
             {
@@ -574,6 +613,20 @@
           </div>
         </div>
         <div class="ci-note">{{ t('ui.charimport.statsnote', '只帶入基本素質（+ 後面是遊戲裡裝備 / Buff 的加成，僅供核對，計算機會自己算）') }}</div>
+      </div>
+    </div>
+
+    <div v-if="preview.skills" class="ci-section">
+      <div class="ci-check">{{ t('ui.charimport.secskills', '技能樹配點') }}（{{ preview.skills.count }}）</div>
+      <div class="ci-body">
+        <div class="ci-buffs">
+          <span v-for="p in preview.skills.pages" :key="p.key" class="ci-buff">{{ p.label }}：{{ t('ui.charimport.skillsum', '{n} 個技能，共 {l} 級').replace('{n}', p.skills).replace('{l}', p.levels) }}</span>
+        </div>
+        <div v-if="preview.skills.unmapped.length" class="ci-buffs ci-unmapped">
+          <span class="ci-un-label">{{ t('ui.charimport.unmapped', '未對應') }}：</span>
+          <span v-for="u in preview.skills.unmapped" :key="'k' + u.id" class="ci-buff" :title="'#' + u.id">{{ u.text }}</span>
+        </div>
+        <div class="ci-note" v-if="preview.skills.tree">{{ t('ui.charimport.skillsnote', '會取代這個職業目前的技能樹配點') }}</div>
       </div>
     </div>
 

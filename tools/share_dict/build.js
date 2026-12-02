@@ -39,7 +39,17 @@ const append = (prev, next) => [...new Set([...(prev || []), ...next])];
             tree[key][p] = append((tree[key][p] || '').split(' ').filter(Boolean), (data.skillTreeByJob[p] || []).map(x => x.skid)).join(' ');
         }
     }
-    const dict = { effects: append(old.effects, effects), support: append(old.support, support), tree };
+    // 官方技能數字 id → 技能代碼（角色匯入用，只收技能樹有的；同一個 id 多個代碼以空白隔開）。
+    // 來源在 worker/（不進 git），沒有時沿用舊的
+    const skid = Object.assign({}, old.skid);
+    const SKID = path.join(ROOT, 'worker/data-src/common/skillid.lua');
+    if (fs.existsSync(SKID)) {
+        const inTree = new Set(Object.values(tree).flatMap(t => Object.values(t).join(' ').split(' ')));
+        const add = (id, n) => { if (inTree.has(n)) skid[id] = append((skid[id] || '').split(' ').filter(Boolean), [n]).join(' '); };
+        for (const m of fs.readFileSync(SKID, 'latin1').matchAll(/(\w+)\s*=\s*(\d+)/g)) add(m[2], m[1]);
+        add(318, 'BA_FROSTJOKER'); // Zero 技能樹的拼法
+    }
+    const dict = { effects: append(old.effects, effects), support: append(old.support, support), tree, skid };
     fs.writeFileSync(OUT, '// 由 tools/share_dict/build.js 產生：分享連結用的固定順序清單。只能在尾端新增，不可重排或刪除。\nwindow.ShareDict = '
         + JSON.stringify(dict, null, 1) + ';\n');
     console.log('effects', dict.effects.length, 'support', dict.support.length,

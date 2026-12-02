@@ -904,3 +904,7 @@ ui.gameitem.partblocked,目前不能插,not available now,no disponible ahora,de
 ui.gameitem.notinserted,沒有插入,Not inserted,No insertado,Nicht eingesetzt,ไม่ได้ใส่,Non inséré
 ui.panel.mainrefinetrait,主手精煉（5級武器）,Main hand refine (Lv 5 weapon),Refinamiento mano principal (arma nv. 5),Haupthand-Veredelung (Waffe St. 5),ตีบวกมือหลัก (อาวุธเลเวล 5),Raffinement main principale (arme nv 5)
 ui.panel.subrefinetrait,副手精煉（5級武器）,Off-hand refine (Lv 5 weapon),Refinamiento mano secundaria (arma nv. 5),Nebenhand-Veredelung (Waffe St. 5),ตีบวกมือรอง (อาวุธเลเวล 5),Raffinement main secondaire (arme nv 5)
+ui.charimport.secskills,技能樹配點,Skill tree points,Puntos del árbol de habilidades,Fertigkeitsbaum-Punkte,แต้มผังสกิล,Points d’arbre de compétences
+ui.charimport.doneskills,技能,Skills,Habilidades,Fertigkeiten,สกิล,Compétences
+ui.charimport.skillsum,"{n} 個技能，共 {l} 級","{n} skills, {l} levels","{n} habilidades, {l} niveles","{n} Fertigkeiten, {l} Stufen","{n} สกิล รวม {l} เลเวล","{n} compétences, {l} niveaux"
+ui.charimport.skillsnote,會取代這個職業目前的技能樹配點,Replaces this class's current skill tree points,Reemplaza los puntos actuales de esta clase,Ersetzt die aktuellen Punkte dieser Klasse,แทนที่แต้มสกิลปัจจุบันของอาชีพนี้,Remplace les points actuels de cette classe
