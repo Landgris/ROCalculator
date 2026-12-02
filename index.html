@@ -6163,7 +6163,7 @@
                                                     <span>{{ t('RangedDamagePercent','遠傷') }}:</span>
                                                 </el-col>
                                                 <el-col class="textcenter" :span="10">
-                                                    <span>{{attritube['RNGDP']}} %</span>
+                                                    <span>{{ rangedDamageDisplay }} %</span>
                                                     <template v-for="row in getDetailRows('RangedDamagePercent','all')" :key="row.key">
                                                         <span v-if="hasDetailSources(row)" class="detail-summary" v-on:click="ToggleDetailBreakdown(row.key)">
                                                             {{ getDetailSummaryText(row) }}
@@ -7285,7 +7285,7 @@
                                                     <span>{{ t('RangedDamagePercent','遠傷') }}:</span>
                                                 </el-col>
                                                 <el-col class="textcenter" :span="10">
-                                                    <span>{{attritube['RNGDP']}} %</span>
+                                                    <span>{{ rangedDamageDisplay }} %</span>
                                                 </el-col>
                                             </el-row>
                                             <el-row class="statusbox" type="flex" align="middle" justify="space-around"
@@ -19032,6 +19032,11 @@
                     if (this.hasLegacyCardSet()) list.push(12);
                     list.push(13);
                     return list;
+                },
+                // 面板「遠傷 %」顯示值：計算時弓傷會加進 RNGDP（武器是弓時），面板上弓傷另列一行，遠傷這行扣回去不重複顯示
+                rangedDamageDisplay() {
+                    const bow = this.weapon.type && this.weapon.type.id == 'Bows' ? Number(this.attritube['BowDamagePercent']) || 0 : 0;
+                    return Number(this.attritube['RNGDP']) - bow;
                 },
                 // 裝備編輯視窗左欄的效果預覽清單：上方有武器設定區塊時要扣掉它的高度
                 editEquipListClass() {
