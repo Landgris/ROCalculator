@@ -190,6 +190,8 @@
                 } catch (e) {
                     // localStorage 被瀏覽器封鎖（無痕模式等）就安靜放棄，不影響正常使用
                 }
+                // 通知主畫面：裝備腳本的 GetSkillLevel 會讀配點，要重算
+                this.$emit('levels-change');
             },
 
             gridEntries: function (jobKey) {

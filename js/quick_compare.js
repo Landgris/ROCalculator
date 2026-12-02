@@ -91,7 +91,10 @@
             return {
                 id: s.id,
                 label: vm.t(s.id, s.label),
-                name: s.equipname || '',
+                // 遊戲道具模式的名稱欄只是備註，名稱改用道具名稱（含精煉）
+                name: (s.gameItem && s.gameItem.id && vm.gameItemName)
+                    ? ((s.gameItem.refine ? '+' + s.gameItem.refine + ' ' : '') + vm.gameItemName(s.gameItem.id))
+                    : (s.equipname || ''),
                 // 名稱沒變但效果被改（例如手動調數值）也要抓得到
                 sig: hashStr(JSON.stringify(s.effectlist || [])),
             };

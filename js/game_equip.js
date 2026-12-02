@@ -107,10 +107,50 @@
             4948: '(-2%)', 4949: '(-4%)', 4950: '(-6%)',
             310851: '(-1%)', 310852: '(-3%)', 310853: '(-5%)',
         },
+        // 服飾頭中的暴擊附魔，官方名稱只有「致命」，跟頭上/頭下/披肩（29359~29361）同一組套裝（2026-12-02）
+        twro: { 29047: '(頭中)' },
+        twroz: { 29047: '(頭中)' },
+        'roz-global': { 29047: '(Middle)' },
     };
+    // 只用來搜尋、不顯示的別名：官方名稱跟玩家習慣叫法不同的道具
+    const SEARCH_ALIAS = {
+        29047: ['暴擊石(頭中)', '暴擊(頭中)', 'Critical Stone (Middle)'],
+    };
+    // 一件裝備同時佔多個部位：頭飾（10/11/12）、服飾頭飾（41/42/43）的組合。
+    // 武器 4,3、飾品 7,8 是「左右擇一」不是同時佔用，不算
+    const OCCUPY_GROUPS = [[10, 11, 12], [41, 42, 43]];
+    function occupySlots(slots) {
+        if (!slots || slots.length < 2) return null;
+        const g = OCCUPY_GROUPS.find(grp => slots.every(x => grp.includes(x)));
+        return g ? slots.slice().sort((a, b) => a - b) : null;
+    }
+    // 卡片/附魔可以插的部位（equipspartlist index，依優先順序）；看不出來 = []
+    const CARD_PARTS = [
+        [/^(武器|Weapon)$/i, [0, 1]], [/^(盾牌|Shield)$/i, [1]], [/^(頭具|頭盔|Headgear|Helmet)$/i, [2, 3, 4]],
+        [/^(鎧甲|盔甲|Armor)$/i, [5]], [/^(披肩|Garment)$/i, [6]], [/^(靴子|鞋子|Shoes)$/i, [7]],
+        [/^(飾品|Accessory)$/i, [8, 9]], [/^(飾品\(右\)|Accessory \(Right\))$/i, [8]], [/^(飾品\(左\)|Accessory \(Left\))$/i, [9]],
+    ];
+    const COSTUME_SUFFIX = { '頭上': 11, '頭中': 33, '頭下': 34, '披肩': 35, upper: 11, middle: 33, lower: 34, garment: 35 };
+    function cardParts(name, lines) {
+        for (const raw of lines || []) {
+            const l = raw.replace(/\^[0-9a-fA-F]{6}/g, '').trim();
+            const m = /^(?:裝備|裝置|Equipped on|Equippable by)\s*[:：]\s*(.+)$/i.exec(l);
+            const hit = m && CARD_PARTS.find(c => c[0].test(m[1].trim()));
+            if (hit) return hit[1].slice();
+        }
+        const s = /[(（]\s*([^()（）]+?)\s*[)）]\s*$/.exec(name || '');
+        const pi = s && COSTUME_SUFFIX[s[1].toLowerCase()];
+        return pi !== undefined && pi !== null ? [pi] : [];
+    }
     function applyNameSuffix(list, version) {
         const map = Object.assign({}, NAME_SUFFIX['*'], NAME_SUFFIX[version] || {});
-        return list.map(x => (map[x[0]] ? [x[0], x[1] + ' ' + map[x[0]], ...x.slice(2)] : x));
+        return list.map(x => {
+            let name = x[1];
+            if (map[x[0]]) name += ' ' + map[x[0]];
+            // 第 5 欄 = 官方洞數，顯示成「名稱[1]」；只是顯示，插洞不受限制。名稱本來就有 [1] 的不重複加
+            if (x[4] > 0 && !/\[\d\]$/.test(name)) name += '[' + x[4] + ']';
+            return name === x[1] ? x : [x[0], name, ...x.slice(2)];
+        });
     }
 
     // 道具清單第 4 欄 = 1 表示有階級（五級武器、二級防具）
@@ -134,9 +174,16 @@
     // 常打錯的同音字/異體字兩邊都換成同一個字再比（玩家常把「邪骸弓箭手卡片」打成「邪駭」）
     const NAME_ALIAS = { '駭': '骸', '臺': '台', '鍊': '煉' };
     const ALIAS_RE = new RegExp('[' + Object.keys(NAME_ALIAS).join('') + ']', 'g');
-    const normName = (s) => s.toLowerCase().replace(ALIAS_RE, c => NAME_ALIAS[c]);
+    // 比對時忽略大小寫、空白，全形括號當半形
+    const normName = (s) => s.toLowerCase().replace(ALIAS_RE, c => NAME_ALIAS[c]).replace(/（/g, '(').replace(/）/g, ')').replace(/\s+/g, '');
     function nameMatch(name, q) {
         return normName(name).includes(normName(q));
+    }
+    // 第 6 欄 = 1：同名同能力的武器／防具中洞數較低的，名稱搜尋不列（用 ID 仍找得到；已選的照常顯示）
+    const isLowerDup = (x) => x[5] === 1;
+    // 道具名稱或搜尋別名符合
+    function itemMatch(x, q) {
+        return nameMatch(x[1], q) || (SEARCH_ALIAS[x[0]] || []).some(a => nameMatch(a, q));
     }
 
     // 依關鍵字篩選：數字 = 依 id 找（不受部位限制）；文字 = 名稱包含
@@ -147,7 +194,7 @@
             list = all.filter(x => String(x[0]).startsWith(q) && (allowCostume || !isCostumeItem(x)));
         } else {
             const pool = allowed;
-            list = q ? pool.filter(x => nameMatch(x[1], q)) : pool;
+            list = q ? pool.filter(x => itemMatch(x, q)) : pool;
         }
         list = list.slice(0, MAX_OPTIONS);
         if (currentId && !list.some(x => x[0] === currentId)) {
@@ -214,7 +261,7 @@
             isCostumeSlot() { return this.gameSlot >= 41 && this.gameSlot <= 44; },
             // 階級下拉只在「這個版本有階級」且「選到的裝備有階級（五級武器/二級防具）」時出現
             gradeVisible() { return this.showGrade && !this.isRune && itemHasGrade(this.items, this.g.id); },
-            allowedMain() { return this.items.filter(x => x[2].includes(this.gameSlot) && (this.isCostumeSlot || !isCostumeItem(x))); },
+            allowedMain() { return this.items.filter(x => !isLowerDup(x) && x[2].includes(this.gameSlot) && (this.isCostumeSlot || !isCostumeItem(x))); },
             mainOptions() { return filterItems(this.items, this.allowedMain, this.mainQuery, this.g.id, this.isCostumeSlot); },
             nonCostume() { return this.items.filter(x => !isCostumeItem(x)); },
         },
@@ -243,11 +290,11 @@
         },
         template: `
 <div class="game-item-picker">
-  <el-row :gutter="4" type="flex" align="middle" class="effectline">
+  <el-row :gutter="4" type="flex" align="middle" class="effectline game-item-main">
     <el-col :span="isRune ? 12 : 17" class="game-item-with-btn">
       <el-button class="game-item-desc-btn" size="mini" icon="el-icon-document" :disabled="!g.id"
           :title="t('ui.gameitem.desc', '裝備說明')" @click="$emit('desc', { key: descKey + ':main', id: g.id, x: $event.clientX, y: $event.clientY })"></el-button>
-      <el-select :value="g.id || null" filterable clearable size="small" style="width:100%"
+      <el-select :class="{ 'game-has-value': g.id }" :value="g.id || null" filterable clearable size="small" style="width:100%"
           :filter-method="setMainQuery" @visible-change="onMainVisible"
           :placeholder="t('ui.gameitem.search', '遊戲道具（輸入名稱或 ID）')"
           @change="onMainChange">
@@ -261,7 +308,7 @@
           :title="t('ui.gameitem.runeopen', '開啟格數')" @change="onRuneOpen"></el-input-number>
     </el-col>
     <el-col :span="isRune ? 6 : 7">
-      <refine-input :value="g.refine" :min="0" :max="20"
+      <refine-input :class="{ 'game-has-value': g.refine > 0 }" :value="g.refine" :min="0" :max="20"
           :title="isRune ? t('ui.gameitem.runerefine', '石碑精煉') : t('ui.gameitem.refine', '精煉')"
           @change="onRefine"></refine-input>
     </el-col>
@@ -278,9 +325,9 @@
     <el-col :span="12" v-for="i in [0, 1, 2, 3]" :key="i" class="game-item-with-btn">
       <el-button class="game-item-desc-btn" size="mini" icon="el-icon-document" :disabled="!g.slots[i]"
           :title="t('ui.gameitem.desc', '裝備說明')" @click="$emit('desc', { key: descKey + ':slot' + i, id: g.slots[i], x: $event.clientX, y: $event.clientY })"></el-button>
-      <el-select :value="g.slots[i] || null" filterable clearable size="mini" style="width:100%"
+      <el-select :class="{ 'game-has-value': g.slots[i] }" :value="g.slots[i] || null" filterable clearable size="mini" style="width:100%"
           :filter-method="slotFilter(i)" @visible-change="slotVisible(i, $event)"
-          :placeholder="t('ui.gameitem.slot', '洞') + (i + 1)" :no-data-text="t('ui.gameitem.typetosearch', '輸入名稱或 ID 搜尋')"
+          :placeholder="t('ui.gameitem.emptyslot', '空')" :no-data-text="t('ui.gameitem.typetosearch', '輸入名稱或 ID 搜尋')"
           @change="setSlot(i, $event)">
         <el-option v-for="it in slotOptions(i)" :key="it[0]" :label="it[1]" :value="it[0]">
           <span>{{ it[1] }}</span><span class="game-item-id">{{ it[0] }}</span>
@@ -312,7 +359,7 @@
 <div class="game-item-with-btn">
   <el-button class="game-item-desc-btn" size="mini" icon="el-icon-document" :disabled="!(value && value.id)"
           :title="t('ui.gameitem.desc', '裝備說明')" @click="$emit('desc', { key: 'ammo', id: (value && value.id), x: $event.clientX, y: $event.clientY })"></el-button>
-  <el-select :value="(value && value.id) || null" filterable clearable size="small" style="width:100%"
+  <el-select :class="{ 'game-has-value': value && value.id }" :value="(value && value.id) || null" filterable clearable size="small" style="width:100%"
       :filter-method="setQuery" @visible-change="onVisible"
       :placeholder="t('ui.gameitem.ammo', '彈藥（遊戲道具）')"
       @change="onChange">
@@ -571,6 +618,10 @@
             version: { type: String, default: '' },
             apiBaseUrl: { type: String, default: '' },
             itemName: { type: Function, required: true },
+            cardParts: { type: Function, required: true },
+            partOptions: { type: Function, required: true },
+            partLabel: { type: Function, required: true },
+            descReady: { type: Boolean, default: false },   // 道具說明載入後才知道卡片部位
         },
         data() { return { query: '', sets: [], setLoading: false }; },
         computed: {
@@ -578,7 +629,7 @@
                 const q = this.query.trim();
                 if (!q) return [];
                 const pool = this.items.filter(x => !isCostumeItem(x));
-                const list = /^\d+$/.test(q) ? pool.filter(x => String(x[0]).startsWith(q)) : pool.filter(x => nameMatch(x[1], q));
+                const list = /^\d+$/.test(q) ? pool.filter(x => String(x[0]).startsWith(q)) : pool.filter(x => !isLowerDup(x) && itemMatch(x, q));
                 return list.slice(0, 80);
             },
         },
@@ -589,7 +640,7 @@
                 if (!ids.length) { this.sets = []; return; }
                 this._timer = setTimeout(() => this.loadSets(ids), 250);
             },
-            visible(v) { if (v) this.$nextTick(() => { const el = this.$refs.input; if (el) el.focus(); }); },
+            visible(v) { if (v) this.$emit('need-desc'); if (v) this.$nextTick(() => { const el = this.$refs.input; if (el) el.focus(); }); },
         },
         methods: {
             async loadSets(ids) {
@@ -608,8 +659,14 @@
                     if (token === this._token) this.setLoading = false;
                 }
             },
-            slotText(it) { return slotText(it); },
-            canEquip(it) { return !it[2].includes(-1); },
+            slotText(it) {
+                const parts = this.autoParts(it);
+                return slotText(it) + (parts.length ? ' → ' + parts.map(p => this.partLabel(p)).join(' / ') : '');
+            },
+            isCard(it) { return it[2].includes(-1); },
+            autoParts(it) { return this.isCard(it) && this.descReady ? this.cardParts(it[0]) : []; },
+            // 看不出部位的附魔：按鈕改成選部位
+            needPick(it) { return this.isCard(it) && this.descReady && !this.autoParts(it).length; },
             desc(ev, id) { this.$emit('desc', { key: 'item:' + id, id, x: ev.clientX, y: ev.clientY }); },
             close() { this.$emit('update:visible', false); },
         },
@@ -625,9 +682,13 @@
       <span class="gs-name">{{ it[1] }}</span>
       <span class="game-item-id">{{ it[0] }}</span>
       <span class="gs-slot">{{ slotText(it) }}</span>
-      <el-button size="mini" type="primary" plain :disabled="!canEquip(it)"
-          :title="canEquip(it) ? '' : t('ui.gameitem.cardhint', '卡片/附魔請在裝備的洞裡選擇')"
-          @click="$emit('equip', [it[0]])">{{ t('ui.gameitem.wear', '穿上') }}</el-button>
+      <el-dropdown v-if="needPick(it)" trigger="click" @command="pi => $emit('equip-to', it[0], pi)">
+        <el-button size="mini" type="primary" plain :title="t('ui.gameitem.pickpart', '選擇要插的部位')">{{ t('ui.gameitem.wear', '穿上') }}<i class="el-icon-arrow-down el-icon--right"></i></el-button>
+        <el-dropdown-menu slot="dropdown" class="themed-scrollbar gs-part-menu">
+          <el-dropdown-item v-for="o in partOptions()" :key="o.pi" :command="o.pi" :disabled="o.disabled">{{ o.label }}<span v-if="o.item" class="gs-part-item">{{ o.item }}</span></el-dropdown-item>
+        </el-dropdown-menu>
+      </el-dropdown>
+      <el-button v-else size="mini" type="primary" plain @click="$emit('equip', [it[0]])">{{ t('ui.gameitem.wear', '穿上') }}</el-button>
     </div>
     <template v-if="sets.length">
       <div class="gs-section">{{ t('ui.gameitem.setarea', '套裝效果') }}<i v-if="setLoading" class="el-icon-loading"></i></div>
@@ -697,5 +758,7 @@
         GAME_ITEM_VERSIONS, USER_ITEMINFO_VERSIONS, userItemInfo, ALL_VERSIONS, PART_GAME_SLOT, WEAPON_TYPE_BY_NUM, JOB_IDS,
         jobIdOf, emptyGameItem, normalizeGameItem, fetchJsonWithProgress, isCostumeItem, itemHasGrade,
         applyNameSuffix,
+        occupySlots,
+        cardParts,
     };
 })();

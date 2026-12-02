@@ -346,10 +346,13 @@ body {
     align-items: center;
     height: 54px;
     margin-bottom: 8px;
-    background: #f5f7fa;
+    /* 跟著主題：淺色 #f9fafc、深色 #26282c（原本寫死 #f5f7fa，深色模式會變成一塊白底） */
+    background: var(--row-bg);
+    border: 1px solid var(--border-color);
     border-radius: 8px;
     box-shadow: 0 2px 8px rgba(0,0,0,0.04);
     padding: 0 16px;
+    box-sizing: border-box;
 }
 /* 讓按鈕內容垂直水平置中，主色與 .bg-purple 一致 */
 .panel-switch-btns .el-button {
@@ -1822,6 +1825,9 @@ body.radial-open::after { content: ''; position: fixed; inset: 0; z-index: 3999;
 /* 部位底下的裝備名稱小字 */
 .rj-wedge text.rj-sub { font-size: 10.5px; font-weight: 600; fill: #2f6fb5; }
 .rj-wedge.rj-hover text.rj-sub { fill: #ffe9a8; }
+.rj-wedge text.rj-slot { font-size: 10px; font-weight: 500; fill: #2c7d4a; }
+:root[data-theme="dark"] .rj-wedge text.rj-slot { fill: #8fd6a8; }
+.rj-wedge.rj-hover text.rj-slot, :root[data-theme="dark"] .rj-wedge.rj-hover text.rj-slot { fill: #fff; }
 :root[data-theme="dark"] .rj-wedge text.rj-sub { fill: #f2c46d; }
 :root[data-theme="dark"] .rj-wedge.rj-hover text.rj-sub { fill: #fff3cf; }
 /* 外圈正上方：游標所在部位的詳細 */
@@ -2218,3 +2224,64 @@ table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weig
 .dual-skillpct { font-size: 20px; line-height: 1.25; white-space: nowrap; }
 .dual-skillpct small { font-size: 12px; opacity: 0.8; margin-right: 4px; }
 .dual-skillpct small.dual-skillpct-rate { margin: 0 0 0 4px; }
+
+/* DPS 旁的問號：點開說明 DPS 怎麼算（攻速、詠唱、延遲、暴擊、二刀） */
+.dps-help { font-size: 13px; margin-left: 4px; cursor: pointer; opacity: 0.55; vertical-align: middle; }
+.dps-help:hover { opacity: 1; color: var(--el-color-primary, #409eff); }
+.dps-explain-pop .dps-explain { font-size: 12.5px; line-height: 1.75; word-break: break-word; }
+.dps-explain-pop .dps-explain > div:first-child { font-weight: bold; margin-bottom: 2px; }
+.dps-explain-pop .dps-explain > div:last-child { opacity: 0.7; margin-top: 2px; }
+
+/* 資訊面板的一列（inline height:40px）：標籤因語言換行時列高跟著長、不溢出；換行時行距縮小。
+   單行時仍是 min-height 40px，外觀不變 */
+.statusbox[style*="height:40px"], .statusbox[style*="height: 40px"] { height: auto !important; min-height: 40px; }
+.statusbox[style*="height:40px"] > .el-col, .statusbox[style*="height: 40px"] > .el-col { line-height: 1.2; padding-top: 2px; padding-bottom: 2px; overflow-wrap: anywhere; }
+
+/* 深色模式：未選中的切換按鈕比底色亮一階，看得出按鈕形狀 */
+/* 一般深色按鈕規則（.el-button 加 6 個 :not()，權重 0,9,0 且 !important）會蓋掉這裡，重複 class 把權重疊到 0,10,0 */
+:root[data-theme="dark"] .panel-switch-btns.panel-switch-btns .el-button.el-button.el-button.el-button.el-button:not(.el-button--primary) {
+    background-color: var(--panel-accent) !important;
+    color: var(--text-color) !important;
+}
+:root[data-theme="dark"] .panel-switch-btns.panel-switch-btns .el-button.el-button.el-button.el-button.el-button:not(.el-button--primary):hover {
+    background-color: var(--panel-bg) !important;
+}
+
+/* ==================== 技能傷害列（#tpl-skill-dmg-rows） ==================== */
+.skill-dmg-rows .statusbox { padding: 4px 0; }
+.skill-dmg-rows .sdmg-main { font-weight: 600; }
+.skill-dmg-rows .sdmg-sub { font-size: 12px; line-height: 1.3; opacity: 0.65; }
+.skill-dmg-rows .sdmg-virtual {
+    display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 3px;
+    border: 1px solid currentColor; font-size: 11px; line-height: 14px; cursor: help;
+}
+.skill-dmg-rows .sdmg-dim { opacity: 0.4; }
+.skill-dmg-rows .sdmg-head { min-height: 30px; font-size: 13px; background: var(--row-bg); }
+@media (max-width: 900px) {
+    .skill-dmg-rows .el-col-7 { font-size: 13px; }
+}
+
+/* 遊戲道具主選單（道具名稱＋精煉）放大；自訂備註／詞條輸入欄縮小（只在遊戲道具模式） */
+.game-item-picker .game-item-main .el-input__inner { height: 40px; line-height: 40px; font-size: 16px; font-weight: 600; }
+.game-item-picker .game-item-main .el-input__icon { line-height: 40px; }
+.game-item-picker .game-item-main .game-item-desc-btn.el-button--mini { padding: 11px 9px; font-size: 14px; }
+.equip-note-input .el-input__inner { height: 28px; line-height: 28px; font-size: 13px; }
+.equip-note-input .el-input__icon { line-height: 28px; }
+
+/* 主手雙手武器時，副手區塊變暗（仍可操作，但設定不生效） */
+#equip-anchor-weaponl.offhand-twohand { filter: brightness(0.55) grayscale(0.4); transition: filter 0.2s; }
+#equip-anchor-weaponl.offhand-twohand { pointer-events: none; user-select: none; cursor: not-allowed; }
+/* 被多部位頭飾佔用的部位（同上） */
+.part-occupied { filter: brightness(0.55) grayscale(0.4); pointer-events: none; user-select: none; transition: filter 0.2s; }
+.offhand-twohand-note { font-size: 12px; opacity: 0.85; }
+
+/* 遊戲道具選單：有選東西／精煉大於 0 的文字用金色，空的維持灰色 */
+:root { --game-value-color: #a86400; }
+:root[data-theme="dark"] { --game-value-color: #ffd24a; }
+.game-has-value .el-input__inner { color: var(--game-value-color) !important; }
+.game-has-value .el-input__inner::placeholder,
+.game-item-slots .el-input__inner::placeholder { color: #8a8f99; }
+
+/* 裝備查詢：附魔選部位的選單 */
+.gs-part-menu { max-height: 50vh; overflow-y: auto; }
+.gs-part-item { margin-left: 8px; font-size: 12px; opacity: 0.7; }

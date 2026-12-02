@@ -75,7 +75,7 @@
             });
         }
     </script>
-    <link rel='stylesheet' href='./css/styles.css?v=48' />
+    <link rel='stylesheet' href='./css/styles.css?v=55' />
 </head>
 
 <body>
@@ -2092,6 +2092,8 @@
         <!-- 裝備查詢：搜尋道具/套裝，「穿上」直接填進對應部位 -->
         <game-item-search-dialog v-if="gameItemEnabled" :visible.sync="gameSearchVisible" :items="gameItemNames" :t="t"
             :version="gameEquipVersion" :api-base-url="apiBaseUrl" :item-name="gameItemName"
+            :card-parts="gameCardParts" :part-options="gameCardPartOptions" :part-label="buildImagePartLabel" :desc-ready="!!gameItemDesc"
+            v-on:need-desc="loadGameItemDesc" v-on:equip-to="equipGameCardTo"
             v-on:desc="toggleGameDesc" v-on:equip="equipGameItems"></game-item-search-dialog>
         <!-- 配裝圖（一圖流） -->
         <el-dialog :visible.sync="buildImage.visible" :title="t('nav.buildimage', '產生配裝圖')" width="760px" top="40px"
@@ -2176,7 +2178,8 @@
             :ui-locale="uiLocale"
             :skill-list="DefaultDB_Skill"
             :current-class-id="status.classid"
-            v-on:select-main-skill="onSkillTreeSelectMainSkill">
+            v-on:select-main-skill="onSkillTreeSelectMainSkill"
+            v-on:levels-change="onSkillTreeLevelsChange">
         </skill-tree-dialog>
 
         <!-- 技能選擇對話框 -->
@@ -4894,7 +4897,7 @@
                                     <el-row v-if="gameItemEnabled" class="effectline equip-manual-row" :gutter="4" type="flex" align="middle">
                                         <el-col class="textcenter">
                                             <div>
-                                                <el-input v-model="equipspartlist[0].equipname" :placeholder="t('ui.equip.customnote', '自訂備註')">
+                                                <el-input :class="{ 'equip-note-input': gameItemEnabled }" v-model="equipspartlist[0].equipname" :placeholder="t('ui.equip.customnote', '自訂備註')">
                                                 </el-input>
                                             </div>
                                         </el-col>
@@ -4937,7 +4940,7 @@
                                     <el-row class="effectline" :gutter="4" type="flex" align="middle">
                                         <el-col class="textcenter">
                                             <div>
-                                                <el-input v-model="equipspartlist[14].equipname"
+                                                <el-input :class="{ 'equip-note-input': gameItemEnabled }" v-model="equipspartlist[14].equipname"
                                                     :placeholder="gameItemEnabled ? t('ui.gameitem.affix', '詞條') : t('ui.equip.itemname', '名稱')">
                                                 </el-input>
                                             </div>
@@ -5021,10 +5024,12 @@
                                         </div>
                                 </div>
                                 <!--副手-->
-                                <div class="bg-purple" id="equip-anchor-weaponl" style="padding: 0px 2px;">
+                                <!-- 主手是雙手武器時副手區塊變暗且不能點（inert）：副手被佔用，副手道具與詞條都不計算（見 offhandIgnoredParts） -->
+                                <div class="bg-purple" id="equip-anchor-weaponl" :class="{ 'offhand-twohand': isTwoHandOccupied }" :inert="isTwoHandOccupied" :aria-disabled="isTwoHandOccupied ? 'true' : null" style="padding: 0px 2px;">
                                     <el-row class="effectline" type="flex" align="middle">
                                         <el-col class="textcenter" :span="24">
                                             <span class="equip-slot-label">{{t(equipspartlist[1].id, equipspartlist[1].label)}}</span>
+                                            <div v-if="isTwoHandOccupied" class="offhand-twohand-note">{{ t('ui.equip.twohandnote', '主手為雙手武器，副手無法裝備') }}</div>
                                         </el-col>
                                     </el-row>
                                     <el-row v-if="!gameItemEnabled" class="effectline equip-manual-row" :gutter="4" type="flex" align="middle">
@@ -5058,7 +5063,7 @@
                                     <el-row v-if="gameItemEnabled" class="effectline equip-manual-row" :gutter="4" type="flex" align="middle">
                                         <el-col class="textcenter">
                                             <div>
-                                                <el-input v-model="equipspartlist[1].equipname" clearable
+                                                <el-input :class="{ 'equip-note-input': gameItemEnabled }" v-model="equipspartlist[1].equipname" clearable
                                                     :placeholder="t('ui.equip.customnote', '自訂備註')">
                                                 </el-input>
                                             </div>
@@ -5102,7 +5107,7 @@
                                     <el-row class="effectline" :gutter="4" type="flex" align="middle">
                                         <el-col class="textcenter">
                                             <div>
-                                                <el-input v-model="equipspartlist[1+14].equipname"
+                                                <el-input :class="{ 'equip-note-input': gameItemEnabled }" v-model="equipspartlist[1+14].equipname"
                                                     :placeholder="gameItemEnabled ? t('ui.gameitem.affix', '詞條') : t('ui.equip.cardname', '卡片名稱')">
                                                 </el-input>
                                             </div>
@@ -5142,10 +5147,13 @@
                                 <!--裝備-->
                                 <!-- 主列表部位：mainEquipPartIndexes（服飾 4 格排在一起；33~35 沒有對應的卡片部位） -->
                                 <div class="Item" v-for="pi in mainEquipPartIndexes" :key="'part-' + pi">
-                                    <div class="bg-purple-light" :id="'equip-anchor-' + equipspartlist[pi].id" style="padding: 0px 4px;">
+                                    <!-- 被多部位頭飾佔用（occupiedParts）：變暗、不能點、不計算，跟雙手武器時的副手一樣 -->
+                                    <div class="bg-purple-light" :id="'equip-anchor-' + equipspartlist[pi].id" style="padding: 0px 4px;"
+                                        :class="{ 'part-occupied': occupiedParts[pi] !== undefined }" :inert="occupiedParts[pi] !== undefined" :aria-disabled="occupiedParts[pi] !== undefined ? 'true' : null">
                                         <el-row class="effectline" type="flex" align="middle">
                                             <el-col class="textcenter" :span="24">
                                                 <span class="equip-slot-label">{{t(equipspartlist[pi].id, equipspartlist[pi].label)}}</span>
+                                                <div v-if="occupiedParts[pi] !== undefined" class="offhand-twohand-note">{{ occupiedNote(pi) }}</div>
                                             </el-col>
                                         </el-row>
                                         <game-item-picker :show-grade="gameShowGrade" v-if="gameItemEnabled && partGameSlot(pi)" :value="equipspartlist[pi].gameItem"
@@ -5157,7 +5165,7 @@
                                         <el-row class="effectline equip-manual-row" :gutter="4" type="flex" align="middle">
                                             <el-col class="textcenter">
                                                 <div>
-                                                    <el-input v-model="equipspartlist[pi].equipname"
+                                                    <el-input :class="{ 'equip-note-input': gameItemEnabled }" v-model="equipspartlist[pi].equipname"
                                                         :placeholder="gameItemEnabled ? t('ui.equip.customnote', '自訂備註') : t('ui.equip.equipnamecol', '裝備名稱')">
                                                     </el-input>
                                                 </div>
@@ -5196,7 +5204,7 @@
                                         <el-row v-if="affixPartIndex(pi) > -1" class="effectline" :gutter="4" type="flex" align="middle">
                                             <el-col class="textcenter">
                                                 <div>
-                                                    <el-input v-model="equipspartlist[affixPartIndex(pi)].equipname"
+                                                    <el-input :class="{ 'equip-note-input': gameItemEnabled }" v-model="equipspartlist[affixPartIndex(pi)].equipname"
                                                         :placeholder="isAffixPart(affixPartIndex(pi)) ? t('ui.gameitem.affix', '詞條') : t('ui.equip.cardname', '卡片名稱')">
                                                     </el-input>
                                                 </div>
@@ -5383,7 +5391,7 @@
                                         </el-row>
                                         <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around" style="height:40px;">
                                             <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.dualskilldps','二道聖光DPS') }} <small>({{ t('ui.panel.dualdpsnote','魔法×機率') }})</small></span>
+                                                <span>{{ t('ui.panel.dualskilldps','二道聖光DPS') }} <small>({{ t('ui.panel.dualdpsnote','魔法×機率') }})</small></span> <el-popover placement="top" trigger="click" width="340" popper-class="dps-explain-pop"><div class="dps-explain"><div v-for="(l, li) in DpsExplain('dual')" :key="li">{{ l }}</div></div><i slot="reference" class="el-icon-question dps-help" :title="t('ui.dpsx.title','DPS 計算方式')"></i></el-popover>
                                             </el-col>
                                             <el-col class="textcenter" :span="10">
                                                 <span>{{computeattribute.dual_DPS | currency }}</span>
@@ -5391,7 +5399,7 @@
                                         </el-row>
                                         <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around" style="height:40px;">
                                             <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.dualtotaldps','普攻+二道聖光 DPS') }}</span>
+                                                <span>{{ t('ui.panel.dualtotaldps','普攻+二道聖光 DPS') }}</span> <el-popover placement="top" trigger="click" width="340" popper-class="dps-explain-pop"><div class="dps-explain"><div v-for="(l, li) in DpsExplain('dualtotal')" :key="li">{{ l }}</div></div><i slot="reference" class="el-icon-question dps-help" :title="t('ui.dpsx.title','DPS 計算方式')"></i></el-popover>
                                             </el-col>
                                             <el-col class="textcenter" :span="10">
                                                 <span>{{computeattribute.dual_total_DPS | currency }}</span>
@@ -5550,85 +5558,44 @@
                                                     {{computeattribute.normalcritical_max | currency }}</span>
                                             </el-col>
                                         </el-row>
+                                        <el-row v-if="computeattribute.DoubleAttackLv > 0" class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.doubleattack','二刀連擊') }}</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <el-tooltip placement="top" :open-delay="200">
+                                                    <div slot="content" style="line-height:1.7;">
+                                                        <div v-for="(b, bi) in DoubleAttackBreakdown('na')" :key="bi">{{ b.label }}：{{ b.prob }}% × {{ b.dmg | currency }}</div>
+                                                    </div>
+                                                    <span style="cursor: help; border-bottom: 1px dotted currentColor;">Lv{{ computeattribute.DoubleAttackLv }}（{{ computeattribute.DoubleAttackRate }}%）· {{ computeattribute.DoubleAttackSource }}</span>
+                                                </el-tooltip>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row v-if="computeattribute.DoubleAttackLv > 0" class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.normalattackexp','普攻期望傷害(含暴擊/二刀)') }}</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{ computeattribute.normalattack_exp | currency }}</span>
+                                            </el-col>
+                                        </el-row>
                                         <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
                                             style="height:40px;">
                                             <el-col class="" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.normalattackdps','普攻DPS') }}</span>
+                                                <span>{{ t('ui.panel.normalattackdps','普攻DPS') }}</span> <el-popover placement="top" trigger="click" width="340" popper-class="dps-explain-pop"><div class="dps-explain"><div v-for="(l, li) in DpsExplain('na')" :key="li">{{ l }}</div></div><i slot="reference" class="el-icon-question dps-help" :title="t('ui.dpsx.title','DPS 計算方式')"></i></el-popover>
                                             </el-col>
                                             <el-col class="textcenter" :span="10">
                                                 <span>{{computeattribute.normalattack_DPS | currency }}</span>
                                             </el-col>
                                         </el-row>
 
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilldmg','技能傷害') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{computeattribute.atkc9_min | currency }} ~
-                                                    {{computeattribute.atkc9_max | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilldmgavg','技能傷害(平均)') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{computeattribute.atkc9_avg | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="EvalFormula(skill.hitnumber)>1||EvalFormula(skill.hitnumber)<0||skill.id=='WL_CHAINLIGHTNING'" class="statusbox" type="flex"
-                                            align="middle" justify="space-around" style="height:40px;">
-                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilltotaldmg','技能總傷害') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{this.computeattribute.SkillDamage_min | currency }} ~
-                                                    {{computeattribute.SkillDamage_max | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="EvalFormula(skill.hitnumber)>1||EvalFormula(skill.hitnumber)<0||skill.id=='WL_CHAINLIGHTNING'" class="statusbox" type="flex"
-                                            align="middle" justify="space-around" style="height:40px;">
-                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilltotaldmgavg','技能總傷害(平均)') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{this.computeattribute.SkillDamage_avg | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="skill.critical" class="statusbox" type="flex" align="middle"
-                                            justify="space-around" style="height:40px;">
-                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skillcritdmg','技能暴擊傷害') }}({{attritube['CRI']}} %)</span>
-                                            </el-col>
-                                            <el-col v-if="computeattribute.SkillDamageCRI_min != computeattribute.SkillDamageCRI_max"
-                                                class="textcenter" :span="10">
-                                                <span>{{computeattribute.SkillDamageCRI_min | currency }} ~
-                                                    {{computeattribute.SkillDamageCRI_max | currency }}</span>
-                                            </el-col>
-                                            <el-col v-else class="textcenter" :span="10">
-                                                <span>{{computeattribute.SkillDamageCRI_max | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="skill.critical" class="statusbox" type="flex" align="middle"
-                                            justify="space-around" style="height:40px;">
-                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skillcritdmgavg','技能暴擊傷害(平均)') }}</span>
-                                            </el-col>
-                                            <el-col v-if="computeattribute.SkillDamageCRI_min != computeattribute.SkillDamageCRI_max"
-                                                class="textcenter" :span="10">
-                                                <span>{{computeattribute.SkillDamageCRI_avg | currency }}</span>
-                                            </el-col>
-                                            <el-col v-else class="textcenter" :span="10">
-                                                <span>{{computeattribute.SkillDamageCRI_max | currency }}</span>
-                                            </el-col>
-                                        </el-row>
+                                        <skill-dmg-rows kind="atk"></skill-dmg-rows>
                                         <el-row v-if="attritube['ASPD']!=0 && skill.DamageTypeIdx!=6" class="statusbox" type="flex" align="middle" justify="space-around"
                                             style="height:40px;">
                                             <el-col class="" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilldps','技能DPS') }}</span>
+                                                <span>{{ t('ui.panel.skilldps','技能DPS') }}</span> <el-popover placement="top" trigger="click" width="340" popper-class="dps-explain-pop"><div class="dps-explain"><div v-for="(l, li) in DpsExplain('atk')" :key="li">{{ l }}</div></div><i slot="reference" class="el-icon-question dps-help" :title="t('ui.dpsx.title','DPS 計算方式')"></i></el-popover>
                                             </el-col>
                                             <el-col class="textcenter" :span="10">
                                                 <span>{{ computeattribute.atkmulti_DPS | currency }}</span>
@@ -5746,48 +5713,34 @@
                                                 </el-row>
                                             </div>
                                         </el-collapse-transition>
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                        <skill-dmg-rows kind="matk"></skill-dmg-rows>
+                                        <el-row v-if="computeattribute.DoubleAttackLv > 0 && SkillUsesDoubleAttack()" class="statusbox" type="flex" align="middle" justify="space-around"
                                             style="height:40px;">
-                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilldmg','技能傷害') }}</span>
+                                            <el-col class="" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.doubleattack','二刀連擊') }}</span>
                                             </el-col>
                                             <el-col class="textcenter" :span="10">
-                                                <span>{{computeattribute.matk4_min | currency }} ~
-                                                    {{computeattribute.matk4_max | currency }}</span>
+                                                <el-tooltip placement="top" :open-delay="200">
+                                                    <div slot="content" style="line-height:1.7;">
+                                                        <div v-for="(b, bi) in DoubleAttackBreakdown('sf')" :key="bi">{{ b.label }}：{{ b.prob }}% × {{ b.dmg | currency }}</div>
+                                                    </div>
+                                                    <span style="cursor: help; border-bottom: 1px dotted currentColor;">Lv{{ computeattribute.DoubleAttackLv }}（{{ computeattribute.DoubleAttackRate }}%）· {{ computeattribute.DoubleAttackSource }}</span>
+                                                </el-tooltip>
                                             </el-col>
                                         </el-row>
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                        <el-row v-if="computeattribute.DoubleAttackLv > 0 && SkillUsesDoubleAttack()" class="statusbox" type="flex" align="middle" justify="space-around"
                                             style="height:40px;">
-                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilldmgavg','技能傷害(平均)') }}</span>
+                                            <el-col class="" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.spellfistexp','魔力拳期望傷害(含二刀)') }}</span>
                                             </el-col>
                                             <el-col class="textcenter" :span="10">
-                                                <span>{{computeattribute.matk4_avg | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="EvalFormula(skill.hitnumber)>1||EvalFormula(skill.hitnumber)<0" class="statusbox" type="flex"
-                                            align="middle" justify="space-around" style="height:40px;">
-                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilltotaldmg','技能總傷害') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{computeattribute.matkmulti_min | currency }} ~
-                                                    {{computeattribute.matkmulti_max | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="EvalFormula(skill.hitnumber)>1||EvalFormula(skill.hitnumber)<0" class="statusbox" type="flex"
-                                            align="middle" justify="space-around" style="height:40px;">
-                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilltotaldmgavg','技能總傷害(平均)') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{computeattribute.matkmulti_avg | currency }}</span>
+                                                <span>{{ computeattribute.matk_double_exp | currency }}</span>
                                             </el-col>
                                         </el-row>
                                         <el-row v-if="attritube['ASPD']!=0 && skill.DamageTypeIdx!=6" class="statusbox" type="flex" align="middle" justify="space-around"
                                             style="height:40px;">
                                             <el-col class="" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilldps','技能DPS') }}</span>
+                                                <span>{{ t('ui.panel.skilldps','技能DPS') }}</span> <el-popover placement="top" trigger="click" width="340" popper-class="dps-explain-pop"><div class="dps-explain"><div v-for="(l, li) in DpsExplain('matk')" :key="li">{{ l }}</div></div><i slot="reference" class="el-icon-question dps-help" :title="t('ui.dpsx.title','DPS 計算方式')"></i></el-popover>
                                             </el-col>
                                             <el-col class="textcenter" :span="10">
                                                 <span>{{computeattribute.matkmulti_DPS | currency }}</span>
@@ -5824,7 +5777,7 @@
                                         <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
                                             style="height:40px;">
                                             <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilldps','技能DPS') }}</span>
+                                                <span>{{ t('ui.panel.skilldps','技能DPS') }}</span> <el-popover placement="top" trigger="click" width="340" popper-class="dps-explain-pop"><div class="dps-explain"><div v-for="(l, li) in DpsExplain('dragon')" :key="li">{{ l }}</div></div><i slot="reference" class="el-icon-question dps-help" :title="t('ui.dpsx.title','DPS 計算方式')"></i></el-popover>
                                             </el-col>
                                             <el-col class="textcenter" :span="10">
                                                 <span>{{computeattribute.DragonBreathDMG_DPS | currency }}</span>
@@ -5861,7 +5814,7 @@
                                         <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
                                             style="height:40px;">
                                             <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilldps','技能DPS') }}</span>
+                                                <span>{{ t('ui.panel.skilldps','技能DPS') }}</span> <el-popover placement="top" trigger="click" width="340" popper-class="dps-explain-pop"><div class="dps-explain"><div v-for="(l, li) in DpsExplain('falcon')" :key="li">{{ l }}</div></div><i slot="reference" class="el-icon-question dps-help" :title="t('ui.dpsx.title','DPS 計算方式')"></i></el-popover>
                                             </el-col>
                                             <el-col class="textcenter" :span="10">
                                                 <span>{{computeattribute.FalconDMG_DPS | currency }}</span>
@@ -5979,48 +5932,11 @@
                                                 </el-row>
                                             </div>
                                         </el-collapse-transition>
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilldmg','技能傷害') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{computeattribute.matk4_min | currency }} ~
-                                                    {{computeattribute.matk4_max | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilldmgavg','技能傷害(平均)') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{computeattribute.matk4_avg | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="EvalFormula(skill.hitnumber)>1||EvalFormula(skill.hitnumber)<0" class="statusbox" type="flex"
-                                            align="middle" justify="space-around" style="height:40px;">
-                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilltotaldmg','技能總傷害') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{computeattribute.matkmulti_min | currency }} ~
-                                                    {{computeattribute.matkmulti_max | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="EvalFormula(skill.hitnumber)>1||EvalFormula(skill.hitnumber)<0" class="statusbox" type="flex"
-                                            align="middle" justify="space-around" style="height:40px;">
-                                            <el-col class="bg-purple" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilltotaldmgavg','技能總傷害(平均)') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{computeattribute.matkmulti_avg | currency }}</span>
-                                            </el-col>
-                                        </el-row>
+                                        <skill-dmg-rows kind="mixed"></skill-dmg-rows>
                                         <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
                                             style="height:40px;">
                                             <el-col class="" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilldps','技能DPS') }}</span>
+                                                <span>{{ t('ui.panel.skilldps','技能DPS') }}</span> <el-popover placement="top" trigger="click" width="340" popper-class="dps-explain-pop"><div class="dps-explain"><div v-for="(l, li) in DpsExplain('mixed')" :key="li">{{ l }}</div></div><i slot="reference" class="el-icon-question dps-help" :title="t('ui.dpsx.title','DPS 計算方式')"></i></el-popover>
                                             </el-col>
                                             <el-col class="textcenter" :span="10">
                                                 <span>{{computeattribute.matkmulti_DPS | currency }}</span>
@@ -7377,7 +7293,7 @@
                                         </el-col>
                                     </el-row>
                                     <el-collapse-transition>
-                                    <div v-show="UIPanel['Survival']">
+                                    <div v-show="UIPanel['Survival']" id="survival-panel">
                                         <el-row class="statusbox" type="flex" align="middle" justify="space-around"
                                             style="height:40px;">
                                             <el-col class="bg-purple-light" :span="8" style="text-align: right;">
@@ -7808,6 +7724,75 @@
     <script src="js/aspd_calculator.js"></script>
     <!-- 主手 / 副手的手動武器設定（類型、等級、精鍊、ATK…）。
          沒開遊戲道具時直接顯示在裝備區；開遊戲道具時收進「手動輸入」視窗（選了遊戲武器就不需要）。 -->
+    <!-- 技能傷害列（ATK / MATK / 混合面板共用）。資料來自根實例 SkillDmgView(kind)：
+         大字一律是總傷；多段時底下小字寫「單下 × 段數」，虛段（hitnumber 為負）另標「虛」。
+         可暴擊的技能改成「一般 | 暴擊」兩欄並排，再加一列期望值（DPS 用的就是它）。 -->
+    <script type="text/x-template" id="tpl-skill-dmg-rows">
+        <div class="skill-dmg-rows">
+        <template v-if="!v.canCrit">
+            <el-row class="statusbox" type="flex" align="middle" justify="space-around">
+                <el-col class="bg-purple" :span="10" style="text-align: right;">
+                    <span>{{ v.multi ? t('ui.panel.skilltotaldmg','技能總傷害') : t('ui.panel.skilldmg','技能傷害') }}</span>
+                </el-col>
+                <el-col class="textcenter" :span="10">
+                    <div>{{ rng(v.normal.min, v.normal.max) }}</div>
+                    <div v-if="v.multi" class="sdmg-sub">{{ rng(v.normal.hmin, v.normal.hmax) }} × {{ v.n }}<span v-if="v.virtual" class="sdmg-virtual" :title="virtualTip">{{ t('ui.panel.virtualhit','虛') }}</span></div>
+                </el-col>
+            </el-row>
+            <el-row class="statusbox" type="flex" align="middle" justify="space-around">
+                <el-col class="bg-purple" :span="10" style="text-align: right;">
+                    <span>{{ v.multi ? t('ui.panel.skilltotaldmgavg','技能總傷害(平均)') : t('ui.panel.skilldmgavg','技能傷害(平均)') }}</span>
+                </el-col>
+                <el-col class="textcenter" :span="10">
+                    <div class="sdmg-main">{{ fmt(v.normal.avg) }}</div>
+                    <div v-if="v.multi" class="sdmg-sub">{{ fmt(v.normal.havg) }} × {{ v.n }}<span v-if="v.virtual" class="sdmg-virtual" :title="virtualTip">{{ t('ui.panel.virtualhit','虛') }}</span></div>
+                </el-col>
+            </el-row>
+        </template>
+        <template v-else>
+            <el-row class="statusbox sdmg-head" type="flex" align="middle" justify="space-around">
+                <el-col :span="8" style="text-align: right;">
+                    <span v-if="v.multi" class="sdmg-sub">{{ t('ui.panel.hitcount','{n} 段').replace('{n}', v.n) }}<span v-if="v.virtual" class="sdmg-virtual" :title="virtualTip">{{ t('ui.panel.virtualhit','虛') }}</span></span>
+                </el-col>
+                <el-col class="textcenter" :span="7" :class="{ 'sdmg-dim': v.rate >= 100 }">
+                    <span>{{ t('ui.panel.dmgnormal','一般') }}</span>
+                </el-col>
+                <el-col class="textcenter" :span="7" :class="{ 'sdmg-dim': v.rate <= 0 }">
+                    <span>{{ t('ui.panel.dmgcrit','暴擊') }} ({{ v.rate }}%)</span>
+                    <div v-if="v.critBonus" class="sdmg-sub">{{ t('ui.panel.skillcritbonus','含技能暴擊率 +{n}%').replace('{n}', v.critBonus) }}</div>
+                    <div v-if="v.rawRate > 100" class="sdmg-sub" :title="t('ui.panel.critraw_tip','面板暴擊率（已扣怪物 LUK）+ 技能加成的合計，超過 100% 的部分不會再增加傷害')">{{ t('ui.panel.critraw','合計 {n}%').replace('{n}', v.rawRate) }}</div>
+                    <div v-if="v.rate >= 100" class="sdmg-sub">{{ t('ui.panel.alwayscrit','必定暴擊') }}</div>
+                </el-col>
+            </el-row>
+            <el-row class="statusbox" type="flex" align="middle" justify="space-around">
+                <el-col class="bg-purple" :span="8" style="text-align: right;">
+                    <span>{{ v.multi ? t('ui.panel.skilltotaldmg','技能總傷害') : t('ui.panel.skilldmg','技能傷害') }}</span>
+                </el-col>
+                <el-col v-for="col in cols" :key="col.key" class="textcenter" :span="7" :class="{ 'sdmg-dim': col.dim }">
+                    <div>{{ rng(col.d.min, col.d.max) }}</div>
+                    <div v-if="v.multi" class="sdmg-sub">{{ rng(col.d.hmin, col.d.hmax) }} × {{ v.n }}</div>
+                </el-col>
+            </el-row>
+            <el-row class="statusbox" type="flex" align="middle" justify="space-around">
+                <el-col class="bg-purple" :span="8" style="text-align: right;">
+                    <span>{{ v.multi ? t('ui.panel.skilltotaldmgavg','技能總傷害(平均)') : t('ui.panel.skilldmgavg','技能傷害(平均)') }}</span>
+                </el-col>
+                <el-col v-for="col in cols" :key="col.key" class="textcenter" :span="7" :class="{ 'sdmg-dim': col.dim }">
+                    <div class="sdmg-main">{{ fmt(col.d.avg) }}</div>
+                    <div v-if="v.multi" class="sdmg-sub">{{ fmt(col.d.havg) }} × {{ v.n }}</div>
+                </el-col>
+            </el-row>
+            <el-row class="statusbox" type="flex" align="middle" justify="space-around">
+                <el-col class="bg-purple" :span="8" style="text-align: right;">
+                    <span :title="t('ui.panel.skillexpdmg_tip','依暴擊率加權：一般 × (1 − 暴擊率) + 暴擊 × 暴擊率；技能DPS 用這個數字')" style="cursor: help;">{{ t('ui.panel.skillexpdmg','期望傷害(含暴擊)') }}</span>
+                </el-col>
+                <el-col class="textcenter" :span="14">
+                    <div class="sdmg-main">{{ fmt(v.expect) }}</div>
+                </el-col>
+            </el-row>
+        </template>
+        </div>
+    </script>
     <script type="text/x-template" id="tpl-weapon-settings">
         <div class="weapon-settings">
         <template v-if="hand === 'main'">
@@ -8074,14 +8059,14 @@
     <script src="js/formula_interpreter.js"></script>
     <script src="js/ai_equip_parser.js?v=32"></script>
     <script src="js/stat_change_flash.js?v=4"></script>
-    <script src="js/quick_compare.js?v=1"></script>
+    <script src="js/quick_compare.js?v=2"></script>
     <script src="js/lua51_bytecode.js?v=1"></script>
     <script src="js/loader_runner_data.js?v=1"></script>
-    <script src="js/game_equip.js?v=28"></script>
-    <script src="js/char_import.js?v=7"></script>
+    <script src="js/game_equip.js?v=35"></script>
+    <script src="js/char_import.js?v=8"></script>
     <script src="js/share_link.js?v=2"></script>
-    <script src="js/build_image.js?v=8"></script>
-    <script src="js/radial_jump.js?v=11"></script>
+    <script src="js/build_image.js?v=10"></script>
+    <script src="js/radial_jump.js?v=12"></script>
     <script src="js/lua_table_parser.js?v=2"></script>
     <script src="js/skill_tree_data.js?v=3"></script>
     <script src="js/skill_tree_view.js?v=7"></script>
@@ -8127,6 +8112,29 @@
                 methods: methods
             });
         })();
+        // 技能傷害列：kind = 'atk' | 'matk' | 'mixed'，資料由根實例 SkillDmgView() 整理
+        Vue.component('skill-dmg-rows', {
+            template: '#tpl-skill-dmg-rows',
+            props: { kind: { type: String, default: 'atk' } },
+            computed: {
+                v() { return this.$root.SkillDmgView(this.kind); },
+                cols() {
+                    return [
+                        { key: 'n', d: this.v.normal, dim: this.v.rate >= 100 },
+                        { key: 'c', d: this.v.crit, dim: this.v.rate <= 0 },
+                    ];
+                },
+                virtualTip() {
+                    return this.t('ui.panel.virtualhit_tip', '虛段：官方倍率是總傷，遊戲畫面把總傷平均分成 {n} 段顯示').replace('{n}', this.v.n);
+                },
+            },
+            methods: {
+                t(k, f) { return this.$root.t(k, f); },
+                fmt(val) { return this.$root.$options.filters.currency(Number(val)); },
+                // 最小最大相同時只顯示一個數字
+                rng(a, b) { const x = this.fmt(a), y = this.fmt(b); return x === y ? x : x + ' ~ ' + y; },
+            },
+        });
         evue = new Vue({
             el: '#App',
             data: {
@@ -8376,6 +8384,8 @@
                 gameEquipLoading: false,
                 lastGameEquipSig: '',
                 lastGameWeaponSig: '',
+                // 上一次套用時哪幾手是遊戲道具帶進來的；道具被拿掉時才知道要把那一手重設成空手（見 releaseGameWeapons）
+                gameWeaponHands: null,
                 showGameUnmapped: false, // 無對應詞條先不顯示（Worker 仍會回傳）
                 // 遊戲道具資料載入進度（iteminfo 名稱+說明、Worker 的 equipmentproperties）；載入超過 0.3 秒才顯示
                 gameLoadRows: [],
@@ -8962,6 +8972,9 @@
                     NADamageCRI_min: 0,
                     NADamageCRI_max: 0,
                     normalattack_DPS: 0,
+                    // 二刀連擊（TF_DOUBLE）：等級/機率%、普攻每下期望（含暴擊與二刀）、魔力拳每下期望
+                    DoubleAttackLv: 0, DoubleAttackRate: 0, DoubleAttackSource: '',
+                    normalattack_exp: 0, matk_double_exp: 0,
 
                     atkc8_min: 0,// x ( 1 + 技能增傷的卡裝%) x ( 1 + 技能增傷的技能% )
                     atkc8_max: 0,
@@ -10324,7 +10337,16 @@
                     if (this.gameEquipResult) {
                         return [{ id: 'ui.gameitem.total', label: '裝備（合計）', equipname: '', effectlist: this.gameEquipEffectList }];
                     }
-                    return this.equipspartlist;
+                    const skip = this.offhandIgnoredParts();
+                    return skip.length ? this.equipspartlist.filter((p, pi) => !skip.includes(pi)) : this.equipspartlist;
+                },
+                // 不計算的部位：雙手武器佔用的副手（1）、多部位頭飾佔用的頭中/頭下等，連同它們的卡片／詞條欄。
+                // 資料保留，佔用解除就恢復
+                offhandIgnoredParts() {
+                    const list = [];
+                    if (this.isTwoHandOccupied) list.push(1);
+                    Object.keys(this.occupiedParts).forEach(k => list.push(Number(k)));
+                    return [...list, ...list.map(i => this.affixPartIndex(i))].filter(i => i > -1);
                 },
                 // 某部位的遊戲道具效果（本體 + 4 個洞），以及該部位的無對應詞條
                 gameEquipPartRows(pi) {
@@ -10345,8 +10367,11 @@
                     return r.sets.filter(s => s.items && s.items.some(id => mine.has(id)))
                         .map(s => ({ set: true, setId: s.id, text: this.gameSetTitle(s) }));
                 },
+                gameSetNames(s) {
+                    return [...new Set(s.items)].map(id => this.gameItemName(id).replace(/\[\d\]$/, '')).join('、'); // 套裝名單不寫洞數，省寬度
+                },
                 gameSetTitle(s) {
-                    return this.t('ui.gameitem.setdone', '達成套裝') + '（' + [...new Set(s.items)].map(id => this.gameItemName(id)).join('、') + '）';
+                    return this.t('ui.gameitem.setdone', '達成套裝') + '（' + this.gameSetNames(s) + '）';
                 },
                 // 套裝效果區：每個已達成的套裝各一塊（效果相同的兩個套裝也分開，兩個都會算）
                 gameSetBlocks() {
@@ -10355,6 +10380,7 @@
                     return r.sets.map(s => ({
                         id: s.id,
                         title: this.gameSetTitle(s),
+                        names: this.gameSetNames(s),
                         rows: this.gameEquipRowsFor('set:' + s.id, u => u.source && u.source.kind === 'set' && u.source.itemId === s.id),
                     }));
                 },
@@ -10376,6 +10402,11 @@
                         const eff = { EffectType: et, EffectNumber: x.value, targetId: x.targetId, Enable: true };
                         return { label: this.formatEffectLabelForEffect(eff), oper: et.opersymbol, value: x.value,
                             suffix: et.suffixsymbol, tagClass: this.getEffectTagClass(eff) };
+                    });
+                    // 裝備獲得的技能（EnableSkill）：不是數值詞條，固定顯示一列「獲得技能：技能名 LvN」
+                    (r.grantedSkills || []).filter(unmappedFilter).forEach(g => {
+                        rows.push({ label: this.t('ui.gameitem.grantskill', '獲得技能') + '：' + (g.name ? this.getSkillName(g.name) : '#' + g.skid),
+                            oper: '', value: 'Lv' + g.lv, suffix: '', tagClass: '' });
                     });
                     if (!this.showGameUnmapped) return rows;
                     (r.unmapped || []).filter(unmappedFilter).forEach(u => {
@@ -10479,27 +10510,105 @@
                     });
                 },
                 // 「穿上」：依道具可裝部位放進對應的部位（有多個可選時優先放空的，都有東西就覆蓋第一個）。
-                // 覆蓋時保留原本的精煉與 4 個洞。卡片/附魔不知道要插在哪件，略過並提示。
-                equipGameItems(ids) {
+                // 覆蓋時保留原本的精煉與 4 個洞。卡片/附魔見 insertGameCard。
+                async equipGameItems(ids) {
+                    await this.loadGameItemDesc(); // 卡片的部位寫在說明裡
                     const slotToPart = {};
                     Object.keys(GameEquip.PART_GAME_SLOT).forEach(k => { slotToPart[GameEquip.PART_GAME_SLOT[k]] = Number(k); });
                     const byId = new Map(this.gameItemNames.map(x => [x[0], x]));
                     const used = new Set();
-                    const done = [], skipped = [];
-                    [...new Set(ids)].forEach(id => {
+                    const done = [], skipped = [], failed = [], cards = [];
+                    const uniq = [...new Set(ids)];
+                    uniq.forEach(id => {
                         const it = byId.get(id);
                         if (!it) return;
+                        if (it[2].includes(-1)) { cards.push(it); return; } // 裝備都放好之後再插卡
                         if (it[2].includes(-2)) { this.onGameAmmoInput({ id }); done.push(it[1]); return; }
-                        const parts = it[2].map(s => slotToPart[s]).filter(p => p !== undefined && !used.has(p));
+                        const occ = GameEquip.occupySlots(it[2]);
+                        // 同時佔多個部位的頭飾：一律放在最上面的部位（頭上 > 頭中 > 頭下），其他部位一起佔掉
+                        const parts = (occ || it[2]).map(s => slotToPart[s]).filter(p => p !== undefined && !used.has(p));
                         if (!parts.length) { skipped.push(it[1]); return; }
-                        const pi = parts.find(p => !(this.equipspartlist[p].gameItem && this.equipspartlist[p].gameItem.id)) ?? parts[0];
+                        const pi = occ ? parts[0] : (parts.find(p => !(this.equipspartlist[p].gameItem && this.equipspartlist[p].gameItem.id)) ?? parts[0]);
                         used.add(pi);
+                        if (occ) occ.forEach(s => { if (slotToPart[s] !== undefined) used.add(slotToPart[s]); });
+                        // 要放的部位正被別件多部位頭飾佔用：那件拿掉（遊戲裡也是換下來）
+                        const covered = occ ? occ.map(s => slotToPart[s]).filter(p => p !== undefined) : [pi];
+                        covered.forEach(p => {
+                            const owner = this.occupiedParts[p];
+                            if (owner !== undefined && owner !== pi) this.onGameItemInput(owner, null);
+                        });
                         const prev = this.equipspartlist[pi].gameItem || GameEquip.emptyGameItem();
                         this.onGameItemInput(pi, GameEquip.normalizeGameItem({ ...prev, id }));
                         done.push(it[1]);
                     });
+                    cards.forEach(it => {
+                        const parts = this.gameCardParts(it[0]);
+                        if (!parts.length) { skipped.push(it[1]); return; }
+                        // 整套穿上：已經插著的不再插一次
+                        if (uniq.length > 1 && parts.some(pi => this.gamePartHasCard(pi, it[0]))) { done.push(it[1]); return; }
+                        const r = this.insertGameCard(it[0], parts);
+                        if (r.ok) done.push(r.text); else failed.push(r.text);
+                    });
+                    this.showEquipResult(done, skipped, failed);
+                },
+                gamePartHasCard(pi, id) {
+                    const g = this.equipspartlist[pi].gameItem;
+                    return !!g && !this.offhandIgnoredParts().includes(pi) && g.slots.includes(id);
+                },
+                // 卡片/附魔可以插的部位：卡片看說明的「裝備 / 裝置」欄，服飾附魔看名稱結尾的 (頭上) 等；看不出來 = []
+                gameCardParts(id) {
+                    const desc = this._gameItemBaseDesc || this.gameItemDesc || {};
+                    return GameEquip.cardParts(this.gameItemName(id), desc[id]);
+                },
+                // 把卡片/附魔插進 parts 裡第一個空洞（已有東西就順延）。被佔用的部位不能插；
+                // 有裝備的部位優先；飾品兩邊挑洞比較空的那邊
+                insertGameCard(id, parts) {
+                    const name = this.gameItemName(id);
+                    const ignored = this.offhandIgnoredParts();
+                    const item = pi => this.equipspartlist[pi].gameItem || GameEquip.emptyGameItem();
+                    let list = parts.filter(pi => !ignored.includes(pi));
+                    if (parts.length > 1) {
+                        // 武器卡不插到副手的盾牌／空副手；頭具卡不插到沒有裝備的頭中、頭下
+                        list = list.filter(pi => pi === parts[0] || parts[0] === 8 || item(pi).id);
+                        if (parts[0] === 0) list = list.filter(pi => pi === 0 || this.gameItemIsWeapon(item(pi).id));
+                        list.sort((a, b) => (item(a).id ? 0 : 1) - (item(b).id ? 0 : 1)
+                            || (parts.includes(8) && parts.includes(9) ? item(a).slots.filter(x => x).length - item(b).slots.filter(x => x).length : 0)
+                            || parts.indexOf(a) - parts.indexOf(b));
+                    } else if (parts[0] === 1) {
+                        list = list.filter(pi => !this.gameItemIsWeapon(item(pi).id)); // 盾牌卡不插到副手武器
+                    }
+                    const label = pi => this.buildImagePartLabel(pi);
+                    const where = parts.map(label).join('、');
+                    if (!list.length) return { ok: false, text: name + '（' + where + '：' + this.t('ui.gameitem.partblocked', '目前不能插') + '）' };
+                    const pi = list.find(p => item(p).slots.some(x => !x));
+                    if (pi === undefined) return { ok: false, text: name + '（' + list.map(label).join('、') + '：' + this.t('ui.gameitem.slotsfull', '洞已滿') + '）' };
+                    const slots = item(pi).slots.slice();
+                    slots[slots.findIndex(x => !x)] = id;
+                    this.onGameItemInput(pi, GameEquip.normalizeGameItem({ ...item(pi), slots }));
+                    return { ok: true, text: name + ' → ' + label(pi) };
+                },
+                gameItemIsWeapon(id) {
+                    const it = id && this.gameItemSlotMap.get(Number(id));
+                    return !!it && it[2].includes(4);
+                },
+                // 裝備查詢：看不出部位的附魔，由使用者在選單選部位
+                equipGameCardTo(id, pi) {
+                    const r = this.insertGameCard(id, [pi]);
+                    this.showEquipResult(r.ok ? [r.text] : [], [], r.ok ? [] : [r.text]);
+                },
+                // 選單用：可以插洞的部位（石碑沒有洞）
+                gameCardPartOptions() {
+                    const ignored = this.offhandIgnoredParts();
+                    return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 33, 34, 35, 10, 36, 37, 38, 39, 40].map(pi => {
+                        const g = this.equipspartlist[pi].gameItem;
+                        return { pi, label: this.buildImagePartLabel(pi), item: g && g.id ? this.gameItemName(g.id) : '',
+                            disabled: ignored.includes(pi) || !!(g && g.slots.every(x => x)) };
+                    });
+                },
+                showEquipResult(done, skipped, failed) {
                     if (done.length) this.$message.success(this.t('ui.gameitem.worn', '已穿上') + '：' + done.join('、'));
-                    if (skipped.length) this.$message.warning(this.t('ui.gameitem.skipped', '請自行插入洞中') + '：' + skipped.join('、'));
+                    if (skipped.length) this.$message.warning(this.t('ui.gameitem.skipped', '看不出部位，請搜尋後自己選部位') + '：' + skipped.join('、'));
+                    if (failed.length) this.$message({ type: 'warning', duration: 5000, offset: 70, message: this.t('ui.gameitem.notinserted', '沒有插入') + '：' + failed.join('、') });
                 },
                 // 技能樹（js/skill_tree_view.js）存在 localStorage 的配點：只取目前職業那條轉職線上各頁的技能
                 skillTreeLevels() {
@@ -10531,6 +10640,13 @@
                 gameEquipWeapons() {
                     return (this.gameEquipResult && this.gameEquipResult.weapon) || {};
                 },
+                // 被佔用部位的說明：「已被頭上的「異世之靈-貓頭鷹」佔用」
+                occupiedNote(pi) {
+                    const owner = this.equipspartlist[this.occupiedParts[pi]];
+                    if (!owner) return '';
+                    return this.t('ui.equip.occupiednote', '已被{p}的「{n}」佔用')
+                        .replace('{p}', this.t(owner.id, owner.label)).replace('{n}', owner.gameItem ? this.gameItemName(owner.gameItem.id) : '');
+                },
                 partGameSlot(pi) {
                     const slot = GameEquip.PART_GAME_SLOT[pi];
                     return slot === undefined ? 0 : slot;
@@ -10553,6 +10669,16 @@
                     }
                     const pi = this.equipspartlist.findIndex(p => p.id === id);
                     if (pi < 0) return null;
+                    // 雙手武器同時佔用副手：副手的詳細改顯示主手，最後加一行說明
+                    if (pi === 1 && this.isTwoHandOccupied) {
+                        const d = this.radialDetail(this.equipspartlist[0].id) || { title: '', lines: [] };
+                        return { title: d.title, lines: [...d.lines, { text: this.t('ui.equip.twohandradial', '雙手武器（同主手）'), kind: 'note' }] };
+                    }
+                    if (this.occupiedParts[pi] !== undefined) {
+                        const owner = this.equipspartlist[this.occupiedParts[pi]];
+                        const d = this.radialDetail(owner.id) || { title: '', lines: [] };
+                        return { title: d.title, lines: [...d.lines, { text: this.t('ui.equip.occupiedradial', '同時佔用{p}').replace('{p}', this.t(owner.id, owner.label)), kind: 'note' }] };
+                    }
                     const p = this.equipspartlist[pi];
                     const label = this.t(p.id, p.label);
                     const lines = [];
@@ -10581,12 +10707,22 @@
                 },
                 // 圓環上部位名稱底下的小字：遊戲道具（含 +精煉）優先，沒有就用手動輸入的裝備名稱
                 radialPartSub(pi) {
+                    // 雙手武器同時佔用副手：副手格顯示主手的資料
+                    if (pi === 1 && this.isTwoHandOccupied) return this.radialPartSub(0);
+                    if (this.occupiedParts[pi] !== undefined) return this.radialPartSub(this.occupiedParts[pi]);
                     const p = this.equipspartlist[pi];
                     if (!p) return '';
                     const g = p.gameItem;
                     // 服飾字首在圓環上是多餘的，省位置
                     if (g && g.id) return (g.refine ? '+' + g.refine + ' ' : '') + this.gameItemName(g.id).replace(/^\s*(\(服飾\)|\[Costume\]|\[时装\])\s*/i, '');
                     return (p.equipname || '').trim();
+                },
+                // 圓環上裝備名稱底下：1~4 洞的卡片/附魔（空洞不列）
+                radialPartSlots(pi) {
+                    if (pi === 1 && this.isTwoHandOccupied) return this.radialPartSlots(0);
+                    if (this.occupiedParts[pi] !== undefined) return this.radialPartSlots(this.occupiedParts[pi]);
+                    const g = (this.equipspartlist[pi] || {}).gameItem;
+                    return g ? (g.slots || []).filter(x => x).map(x => this.gameItemName(x)) : [];
                 },
                 hasAnyGameItem() {
                     if (this.gameAmmo && this.gameAmmo.id) return true;
@@ -10958,9 +11094,10 @@
                     const accLabel = { acc1: this.t('ui.radial.accr', '飾品右'), acc2: this.t('ui.radial.accl', '飾品左') };
                     const order = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 36, 37, 38, 39, 40, 11, 33, 34, 35, 28, 29, 13];
                     if (this.hasLegacyCardSet()) order.push(12);
+                    const ignored = this.offhandIgnoredParts(); // 被雙手武器／多部位頭飾佔用、沒有計算的部位不列
                     order.forEach(pi => {
                         const p = this.equipspartlist[pi];
-                        if (!p) return;
+                        if (!p || ignored.includes(pi)) return;
                         const label = accLabel[p.id] || this.t(p.id, p.label);
                         const g = p.gameItem;
                         let title = '';
@@ -10999,7 +11136,7 @@
                     }
                     if (this.gameItemEnabled) {
                         const sets = this.gameSetBlocks();
-                        if (sets.length) out.push({ label: this.t('ui.bimg.sets', '套裝'), title: '', slots: [], affix: [], notes: sets.map(s => '✔ ' + s.title) });
+                        if (sets.length) out.push({ label: this.t('ui.bimg.sets', '套裝'), title: '', slots: [], affix: [], notes: sets.map(s => '✔ ' + s.names) });
                     }
                     return out;
                 },
@@ -11009,6 +11146,12 @@
                 async buildImagePanelRows() {
                     const prev = { panel: this.activePanel, atk: this.showAtkDetail, matk: this.showMatkDetail, cast: this.showCastDetail };
                     const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
+                    // 取文字；<br> 換成空白，上下兩行才不會黏在一起
+                    const textOf = el => {
+                        const c = el.cloneNode(true);
+                        c.querySelectorAll('br').forEach(b => b.replaceWith(' '));
+                        return norm(c.textContent);
+                    };
                     const nonzero = v => {
                         if (!v || v === '-') return false;
                         const nums = v.match(/-?\d+(\.\d+)?/g);
@@ -11032,12 +11175,12 @@
                                     continue;
                                 }
                                 const sp = Array.from(valCol.children).find(c => c.tagName === 'SPAN' && !c.classList.contains('detail-summary'));
-                                rows.push({ label, value: norm(sp ? sp.textContent : valCol.textContent), subs: [] });
+                                rows.push({ label, value: textOf(sp || valCol), subs: [] });
                             }
                         });
                         return rows.filter(r => nonzero(r.value) || r.subs.length);
                     };
-                    let general = [], cast = [];
+                    let general = [], cast = [], survival = [];
                     try {
                         this.showAtkDetail = true;
                         this.showMatkDetail = true;
@@ -11047,6 +11190,9 @@
                         this.activePanel = 'cast';
                         await this.$nextTick();
                         cast = scrape(document.getElementById('cast-panel'));
+                        this.activePanel = 'survival';
+                        await this.$nextTick();
+                        survival = scrape(document.getElementById('survival-panel'));
                     } finally {
                         this.activePanel = prev.panel;
                         this.showAtkDetail = prev.atk;
@@ -11054,10 +11200,18 @@
                         this.showCastDetail = prev.cast;
                     }
                     // 兩邊都有的項目（例：技能後(共)延遲）只留在詠唱&延遲那區
-                    const castLabels = new Set(cast.map(r => r.label));
+                    // 「減傷率」有 DEF、MDEF 兩個，補上是哪一個
+                    const rateLabel = this.t('ui.panel.damagereducerate', '減傷率');
+                    let lastDef = '';
+                    survival.forEach(r => {
+                        if (r.label === 'DEF' || r.label === 'MDEF') lastDef = r.label;
+                        else if (r.label === rateLabel && lastDef) r.label = lastDef + ' ' + rateLabel;
+                    });
+                    // 生存另外一欄，重複的項目只留在生存那欄
+                    const castLabels = new Set(cast.concat(survival).map(r => r.label));
                     general = general.filter(r => !castLabels.has(r.label));
                     if (cast.length) cast.unshift({ header: true, label: this.t('ui.panel.castdelay', '詠唱 & 延遲'), value: '', subs: [] });
-                    return general.concat(cast);
+                    return { panel: general.concat(cast), survival };
                 },
                 async collectBuildImageData() {
                     const summary = QuickCompare.buildSummary(this);
@@ -11081,7 +11235,7 @@
                         const nMin = hasTotal ? ca.SkillDamage_min : ca.atkc9_min, nMax = hasTotal ? ca.SkillDamage_max : ca.atkc9_max;
                         rangeText = this.t('ui.bimg.noncrit', '非暴擊') + ' ' + f(nMin) + ' ~ ' + f(nMax)
                             + '   ｜   ' + this.t('ui.bimg.crit', '暴擊') + ' ' + f(ca.SkillDamageCRI_min) + ' ~ ' + f(ca.SkillDamageCRI_max)
-                            + '   ｜   ' + this.t('ui.bimg.critrate', '暴擊率') + ' ' + (Number(this.attritube['CRI']) || 0) + '%';
+                            + '   ｜   ' + this.t('ui.bimg.critrate', '暴擊率') + ' ' + this.SkillCritRate() + '%';
                     } else if (m.primary && m.primary.kind === 'dualexp') {
                         // 物理+魔法：分別列出物理與魔法（含觸發機率），主數字是期望值
                         const ca = this.computeattribute || {};
@@ -11091,6 +11245,7 @@
                             + ' (' + (Number(ca.dual_rate) || 0) + '%)';
                     }
                     const extra = [];
+                    const panelRows = await this.buildImagePanelRows();
                     if (m.dps) extra.push({ label: 'DPS', value: Math.round(m.dps).toLocaleString('en-US') });
                     if (Number(this.attritube['ASPD'])) extra.push({ label: 'ASPD', value: Number(this.attritube['ASPD']).toFixed(2) });
                     const now = new Date();
@@ -11103,6 +11258,7 @@
                         skillName,
                         skillLine: skillName ? skillName + ' Lv' + (summary.skill.level || '') : '',
                         attackElement: this.buildImageAttackElement(),
+                        attackElementId: Number(this.skilloption.AttackElementalIdx) || 0,
                         enemyInfo: this.buildImageEnemyInfo(summary.enemy),
                         enemy: summary.enemy,
                         damage: m.primary && m.primary.max ? { kindLabel: this.quickCompareKindLabel(m.primary.kind), avg: m.primary.avg, min: m.primary.min, max: m.primary.max, rangeText, extra } : null,
@@ -11110,13 +11266,15 @@
                         buffs: summary.supports,
                         consumables: summary.consumables,
                         equip: this.buildImageEquip(),
-                        panel: await this.buildImagePanelRows(),
+                        panel: panelRows.panel,
+                        survival: panelRows.survival,
                         labels: {
                             stats: this.t('ui.bimg.stats', '素質'),
                             buffs: this.t('ui.bimg.buffonly', 'BUFF'),
                             consumables: this.t('ui.bimg.consumables', '消耗品'),
                             equip: this.t('ui.bimg.equip', '裝備'),
                             panel: this.t('ui.bimg.panel', '面板'),
+                            survival: this.t('ui.panel.survival', '生存'),
                         },
                     };
                 },
@@ -11404,7 +11562,7 @@
                         const pi = Number(k);
                         const part = this.equipspartlist[pi];
                         const g = part && part.gameItem;
-                        if (!g) return;
+                        if (!g || this.offhandIgnoredParts().includes(pi)) return;
                         const slot = GameEquip.PART_GAME_SLOT[pi];
                         if (slot === 100) { runeOpen = g.runeOpen || 0; runeRefine = g.refine || 0; }
                         if (!g.id && !g.slots.some(x => x)) return;
@@ -11412,7 +11570,8 @@
                     });
                     // 所有部位的手動效果一起送，由 Worker 跟遊戲道具效果合併
                     const manual = [];
-                    this.equipspartlist.forEach(part => (part.effectlist || []).forEach(e => {
+                    const skip = this.offhandIgnoredParts();
+                    this.equipspartlist.forEach((part, pi) => skip.includes(pi) ? null : (part.effectlist || []).forEach(e => {
                         if (!e || !e.EffectType || e.Enable === false) return;
                         manual.push({ id: e.EffectType.id, value: Number(e.EffectNumber) || 0, targetId: this.normalizeTargetId(e.targetId) });
                     }));
@@ -11444,6 +11603,8 @@
                 // 依目前狀態決定要不要呼叫 Worker；請求內容跟上次一樣就不送（onOption 每次都會呼叫這裡）
                 requestGameEquip() {
                     if (!this.gameItemEnabled || !this.hasAnyGameItem()) {
+                        // 遊戲道具全部拿掉（不是關掉遊戲道具模式）：之前由道具帶入的武器欄位要一起清掉
+                        if (this.gameItemEnabled && this.releaseGameWeapons({ right: false, left: false, ammo: false })) this.ChangeWeapon();
                         if (this.gameEquipResult) {
                             this.gameEquipResult = null;
                             this.gameEquipEffectList = [];
@@ -11522,7 +11683,7 @@
                 // 之後使用者手動改武器欄位不會被每次重算蓋掉
                 applyGameWeapons(result) {
                     const w = result.weapon || {};
-                    const leftItem = this.equipspartlist[1].gameItem;
+                    const leftItem = this.isTwoHandOccupied ? null : this.equipspartlist[1].gameItem;
                     const sig = JSON.stringify([
                         w.right ? [w.right.itemId, w.right.refine, w.right.grade] : 0,
                         w.left ? [w.left.itemId, w.left.refine, w.left.grade] : (leftItem && leftItem.id) || 0,
@@ -11530,6 +11691,7 @@
                     ]);
                     if (sig === this.lastGameWeaponSig) return false;
                     this.lastGameWeaponSig = sig;
+                    this.releaseGameWeapons({ right: !!w.right, left: !!(w.left || (leftItem && leftItem.id)), ammo: !!result.ammo });
                     const typeOf = n => this.weapontypelist.find(x => x.id === GameEquip.WEAPON_TYPE_BY_NUM[n]);
                     const levelOf = n => this.weaponlevellist.find(x => x.id === n) || this.weaponlevellist[0];
                     if (w.right) {
@@ -11561,14 +11723,46 @@
                     this.fillGameItemWeights();
                     return true;
                 },
+                // 記下這次哪幾手由遊戲道具帶入；上次有、這次沒有的那一手重設成初始（空手／無副手／箭矢 ATK 0），
+                // 否則在道具選單按 × 清掉後，道具的類型、ATK 等會留在武器欄位，看起來像手動輸入的武器。
+                // 載入配置／自動暫存還原時 gameWeaponHands 會先設回 null，不會誤清剛載入的武器。回傳是否有重設
+                releaseGameWeapons(now) {
+                    const prev = this.gameWeaponHands;
+                    this.gameWeaponHands = now;
+                    if (!prev) return false;
+                    let changed = false;
+                    if (prev.right && !now.right) {
+                        const keep = { ArrowATK: this.weapon.ArrowATK, BulletATK: this.weapon.BulletATK };
+                        this.weapon = Object.assign(_.cloneDeep(this.weapon_init), now.ammo ? keep : {});
+                        changed = true;
+                    }
+                    if (prev.left && !now.left) { this.subweapon = _.cloneDeep(this.subweapon_init); changed = true; }
+                    if (prev.ammo && !now.ammo) { this.weapon.ArrowATK = 0; this.weapon.BulletATK = 0; changed = true; }
+                    return changed;
+                },
                 onGameItemInput(pi, val) {
+                    // 多部位頭飾選在下面的部位（例如頭中選了頭上+頭中的道具）：移到最上面的部位，這格清空
+                    if (val && val.id) {
+                        const it = this.gameItemSlotMap.get(Number(val.id));
+                        const occ = it && GameEquip.occupySlots(it[2]);
+                        if (occ && occ[0] !== this.partGameSlot(pi) && occ.includes(this.partGameSlot(pi))) {
+                            const top = Object.keys(GameEquip.PART_GAME_SLOT).map(Number).find(k => GameEquip.PART_GAME_SLOT[k] === occ[0]);
+                            if (top !== undefined) {
+                                const topPrev = this.equipspartlist[top].gameItem || GameEquip.emptyGameItem();
+                                this.onGameItemInput(top, GameEquip.normalizeGameItem({ ...topPrev, id: val.id, refine: val.refine, grade: val.grade }));
+                                this.onGameItemInput(pi, null);
+                                return;
+                            }
+                        }
+                    }
                     const part = this.equipspartlist[pi];
                     const prev = part.gameItem;
                     // 沒有階級的裝備（五級武器、二級防具以外）階級一律為 0，換裝備時不留下前一件的階級
                     if (val && val.grade && !GameEquip.itemHasGrade(this.gameItemNames, val.id)) val = Object.assign({}, val, { grade: 0 });
-                    // 名稱欄是空的、或還是上一個自動帶入的道具名稱時，換成新道具名稱
-                    if (val && val.id && (!part.equipname || (prev && prev.id && part.equipname === this.gameItemName(prev.id)))) {
-                        part.equipname = this.gameItemName(val.id);
+                    // 自訂備註不再自動帶入道具名稱（道具名稱已顯示在選單上）；
+                    // 舊版自動帶入、使用者沒改過的名稱，換裝或清空時順便清掉
+                    if (prev && prev.id && part.equipname && [this.gameItemName(prev.id), this.gameItemName(prev.id).replace(/\[\d\]$/, '')].includes(part.equipname) && (!val || val.id !== prev.id)) {
+                        part.equipname = '';
                     }
                     this.$set(part, 'gameItem', val);
                     this.requestGameEquip();
@@ -11966,11 +12160,20 @@
                             console.log(e)
                         });
                 },
+                // 部位顯示用名稱：有遊戲道具用道具名稱（含精煉），否則用名稱/備註欄
+                partDisplayName(pi) {
+                    const p = this.equipspartlist[pi];
+                    if (!p) return '';
+                    const g = p.gameItem;
+                    if (g && g.id) return (g.refine ? '+' + g.refine + ' ' : '') + this.gameItemName(g.id);
+                    return (p.equipname || '').trim();
+                },
                 GetEquipString() {
                     var _BuildString = "";
                     for (var i = 0; i < 14; ++i) {
-                        if (this.equipspartlist[i].equipname.trim() == '') continue;
-                        else _BuildString += this.equipspartlist[i].label + ": " + this.equipspartlist[i].equipname;
+                        const _pname = this.partDisplayName(i);
+                        if (_pname == '') continue;
+                        else _BuildString += this.equipspartlist[i].label + ": " + _pname;
                         _BuildString += "  卡片: ";
                         _BuildString += (this.equipspartlist[i+14].equipname.trim() == '')?'無':this.equipspartlist[i+14].equipname;
                         _BuildString += '\n'
@@ -12770,8 +12973,14 @@
                     
                     this.computeattribute.AspdDelay = Math.floor((200 - this.attritube.ASPD) / 50 * 100) / 100;
                     var _MAxDelay = Math.max(this.computeattribute.CastTime + this.computeattribute.DelayTime, this.computeattribute.AspdDelay);
+                    // 魔力拳：施放一次後持續期間由普攻觸發，延遲只在第一次施放，攻擊頻率以攻速為準
+                    if (this.normalizeSkillId(this.skill && this.skill.id) === 'SO_SPELLFIST') {
+                        _MAxDelay = this.computeattribute.AspdDelay;
+                    }
                     this.computeattribute.HitperSec = Math.floor(1 / _MAxDelay * 100) / 100;
                     if (this.computeattribute.HitperSec > 7.14) this.computeattribute.HitperSec = 7.14;
+                    // 二刀等級跟著裝備/武器/技能樹變動，每次重算都更新（不管目前技能是不是普攻類）
+                    this.ApplyDoubleAttackInfo();
                 },
                 BuildComputeATKInput() {
                     return {
@@ -12917,15 +13126,23 @@
                 ApplyATKResult(apiResult) {
                         Object.assign(this.computeattribute, apiResult);
                         // DPS/平均值是由上面這些欄位算出來的衍生值，套用 API 結果後要一併重算
+                        const _dbl = this.ApplyDoubleAttackInfo();
+                        this.computeattribute.normalattack_exp = Math.floor(this.NormalAttackExpect(
+                            this.computeattribute.normalattack_min, this.computeattribute.normalattack_max,
+                            this.computeattribute.normalcritical_min, this.computeattribute.normalcritical_max) * _dbl * 100) / 100;
                         this.computeattribute.normalattack_DPS = this.ComputeATKDPS(
                             this.computeattribute.normalattack_min, this.computeattribute.normalattack_max,
-                            this.computeattribute.normalcritical_min, this.computeattribute.normalcritical_max);
+                            this.computeattribute.normalcritical_min, this.computeattribute.normalcritical_max, _dbl, this.AspdHitPerSec());
                         this.computeattribute.atkc9_avg = (this.computeattribute.atkc9_min + this.computeattribute.atkc9_max) * 0.5;
                         this.computeattribute.SkillDamage_avg = (this.computeattribute.SkillDamage_min + this.computeattribute.SkillDamage_max) * 0.5;
                         this.computeattribute.SkillDamageCRI_avg = (this.computeattribute.SkillDamageCRI_min + this.computeattribute.SkillDamageCRI_max) * 0.5;
+                        // 不能暴擊的技能：暴擊欄位的武器浮動固定取最大，不可拿來加權，改用非暴擊值
+                        const _sc = !!this.skill.critical;
                         this.computeattribute.atkmulti_DPS = this.ComputeATKDPS(
                             this.computeattribute.SkillDamage_min, this.computeattribute.SkillDamage_max,
-                            this.computeattribute.SkillDamageCRI_min, this.computeattribute.SkillDamageCRI_max);
+                            _sc ? this.computeattribute.SkillDamageCRI_min : this.computeattribute.SkillDamage_min,
+                            _sc ? this.computeattribute.SkillDamageCRI_max : this.computeattribute.SkillDamage_max,
+                            null, null, this.SkillCritRate());
                 },
                 // 呼叫 /compute-aspd 並把結果套用到畫面上
                 FetchAndApplyASPD: debouncePromise(async function(formula, aspdInput) {
@@ -13117,14 +13334,13 @@
                         ca.dual_exp_avg = (ca.dual_exp_min + ca.dual_exp_max) * 0.5;
                         ca.dual_both_avg = Number(ca.SkillDamage_avg) + Number(ca.matkmulti_avg);
                         // 觸發時機是「每次普攻」：頻率用普攻間隔（ASPD），不看技能的詠唱/延遲欄位
-                        const aspdDelay = (200 - Number(this.attritube.ASPD)) / 50;
-                        const atkPerSec = aspdDelay > 0 ? Math.min(7.14, Math.floor(1 / aspdDelay * 100) / 100) : 0;
+                        const atkPerSec = this.AspdHitPerSec();
                         ca.dual_hitpersec = atkPerSec;
                         // 物理部分：有勾「技能可暴擊」才依暴擊率加權，否則用非暴擊平均
                         const physAvg = (Number(ca.SkillDamage_min) + Number(ca.SkillDamage_max)) / 2;
                         let physExp = physAvg;
                         if (this.skill.critical) {
-                            const c = this.clamp(Number(this.attritube['CRI']) || 0, 0, 100) / 100;
+                            const c = this.SkillCritRate() / 100;
                             physExp = physAvg * (1 - c) + (Number(ca.SkillDamageCRI_min) + Number(ca.SkillDamageCRI_max)) / 2 * c;
                         }
                         const magicAvg = (Number(ca.matkmulti_min) + Number(ca.matkmulti_max)) / 2;
@@ -13133,7 +13349,7 @@
                         const c2 = this.clamp(Number(this.attritube['CRI']) || 0, 0, 100) / 100;
                         const naExp = Math.floor((Number(ca.normalattack_min) + Number(ca.normalattack_max)) / 2) * (1 - c2)
                             + Math.floor((Number(ca.normalcritical_min) + Number(ca.normalcritical_max)) / 2) * c2;
-                        ca.dual_na_DPS = Math.floor(naExp * atkPerSec * 100) / 100;
+                        ca.dual_na_DPS = Math.floor(naExp * this.ApplyDoubleAttackInfo() * atkPerSec * 100) / 100;
                         ca.dual_total_DPS = Math.floor((ca.dual_na_DPS + ca.dual_DPS) * 100) / 100;
                         this.apiError.atk = false;
                         this.apiError.matk = false;
@@ -13262,12 +13478,153 @@
                         this.apiLoading.mixed = false;
                     }
                 }, 300),
-                ComputeATKDPS( Dmin, Dmax, DCmin, DCmax ){
-                    var _CRIRateN = this.clamp(100 - this.attritube['CRI'], 0, 100);
-                    var _CRIRate = 100-_CRIRateN;
-                    var _DPS = (Math.floor((Dmin+Dmax)/2)*_CRIRateN/100) + (Math.floor((DCmin+DCmax)/2)*_CRIRate/100);
-                    _DPS = Math.floor(_DPS * this.computeattribute.HitperSec * 100) / 100;
+                // doubleFactor：二刀連擊倍率 1 + p（只有普攻傳入；二刀與暴擊各自獨立判定，觸發時該下傷害 ×2）
+                // hitPerSec：每秒次數，省略時用技能的 HitperSec（詠唱+延遲 與 攻速間隔 取大）；普攻傳 AspdHitPerSec()
+                ComputeATKDPS( Dmin, Dmax, DCmin, DCmax, doubleFactor, hitPerSec, rate ){
+                    var _DPS = this.NormalAttackExpect(Dmin, Dmax, DCmin, DCmax, rate) * (doubleFactor || 1);
+                    _DPS = Math.floor(_DPS * (hitPerSec == null ? this.computeattribute.HitperSec : hitPerSec) * 100) / 100;
                     return _DPS;
+                },
+                // 只看攻速的每秒攻擊次數（普攻、魔力拳、二道聖光）：間隔 = (200 − ASPD) / 50，上限 7.14 次
+                AspdHitPerSec() {
+                    const delay = Math.floor((200 - Number(this.attritube.ASPD)) / 50 * 100) / 100;
+                    return delay > 0 ? Math.min(7.14, Math.floor(1 / delay * 100) / 100) : 0;
+                },
+                // 技能內建的暴擊率加成（只加在該技能的暴擊判定，不進面板 CRI、不影響普攻）
+                SkillCritBonus() {
+                    const id = this.normalizeSkillId(this.skill && this.skill.id);
+                    return ({ SN_SHARPSHOOTING: 50 })[id] || 0;
+                },
+                // 技能用的暴擊率（未封頂）= 面板 CRI + 技能內建加成。
+                // 面板 CRI 本身沒有上限、也已經扣過怪物 LUK × 0.2，所以這裡等同「(原始 CRI + 技能加成) − 怪物 LUK × 0.2」，
+                // 超過 100 的部分會先拿來抵銷怪物 LUK，最後才封頂
+                SkillCritRateRaw() {
+                    return Math.round(((Number(this.attritube['CRI']) || 0) + this.SkillCritBonus()) * 100) / 100;
+                },
+                // 實際機率：最後才夾在 0 ~ 100
+                SkillCritRate() {
+                    return this.clamp(this.SkillCritRateRaw(), 0, 100);
+                },
+                // 一下攻擊的暴擊加權平均：(1−c)·一般平均 + c·暴擊平均；rate 不給時用面板 CRI（普攻）
+                NormalAttackExpect(Dmin, Dmax, DCmin, DCmax, rate) {
+                    var _CRIRateN = this.clamp(100 - (rate == null ? this.attritube['CRI'] : rate), 0, 100);
+                    var _CRIRate = 100-_CRIRateN;
+                    return (Math.floor((Dmin+Dmax)/2)*_CRIRateN/100) + (Math.floor((DCmin+DCmax)/2)*_CRIRate/100);
+                },
+                // 二刀連擊（TF_DOUBLE，skid 48）的實際等級與機率：
+                //  - 裝備給的（EnableSkill(48, lv)，黑蛇卡、二道連擊石…）不限武器，多個來源取最高
+                //  - 被動（輔助技能「二刀連擊」有勾才算）沒有裝備給時只有短劍有效；有裝備給時不限武器，跟裝備等級取最高
+                //  - 每級 7%，只對普攻與魔力拳（取代普攻）有效，雙刀只有主手
+                DoubleAttackInfo() {
+                    const r = this.gameItemEnabled ? this.gameEquipResult : null;
+                    const src = ((r && r.grantedSkills) || []).filter(g => Number(g.skid) === 48);
+                    const eqLv = src.reduce((m, g) => Math.max(m, Number(g.lv) || 0), 0);
+                    // 被動等級：只看輔助技能「二刀連擊」有沒有勾（不讀技能樹配點，沒勾就不算被動）
+                    const pasLv = this.IsSupportActive('TF_DOUBLE') ? (Number(this.GetSupportSkill('TF_DOUBLE').lv) || 0) : 0;
+                    const dagger = !!(this.weapon && this.weapon.type && this.weapon.type.id === 'Daggers');
+                    const lv = this.clamp(eqLv > 0 ? Math.max(eqLv, pasLv) : (dagger ? pasLv : 0), 0, 10);
+                    let source = '';
+                    if (lv > 0) {
+                        const best = src.find(g => Number(g.lv) === lv);
+                        source = (pasLv === lv || !best) ? this.t('ui.panel.doubleattackpassive', '被動技能')
+                            : (best.source && best.source.kind === 'set' ? this.t('ui.gameitem.set', '套裝') + ' ' + best.source.itemId
+                                : this.gameItemName(best.source && best.source.itemId));
+                    }
+                    return { lv, rate: lv * 7, source };
+                },
+                // 套用二刀資訊到 computeattribute，回傳普攻用的倍率 1 + p
+                ApplyDoubleAttackInfo() {
+                    const info = this.DoubleAttackInfo();
+                    this.computeattribute.DoubleAttackLv = info.lv;
+                    this.computeattribute.DoubleAttackRate = info.rate;
+                    this.computeattribute.DoubleAttackSource = info.source;
+                    return 1 + info.rate / 100;
+                },
+                // 面板 tooltip：四種結果的機率與傷害（普攻 na：一般/暴擊 × 有無二刀；魔力拳 sf：不會暴擊）
+                DoubleAttackBreakdown(kind) {
+                    const ca = this.computeattribute;
+                    const p = ca.DoubleAttackRate / 100;
+                    const pct = (x) => Math.round(x * 10000) / 100;
+                    const L = (k, d) => this.t('ui.panel.' + k, d);
+                    if (kind === 'sf') {
+                        const m = Math.floor((Number(ca.matkmulti_min) + Number(ca.matkmulti_max)) / 2);
+                        return [
+                            { label: L('dbl_normal', '一般'), prob: pct(1 - p), dmg: m },
+                            { label: L('dbl_double', '二刀'), prob: pct(p), dmg: m * 2 },
+                        ];
+                    }
+                    const c = this.clamp(Number(this.attritube['CRI']) || 0, 0, 100) / 100;
+                    const n = Math.floor((Number(ca.normalattack_min) + Number(ca.normalattack_max)) / 2);
+                    const cr = Math.floor((Number(ca.normalcritical_min) + Number(ca.normalcritical_max)) / 2);
+                    return [
+                        { label: L('dbl_normal', '一般'), prob: pct((1 - c) * (1 - p)), dmg: n },
+                        { label: L('dbl_crit', '暴擊'), prob: pct(c * (1 - p)), dmg: cr },
+                        { label: L('dbl_double', '二刀'), prob: pct((1 - c) * p), dmg: n * 2 },
+                        { label: L('dbl_critdouble', '暴擊＋二刀'), prob: pct(c * p), dmg: cr * 2 },
+                    ];
+                },
+                // DPS 旁問號的說明：用目前的實際數字列出「每秒次數 / 每下期望 / DPS」怎麼來的
+                DpsExplain(kind) {
+                    const ca = this.computeattribute;
+                    const T = (k, d, ...a) => this.t('ui.dpsx.' + k, d).replace(/\{(\d)\}/g, (_, i) => a[i]);
+                    const n = (x) => this.currencystring(Math.round(Number(x) || 0));
+                    const f2 = (x) => (Math.round((Number(x) || 0) * 100) / 100).toString();
+                    const avg = (a, b) => Math.floor((Number(a) + Number(b)) / 2);
+                    const c = this.clamp(Number(this.attritube['CRI']) || 0, 0, 100);
+                    const p = Number(ca.DoubleAttackRate) || 0;
+                    const head = T('formula', 'DPS = 每下期望傷害 × 每秒攻擊次數');
+                    const nohit = T('nohit', '未計入命中率（假設每下都命中）');
+                    const aspdDelay = Math.floor((200 - Number(this.attritube.ASPD)) / 50 * 100) / 100;
+                    const aspdHits = this.AspdHitPerSec();
+                    const hitsAspd = (h) => T('hits_aspd', '每秒次數 = 1 ÷ 攻速間隔 {0} 秒 = {1} 次', f2(aspdDelay), f2(h));
+                    const hitsSkill = () => this.SkillUsesDoubleAttack()
+                        ? [hitsAspd(ca.HitperSec), T('spellfist', '魔力拳施放後由普攻觸發，不看詠唱/延遲，只看攻速')]
+                        : [T('hits_skill', '每秒次數 = 1 ÷ max(詠唱 {0} + 延遲 {1}, 攻速間隔 {2}) 秒 = {3} 次',
+                            f2(ca.CastTime), f2(ca.DelayTime), f2(ca.AspdDelay), f2(ca.HitperSec))];
+                    const critLine = (N, C, r = c) => T('exp_crit', '暴擊加權：(1 − {0}%) × {1} + {0}% × {2} = {3}',
+                        f2(r), n(N), n(C), n((N * (100 - r) + C * r) / 100));
+                    const dblLine = (v) => T('exp_double', '二刀連擊 {0}%：× (1 + {0}%) = {1}', p, n(v));
+                    let hits = [], exp = [], perHit = 0, hps = 0, dps = 0;
+                    if (kind === 'na') {
+                        const N = avg(ca.normalattack_min, ca.normalattack_max), C = avg(ca.normalcritical_min, ca.normalcritical_max);
+                        hits = [hitsAspd(aspdHits), T('hits_na', '普攻只看攻速，不看技能詠唱/延遲')];
+                        exp = [critLine(N, C)];
+                        perHit = (N * (100 - c) + C * c) / 100;
+                        if (p > 0) { perHit *= 1 + p / 100; exp.push(dblLine(perHit)); }
+                        hps = aspdHits; dps = ca.normalattack_DPS;
+                    } else if (kind === 'atk') {
+                        const N = avg(ca.SkillDamage_min, ca.SkillDamage_max), C = avg(ca.SkillDamageCRI_min, ca.SkillDamageCRI_max);
+                        hits = hitsSkill();
+                        const sc = this.SkillCritRate();
+                        if (this.skill.critical) { exp = [critLine(N, C, sc)]; perHit = (N * (100 - sc) + C * sc) / 100; }
+                        else { exp = [T('exp_nocrit', '平均傷害 {0}（此技能不會暴擊）', n(N))]; perHit = N; }
+                        hps = ca.HitperSec; dps = ca.atkmulti_DPS;
+                    } else if (kind === 'matk' || kind === 'mixed') {
+                        const M = avg(ca.matkmulti_min, ca.matkmulti_max);
+                        hits = hitsSkill();
+                        exp = [kind === 'matk' ? T('exp_magic', '平均傷害 {0}（魔法不會暴擊）', n(M)) : T('exp_avg', '平均傷害 {0}', n(M))];
+                        perHit = M;
+                        if (this.SkillUsesDoubleAttack() && p > 0) { perHit = M * (1 + p / 100); exp.push(dblLine(perHit)); }
+                        hps = ca.HitperSec; dps = ca.matkmulti_DPS;
+                    } else if (kind === 'dragon' || kind === 'falcon') {
+                        perHit = kind === 'dragon' ? ca.DragonBreathDMG : ca.FalconDMG;
+                        hits = hitsSkill();
+                        exp = [T('exp_fixed', '每下傷害 {0}', n(perHit))];
+                        hps = ca.HitperSec; dps = kind === 'dragon' ? ca.DragonBreathDMG_DPS : ca.FalconDMG_DPS;
+                    } else if (kind === 'dual') {
+                        return [head, hitsAspd(ca.dual_hitpersec), T('hits_dual', '每次普攻都有機率觸發，只看攻速'),
+                            T('exp_dual', '每下期望 = 物理平均(可暴擊時依暴擊率加權) + 魔法平均 {0} × 觸發率 {1}%',
+                                n(avg(ca.matkmulti_min, ca.matkmulti_max)), f2(ca.dual_rate)),
+                            T('result_only', 'DPS = {0}', n(ca.dual_DPS)), nohit];
+                    } else if (kind === 'dualtotal') {
+                        return [T('dualtotal', '普攻 DPS {0}（含暴擊/二刀）+ 二道聖光 DPS {1} = {2}',
+                            n(ca.dual_na_DPS), n(ca.dual_DPS), n(ca.dual_total_DPS)), nohit];
+                    }
+                    return [head, ...hits, ...exp, T('result', 'DPS = {0} × {1} = {2}', n(perHit), f2(hps), n(dps)), nohit];
+                },
+                // 目前技能吃二刀嗎（魔力拳是取代普攻）
+                SkillUsesDoubleAttack() {
+                    return this.normalizeSkillId(this.skill && this.skill.id) === 'SO_SPELLFIST';
                 },
                 MulOper(value, percent) {
                     var _S = Math.round(value * (Number(percent) * 100));
@@ -13279,6 +13636,11 @@
                 },
                 ComputeMATKDPS( Dmin, Dmax){
                     var _DPS = Math.floor((Dmin+Dmax)/2);
+                    // 魔力拳：魔法傷害不會暴擊，二刀觸發時 ×2 → 期望 = 平均 × (1 + p)
+                    if (this.SkillUsesDoubleAttack()) {
+                        _DPS = _DPS * this.ApplyDoubleAttackInfo();
+                        this.computeattribute.matk_double_exp = Math.floor(_DPS * 100) / 100;
+                    }
                     _DPS = Math.floor(_DPS * this.computeattribute.HitperSec * 100) / 100;
                     return _DPS;
                 },
@@ -13621,6 +13983,27 @@
                 // 安全版的公式求值，取代 eval(this.SkillFormulaReplace(f))。contextOverride 用來處理
                 // 少數需要暫時覆寫某個關鍵字數值的情境（例如 BLV<100 時的特殊規則）。
                 // 出錯時回傳 0（原本 eval 出錯時外層多半也是 catch 後當作沒算出來，行為一致）。
+                // 技能傷害列要顯示的資料（見 #tpl-skill-dmg-rows）。
+                // worker 回的 SkillDamage / matkmulti 是總傷 = 單下 × 段數（虛段是總傷先除段數取整再乘回），
+                // 所以單下一律用「總傷 ÷ 段數」反推。只有物理且勾了「技能可暴擊」才有暴擊欄。
+                SkillDmgView(kind) {
+                    const ca = this.computeattribute;
+                    const raw = Number(this.EvalFormula(this.skill.hitnumber)) || 1;
+                    const n = Math.abs(raw);
+                    const mk = (a, b) => {
+                        const mn = Number(a) || 0, mx = Number(b) || 0, avg = (mn + mx) / 2;
+                        return { min: mn, max: mx, avg, hmin: mn / n, hmax: mx / n, havg: avg / n };
+                    };
+                    const normal = kind === 'atk' ? mk(ca.SkillDamage_min, ca.SkillDamage_max) : mk(ca.matkmulti_min, ca.matkmulti_max);
+                    const canCrit = kind === 'atk' && !!this.skill.critical;
+                    let crit = null, rate = 0, expect = normal.avg;
+                    if (canCrit) {
+                        crit = mk(ca.SkillDamageCRI_min, ca.SkillDamageCRI_max);
+                        rate = this.SkillCritRate();
+                        expect = normal.avg * (1 - rate / 100) + crit.avg * rate / 100;
+                    }
+                    return { n, virtual: raw < 0, multi: n !== 1, canCrit, rate, rawRate: canCrit ? this.SkillCritRateRaw() : 0, critBonus: canCrit ? this.SkillCritBonus() : 0, normal, crit, expect };
+                },
                 EvalFormula(formula, contextOverride) {
                     try {
                         var ctx = this.getFormulaContext();
@@ -14351,9 +14734,6 @@
                     if (this.IsSupportActive('RA_RESEARCHTRAP')){
                         this.status_add.INT += 10;
                         this.attritube['SP'] += 400;
-                    }
-                    if (this.skill.id == 'SN_SHARPSHOOTING'){
-                        this.attritube['CRI'] += 45;
                     }
                     // 練習舞蹈
                     if (this.IsSupportActive('BA_MUSICALLESSON')){
@@ -16347,6 +16727,7 @@
                                 gameItem: GameEquip.normalizeGameItem(this.StoreDB_Equip[_dbidx].equip.gameItem),
                             })
                         this.lastGameWeaponSig = '';
+                        this.gameWeaponHands = null;
                         this.CombineEquipsAttribute();
                         this.requestGameEquip();
                     }
@@ -16786,6 +17167,10 @@
                 // 對應的傷害計算分支，走跟「技能設定」清單點選同一套流程（onLoadSkillDefault）。
                 // 使用者有可能還沒在主畫面選職業就直接開技能樹操作，或是選的職業跟技能樹目前這頁
                 // 不一樣，所以套用技能前先確保職業（status.classid）跟技能樹頁面一致，職業要先套用。
+                // 技能樹配點改變：裝備腳本（GetSkillLevel，例如 ★★拳刃-滅 的二刀條件）會用到，連點時合併成一次重算
+                onSkillTreeLevelsChange: _.debounce(function () {
+                    if (this.status && this.status.classid) this.onOption();
+                }, 400),
                 onSkillTreeSelectMainSkill(payload) {
                     var skillId = payload && payload.skillId;
                     var finalClass = payload && payload.finalClass;
@@ -16939,7 +17324,7 @@
                         ca: this.computeattribute,
                         hit: this.EvalFormula(this.skill.hitnumber),
                         critical: this.skill.critical,
-                        cri: this.attritube['CRI'],
+                        cri: this.SkillCritRate(),
                         aspd: this.attritube['ASPD'],
                         skillId: this.skill.id,
                     });
@@ -17154,6 +17539,7 @@
                     this.gameAmmo = AllsetObject.GameAmmo && AllsetObject.GameAmmo.id ? { id: Number(AllsetObject.GameAmmo.id) } : null;
                     this.lastGameEquipSig = '';
                     this.lastGameWeaponSig = '';
+                    this.gameWeaponHands = null;   // 剛載入的武器欄位不是「上一次遊戲道具帶入的」，不可被 releaseGameWeapons 清掉
                     this.weapon = _.cloneDeep(AllsetObject.Weapon);
                     if (this.weapon == null) this.weapon = _.cloneDeep(this.weapon_init);
                     this.subweapon = _.cloneDeep(AllsetObject.SubWeapon);
@@ -19023,6 +19409,31 @@
                 gameShowGrade() {
                     return this.gameEquipVersion === 'twro';
                 },
+                // 多部位頭飾（例如頭上+頭中）佔用的其他部位：{ 被佔部位 index: 擁有者部位 index }。
+                // 由上往下看（頭上→頭中→頭下、服飾同理），自己已被佔用的部位不能再佔別人
+                occupiedParts() {
+                    const out = {};
+                    if (!this.gameItemEnabled || !this.gameItemNames || !this.gameItemNames.length) return out;
+                    const slotToPart = {};
+                    Object.keys(GameEquip.PART_GAME_SLOT).forEach(k => { slotToPart[GameEquip.PART_GAME_SLOT[k]] = Number(k); });
+                    const slotsOf = id => { const it = this.gameItemSlotMap.get(Number(id)); return it ? it[2] : null; };
+                    [2, 3, 4, 11, 33, 34].forEach(pi => {
+                        if (out[pi] !== undefined) return;
+                        const g = this.equipspartlist[pi] && this.equipspartlist[pi].gameItem;
+                        if (!g || !g.id) return;
+                        const occ = GameEquip.occupySlots(slotsOf(g.id));
+                        if (!occ || !occ.includes(this.partGameSlot(pi))) return;
+                        occ.forEach(sl => { const p = slotToPart[sl]; if (p !== undefined && p !== pi && out[p] === undefined) out[p] = pi; });
+                    });
+                    return out;
+                },
+                gameItemSlotMap() {
+                    return new Map((this.gameItemNames || []).map(x => [x[0], x]));
+                },
+                // 主手是雙手武器（弓、拳刃、雙手劍…）→ 副手被佔用
+                isTwoHandOccupied() {
+                    return !!(this.weapon && this.weapon.type && this.weapon.type.isTwohand);
+                },
                 gameItemEnabled() {
                     return GameEquip.GAME_ITEM_VERSIONS.includes(this.gameEquipVersion);
                 },
@@ -19168,7 +19579,7 @@
                 },
                 radialJumpInner() {
                     const acc = { acc1: this.t('ui.radial.accr', '飾品右'), acc2: this.t('ui.radial.accl', '飾品左') };
-                    const part = i => { const p = this.equipspartlist[i]; return { id: p.id, label: acc[p.id] || this.t(p.id, p.label), sub: this.radialPartSub(i) }; };
+                    const part = i => { const p = this.equipspartlist[i]; return { id: p.id, label: acc[p.id] || this.t(p.id, p.label), sub: this.radialPartSub(i), slots: this.radialPartSlots(i) }; };
                     const top = this.gameItemEnabled ? [{ id: 'gamesets', label: this.t('ui.gameitem.setarea', '套裝效果'), span: 2 }] : [null, null];
                     return [...top,
                         part(3), part(5), part(1), part(7), part(9),
@@ -19176,7 +19587,7 @@
                         part(8), part(6), part(0), part(4), part(2)];
                 },
                 radialJumpOuter() {
-                    const part = i => ({ id: this.equipspartlist[i].id, label: this.t(this.equipspartlist[i].id, this.equipspartlist[i].label), sub: this.radialPartSub(i) });
+                    const part = i => ({ id: this.equipspartlist[i].id, label: this.t(this.equipspartlist[i].id, this.equipspartlist[i].label), sub: this.radialPartSub(i), slots: this.radialPartSlots(i) });
                     // 正上方兩格是「詳細」區（radialDetail），不放部位
                     return [null, null,
                         part(33), part(10), part(38), part(37), part(40),

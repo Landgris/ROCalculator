@@ -19,10 +19,12 @@
     const MOVE_CANCEL_PX = 8;
     const ARM_PX = 10;
     const R_CENTER = 50;     // 中心取消區半徑
-    const R_INNER = 165;     // 內圈外緣（14 等份，比 10 等份時加大）
-    const R_OUTER = 262;     // 外圈外緣
-    const R_EXTRA = 334;     // 第三圈外緣
-    const SUB_PX = 10.5;     // 裝備名稱小字的字寬
+    // 一般版：格子夠大，裝備名稱底下列出 1~4 洞的物品；畫面太小（手機）改用精簡版，只顯示裝備名稱
+    const GEO_FULL = { inner: 285, outer: 420, extra: 492 };
+    const GEO_COMPACT = { inner: 165, outer: 262, extra: 334 };
+    const FULL_MIN_SCALE = 0.7; // 一般版要縮得比這個小才放得下時，改用精簡版
+    const LABEL_LINE = 15, SUB_LINE = 14, SLOT_LINE = 12; // 各種文字的行高
+    const LABEL_PX = 13, SUB_PX = 10.5, SLOT_PX = 10;       // 各種文字的字寬
     const RING_GAP = 8;     // 圈與圈之間的縫
     const GAP_DEG = 2.4;     // 區塊之間的縫
     const MAX_SCALE = 1.3;   // 畫面夠大時放大 30%；畫面不夠時依視窗縮小到放得下
@@ -48,23 +50,56 @@
         return out;
     }
 
+    function textUnits(str) {
+        let w = 0;
+        for (const ch of str) w += /[⺀-￯]/.test(ch) ? 1 : 0.55;
+        return w;
+    }
+
     function wedgePath(r0, r1, a0, a1) {
         const [x0, y0] = pt(r1, a0), [x1, y1] = pt(r1, a1), [x2, y2] = pt(r0, a1), [x3, y3] = pt(r0, a0);
         const large = a1 - a0 > 180 ? 1 : 0;
         return `M${x0} ${y0} A${r1} ${r1} 0 ${large} 1 ${x1} ${y1} L${x2} ${y2} A${r0} ${r0} 0 ${large} 0 ${x3} ${y3} Z`;
     }
 
-    // 一圈的區塊：start = 第一格的起始角度，span = 這一圈佔的角度
-    // 文字水平可用寬度：上下方的格子受弧長限制，左右兩側的格子受圈的厚度限制
-    function textRoom(r0, r1, mid, step) {
-        const arc = 2 * Math.PI * ((r0 + r1) / 2) * step / 360, depth = r1 - r0;
-        const a = rad(mid) + Math.PI / 2; // 0 = 正上方
-        return Math.max(arc * Math.abs(Math.cos(a)) + depth * Math.abs(Math.sin(a)), 40) - 10;
+    // 區塊在高度 y 這一行的可用範圍（水平線切過區塊的左右邊界，從 cx 往兩邊找），回傳 { x: 中點, width }
+    function lineRoom(r0, r1, mid, half, cx, y, h) {
+        const inside = (x, yy) => {
+            const r = Math.hypot(x, yy);
+            if (r < r0 || r > r1) return false;
+            let d = (Math.atan2(yy, x) * 180 / Math.PI + 90 - mid) % 360;
+            if (d > 180) d -= 360; else if (d < -180) d += 360;
+            return Math.abs(d) <= half;
+        };
+        const ok = (x) => inside(x, y - h / 2) && inside(x, y + h / 2);
+        if (!ok(cx)) return { x: cx, width: 40 };
+        let a = cx, b = cx;
+        while (ok(a - 2)) a -= 2;
+        while (ok(b + 2)) b += 2;
+        return { x: (a + b) / 2, width: Math.max(b - a - 6, 40) };
+    }
+
+    // 一格裡的文字：部位、裝備名稱、各洞物品，由上往下排
+    function wedgeLines(it, r0, r1, mid, half, cx, cy, showSlots) {
+        const rows = [{ text: it.label, cls: '', lh: LABEL_LINE, px: LABEL_PX, keep: true }];
+        if (it.sub) rows.push({ text: it.sub, cls: 'rj-sub', lh: SUB_LINE, px: SUB_PX });
+        if (showSlots) (it.slots || []).forEach(s => rows.push({ text: s, cls: 'rj-slot', lh: SLOT_LINE, px: SLOT_PX }));
+        let y = cy - rows.reduce((n, r) => n + r.lh, 0) / 2;
+        return rows.map(r => {
+            const ly = y + r.lh / 2;
+            y += r.lh;
+            if (r.keep && rows.length === 1) return { text: r.text, cls: r.cls, x: cx, y: ly };
+            const room = lineRoom(r0, r1, mid, half, cx, ly, r.px * 0.8);
+            const text = r.keep ? r.text : fitText(r.text, room.width / r.px);
+            // 盡量對齊格子中心，放不下才往有空間的那邊移，免得每一行左右歪來歪去
+            const slack = Math.max(0, (room.width - textUnits(text) * r.px) / 2);
+            return { text, cls: r.cls, x: Math.max(room.x - slack, Math.min(room.x + slack, cx)), y: ly };
+        });
     }
 
     // 一圈的區塊：start = 第一格的起始角度，span = 這一圈佔的角度。
     // 項目可帶 span: n 佔 n 格（例：套裝效果一次佔兩格）；null = 留空一格
-    function ringLayout(items, r0, r1, start, span) {
+    function ringLayout(items, r0, r1, start, span, showSlots) {
         const slots = items.reduce((n, it) => n + ((it && it.span) || 1), 0);
         if (!slots) return { start, span, step: 0, wedges: [], slotMap: [] };
         const step = span / slots;
@@ -74,11 +109,10 @@
             const n = (it && it.span) || 1;
             const a0 = start + at * step + GAP_DEG / 2, a1 = start + (at + n) * step - GAP_DEG / 2;
             const mid = start + (at + n / 2) * step;
-            const [lx, ly] = pt(r0 + (r1 - r0) * 0.56, mid); // 文字稍微偏外側：越外面弧越寬
-            const subUnits = textRoom(r0, r1, mid, step * n) / SUB_PX;
+            const [lx, ly] = pt(r0 + (r1 - r0) * (showSlots && r0 < 100 ? 0.65 : 0.56), mid); // 文字稍微偏外側：越外面弧越寬（內圈要放洞的物品，再往外一點）
             const w = { key: (it && it.id) || ('empty-' + i), id: it ? it.id : null, label: it ? it.label : '', empty: !it,
-                sub: it ? fitText(it.sub, subUnits) : '', full: it && it.sub ? it.sub : '',
-                path: wedgePath(r0, r1, a0, a1), lx, ly };
+                lines: it ? wedgeLines(it, r0, r1, mid, (a1 - a0) / 2, lx, ly, showSlots) : [],
+                path: wedgePath(r0, r1, a0, a1) };
             wedges.push(w);
             for (let k = 0; k < n; k++) slotMap.push(w);
             at += n;
@@ -98,13 +132,14 @@
             t: { type: Function, required: true },
         },
         data() {
-            return { open: false, cx: 0, cy: 0, hover: null, armed: false, scale: 1 };
+            return { open: false, cx: 0, cy: 0, hover: null, armed: false, scale: 1, compact: false };
         },
         computed: {
+            geo() { return this.compact ? GEO_COMPACT : GEO_FULL; },
             // 整圈的第一格置中在正上方
-            innerRing() { const s = 360 / Math.max(this.inner.reduce((n, it) => n + ((it && it.span) || 1), 0), 1); return ringLayout(this.inner, R_CENTER + RING_GAP, R_INNER, -s * this.startSteps, 360); },
-            outerRing() { const s = 360 / Math.max(this.outer.reduce((n, it) => n + ((it && it.span) || 1), 0), 1); return ringLayout(this.outer, R_INNER + RING_GAP, R_OUTER, -s * this.startSteps, 360); },
-            extraRing() { return ringLayout(this.extra, R_OUTER + RING_GAP, R_EXTRA, EXTRA_START, EXTRA_SPAN); },
+            innerRing() { const s = 360 / Math.max(this.inner.reduce((n, it) => n + ((it && it.span) || 1), 0), 1); return ringLayout(this.inner, R_CENTER + RING_GAP, this.geo.inner, -s * this.startSteps, 360, !this.compact); },
+            outerRing() { const s = 360 / Math.max(this.outer.reduce((n, it) => n + ((it && it.span) || 1), 0), 1); return ringLayout(this.outer, this.geo.inner + RING_GAP, this.geo.outer, -s * this.startSteps, 360, !this.compact); },
+            extraRing() { return ringLayout(this.extra, this.geo.outer + RING_GAP, this.geo.extra, EXTRA_START, EXTRA_SPAN, !this.compact); },
             hoverLabel() {
                 const all = [...this.innerRing.wedges, ...this.outerRing.wedges, ...this.extraRing.wedges];
                 const w = all.find(x => x.id && x.id === this.hover);
@@ -114,15 +149,16 @@
             detailBox() {
                 if (!this.detail) return null;
                 const step = 360 / Math.max(this.outer.length, 1);
-                const r0 = R_INNER + RING_GAP, r1 = R_OUTER;
+                const r0 = this.geo.inner + RING_GAP, r1 = this.geo.outer;
                 const info = this.hover ? this.detail(this.hover) : null;
-                const LINE = 15, MAX = 5;
+                const LINE = 15, MAX = this.compact ? 5 : 8;
+                const wide = this.compact ? 0 : 8; // 一般版的詳細區比較寬
                 const out = [];
                 if (info) {
-                    out.push({ text: fitText(info.title, 13), kind: 'title' });
+                    out.push({ text: fitText(info.title, 13 + wide), kind: 'title' });
                     const rest = info.lines || [];
                     const room = MAX - 1;
-                    rest.slice(0, rest.length > room ? room - 1 : room).forEach(l => out.push({ text: fitText(l.text, 14), kind: l.kind }));
+                    rest.slice(0, rest.length > room ? room - 1 : room).forEach(l => out.push({ text: fitText(l.text, 14 + wide), kind: l.kind }));
                     if (rest.length > room) out.push({ text: '… +' + (rest.length - room + 1), kind: 'note' });
                 } else {
                     out.push({ text: this.t('ui.radial.detailhint', '移到部位上查看詳細'), kind: 'hint' });
@@ -135,7 +171,7 @@
                 const tag = (ws, ring, ringClass) => ws.filter(w => !w.empty).map(w => Object.assign({ ring, ringClass }, w));
                 return [...tag(this.extraRing.wedges, 'e', 'rj-extra'), ...tag(this.outerRing.wedges, 'o', 'rj-outer'), ...tag(this.innerRing.wedges, 'i', '')];
             },
-            size() { return (this.extra.length ? R_EXTRA : R_OUTER) * 2 + 8; },
+            size() { return (this.extra.length ? this.geo.extra : this.geo.outer) * 2 + 8; },
         },
         mounted() {
             this._onDown = (e) => this.onDown(e);
@@ -166,11 +202,12 @@
                 this.cleanupPending();
                 // 左、上、下只需容納外圈；右側要容納第三圈（第三圈在右側 ±45°，垂直方向不會超出外圈）
                 // 依目前視窗大小決定縮放：最多放大 MAX_SCALE，放不下就縮到剛好放得下
-                const rRight = this.extra.length ? R_EXTRA : R_OUTER;
-                const fitW = (window.innerWidth - EDGE * 2) / (R_OUTER + rRight);
-                const fitH = (window.innerHeight - EDGE * 2) / (R_OUTER * 2);
-                const k = this.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, fitW, fitH));
-                const mx = R_OUTER * k + EDGE, mr = rRight * k + EDGE, my = R_OUTER * k + EDGE;
+                const fitOf = (g) => Math.min((window.innerWidth - EDGE * 2) / (g.outer + (this.extra.length ? g.extra : g.outer)),
+                    (window.innerHeight - EDGE * 2) / (g.outer * 2));
+                this.compact = fitOf(GEO_FULL) < FULL_MIN_SCALE;
+                const geo = this.geo, rRight = this.extra.length ? geo.extra : geo.outer;
+                const k = this.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, fitOf(geo)));
+                const mx = this.geo.outer * k + EDGE, mr = rRight * k + EDGE, my = this.geo.outer * k + EDGE;
                 this.cx = Math.min(Math.max(x, mx), window.innerWidth - mr);
                 this.cy = Math.min(Math.max(y, my), window.innerHeight - my);
                 this.hover = null;
@@ -210,9 +247,9 @@
                 if (dist < R_CENTER) { this.hover = null; return; }
                 let deg = Math.atan2(dy, dx) * 180 / Math.PI + 90;
                 if (deg < 0) deg += 360;
-                if (dist <= R_INNER) { this.hover = this.pick(this.innerRing, deg); return; }
+                if (dist <= this.geo.inner) { this.hover = this.pick(this.innerRing, deg); return; }
                 // 外圈：先看第三圈的角度範圍（游標拉到更外面也算），不在範圍內才算外圈
-                if (dist > R_OUTER) {
+                if (dist > this.geo.outer) {
                     const e = this.pick(this.extraRing, deg);
                     if (e) { this.hover = e; return; }
                 }
@@ -260,8 +297,7 @@
     <g v-for="w in outerRing.wedges" v-if="!w.empty" :key="'o' + w.key" class="rj-wedge rj-outer" :class="{ 'rj-hover': w.id && hover === w.id }"><path :d="w.path"></path></g>
     <g v-for="w in innerRing.wedges" v-if="!w.empty" :key="'i' + w.key" class="rj-wedge" :class="{ 'rj-hover': w.id && hover === w.id }"><path :d="w.path"></path></g>
     <g v-for="w in labelWedges" :key="'t' + w.ring + w.key" class="rj-wedge rj-label" :class="[w.ringClass, { 'rj-hover': w.id && hover === w.id }]">
-      <text :x="w.lx" :y="w.sub ? w.ly - 7 : w.ly" text-anchor="middle" dominant-baseline="central">{{ w.label }}</text>
-      <text v-if="w.sub" class="rj-sub" :x="w.lx" :y="w.ly + 9" text-anchor="middle" dominant-baseline="central">{{ w.sub }}</text>
+      <text v-for="(l, i) in w.lines" :key="i" :class="l.cls" :x="l.x" :y="l.y" text-anchor="middle" dominant-baseline="central">{{ l.text }}</text>
     </g>
     <g v-if="detailBox" class="rj-detail">
       <path :d="detailBox.path"></path>

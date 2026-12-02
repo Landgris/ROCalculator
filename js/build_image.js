@@ -20,6 +20,9 @@
         gold: '#f4b840', blue: '#7cc4ff', purple: '#c49cff', green: '#6fd08c', red: '#ff7b7b', tag: '#262b36',
     };
 
+    // 攻擊屬性文字色：同 css/styles.css 的 .elem-N（改色時兩邊一起改），無屬性 = 白
+    var ELEM = ['#ffffff', '#e5533d', '#3a86d6', '#2fae8a', '#b07a3a', '#8f4fc9', '#d9a400', '#5b4a8a', '#3fb6c9', '#6f7f5f'];
+
     function font(size, bold) { return (bold ? 'bold ' : '') + size + 'px ' + FONT; }
     function fmt(v) { return Math.round(Number(v) || 0).toLocaleString('en-US'); }
 
@@ -83,7 +86,6 @@
         var head = [d.title, d.watermark].filter(function (x) { return x; }).join(' - ');
         var lvText = 'Base Lv ' + d.lv + ' / Job Lv ' + d.jlv;
         // 技能行：技能 Lv · 攻擊屬性；敵人行：名稱 ｜ 屬性 Lv ｜ 種族 ｜ 體型 ｜ 階級 ｜ DEF ｜ MDEF
-        var skill = [d.skillLine, d.attackElement].filter(function (x) { return x; }).join('  ·  ');
         var enemy = (d.enemyInfo || []).filter(function (x) { return x; });
         var h = (head ? 124 : 92) + (enemy.length ? 28 : 0);
         if (!draw) return y + h;
@@ -122,7 +124,13 @@
         ctx.font = font(18);
         ctx.fillStyle = C.sub;
         var sy = y + h - 18 - (enemy.length ? 28 : 0);
-        ctx.fillText(fitText(ctx, skill, W - PAD * 2), PAD, sy);
+        var lead = (d.skillLine || '') + (d.skillLine && d.attackElement ? '  ·  ' : '');
+        ctx.fillText(fitText(ctx, lead, W - PAD * 2), PAD, sy);
+        if (d.attackElement) {
+            var lx = PAD + ctx.measureText(lead).width;
+            ctx.fillStyle = ELEM[d.attackElementId] || ELEM[0];
+            ctx.fillText(fitText(ctx, d.attackElement, W - PAD - lx), lx, sy);
+        }
         if (enemy.length) {
             // 敵人名稱亮一點，其餘欄位用分隔線隔開
             ctx.font = font(16, true);
@@ -313,10 +321,10 @@
     }
 
     // 面板：非 0 項。跟裝備並排時單欄由上而下；單獨一列時分 3 欄
-    function drawPanel(ctx, draw, d, x, y, w, cols, minH) {
+    function drawPanel(ctx, draw, d, x, y, w, cols, minH, rows, title) {
         var colW = (w - 32) / cols;
         var items = [];
-        d.panel.forEach(function (r) {
+        rows.forEach(function (r) {
             if (r.header) { items.push({ label: r.label, value: '', header: true }); return; }
             items.push({ label: r.label, value: r.value });
             (r.subs || []).forEach(function (s) { items.push({ label: '', value: s, sub: true }); });
@@ -337,7 +345,7 @@
         });
         var colH = colsCells.map(function (cc) { return cc.reduce(function (a, c) { return a + c.h; }, 0); });
         var h = Math.max(50 + Math.max.apply(null, colH.concat([24])) + 12, minH || 0);
-        var cy = card(ctx, draw, x, y, w, h, d.labels.panel);
+        var cy = card(ctx, draw, x, y, w, h, title);
         if (!draw) return y + h;
         ctx.textBaseline = 'middle';
         if (!cells.length) {
@@ -435,7 +443,7 @@
         return y + maxH + GAP;
     }
 
-    // 版面：標題 → 傷害 → [素質 | BUFF | 消耗品] → [裝備 | 面板(單欄)] → 頁尾
+    // 版面：標題 → 傷害 → [素質 | BUFF | 消耗品] → [裝備 | 面板(單欄) | 生存(單欄)] → 頁尾
     function layout(ctx, draw, d, opt) {
         var y = PAD - 8;
         y = drawHeader(ctx, draw, d, y);
@@ -450,8 +458,11 @@
         y = row(ctx, draw, r2, y);
 
         var r3 = [];
-        if (opt.equip) r3.push({ w: (opt.panel ? 600 : 0), fn: function (c, dr, x, yy, w, mh) { return drawEquip(c, dr, d, x, yy, w, mh); } });
-        if (opt.panel) r3.push({ fn: function (c, dr, x, yy, w, mh) { return drawPanel(c, dr, d, x, yy, w, opt.equip ? 1 : 3, mh); } });
+        // 三欄：裝備 480、面板（剩下的寬度）、生存 236
+        var surv = opt.panel && d.survival && d.survival.length;
+        if (opt.equip) r3.push({ w: (opt.panel ? (surv ? 480 : 600) : 0), fn: function (c, dr, x, yy, w, mh) { return drawEquip(c, dr, d, x, yy, w, mh); } });
+        if (opt.panel) r3.push({ fn: function (c, dr, x, yy, w, mh) { return drawPanel(c, dr, d, x, yy, w, opt.equip ? 1 : 3, mh, d.panel, d.labels.panel); } });
+        if (surv) r3.push({ w: 236, fn: function (c, dr, x, yy, w, mh) { return drawPanel(c, dr, d, x, yy, w, 1, mh, d.survival, d.labels.survival); } });
         y = row(ctx, draw, r3, y);
 
         return drawFooter(ctx, draw, d, y - GAP + 4);

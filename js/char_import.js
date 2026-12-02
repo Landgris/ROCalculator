@@ -435,7 +435,6 @@
                     const part = vm.equipspartlist[r.pi];
                     const grade = GameEquip.itemHasGrade(vm.gameItemNames, r.id) ? r.grade : 0;
                     vm.$set(part, 'gameItem', GameEquip.normalizeGameItem({ id: r.id, refine: r.ref, grade, slots: r.slots }));
-                    part.equipname = vm.gameItemName(r.id);
                     const rows = r.opts.filter(o => o.eff).map(o => ({
                         EffectNumber: o.eff.value, EffectType: { id: o.eff.id }, Enable: true,
                         targetId: vm.normalizeTargetId(o.eff.targetId), imported: true,

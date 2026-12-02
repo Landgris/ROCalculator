@@ -414,6 +414,17 @@ ui.panel.skilltotaldmg,技能總傷害,Total Skill DMG,DMG total de habilidad,Ge
 ui.panel.skilltotaldmgavg,技能總傷害(平均),Total Skill DMG (Avg),DMG total de habilidad (prom.),Gesamt-Skill-DMG (Ø),DMG สกิลรวม (เฉลี่ย),DMG total de compétence (moy.)
 ui.panel.skillcritdmg,技能暴擊傷害,Skill Crit DMG,DMG crítico de habilidad,Skill-Krit-DMG,DMG คริติคอลสกิล,DMG critique de compétence
 ui.panel.skillcritdmgavg,技能暴擊傷害(平均),Skill Crit DMG (Avg),DMG crítico de habilidad (prom.),Skill-Krit-DMG (Ø),DMG คริติคอลสกิล (เฉลี่ย),DMG critique de compétence (moy.)
+ui.panel.dmgnormal,一般,Normal,Normal,Normal,ปกติ,Normal
+ui.panel.dmgcrit,暴擊,Crit,Crítico,Krit,คริติคอล,Critique
+ui.panel.alwayscrit,必定暴擊,Always crit,Crítico garantizado,Immer Krit,คริติคอลแน่นอน,Critique garanti
+ui.panel.skillcritbonus,含技能暴擊率 +{n}%,Incl. skill crit +{n}%,Incl. crít. de habilidad +{n}%,Inkl. Skill-Krit +{n}%,รวมคริสกิล +{n}%,Crit. de compétence +{n}% inclus
+ui.panel.critraw,合計 {n}%,Total {n}%,Total {n}%,Gesamt {n}%,รวม {n}%,Total {n}%
+"ui.panel.critraw_tip","面板暴擊率（已扣怪物 LUK）+ 技能加成的合計，超過 100% 的部分不會再增加傷害","Panel crit (after target LUK) + skill bonus; anything above 100% adds no more damage","Crít. del panel (tras LUK del objetivo) + bono de habilidad; lo que pase de 100% no añade daño","Panel-Krit (nach Ziel-LUK) + Skill-Bonus; alles über 100% bringt keinen weiteren Schaden","คริบนพาเนล (หลังหัก LUK ศัตรู) + โบนัสสกิล ส่วนที่เกิน 100% ไม่เพิ่มดาเมจ","Crit. du panneau (après LUK de la cible) + bonus de compétence ; au-delà de 100 % rien n’est ajouté"
+ui.panel.skillexpdmg,期望傷害(含暴擊),Expected DMG (w/ crit),DMG esperado (con crít.),Erwarteter DMG (inkl. Krit),DMG คาดหวัง (รวมคริ),DMG attendu (avec crit.)
+"ui.panel.skillexpdmg_tip","依暴擊率加權：一般 × (1 − 暴擊率) + 暴擊 × 暴擊率；技能DPS 用這個數字","Weighted by crit rate: Normal × (1 − crit%) + Crit × crit%; Skill DPS uses this value","Ponderado por prob. de crítico: Normal × (1 − crít.%) + Crítico × crít.%; el DPS de habilidad usa este valor","Nach Krit-Rate gewichtet: Normal × (1 − Krit%) + Krit × Krit%; Skill-DPS nutzt diesen Wert","ถ่วงตามอัตราคริ: ปกติ × (1 − คริ%) + คริ × คริ%; DPS สกิลใช้ค่านี้","Pondéré par le taux critique : Normal × (1 − crit.%) + Critique × crit.% ; le DPS de compétence utilise cette valeur"
+ui.panel.hitcount,{n} 段,{n} hits,{n} golpes,{n} Treffer,{n} ฮิต,{n} coups
+ui.panel.virtualhit,虛,V,V,V,V,V
+"ui.panel.virtualhit_tip","虛段：官方倍率是總傷，遊戲畫面把總傷平均分成 {n} 段顯示","Visual hits: the official ratio is for total damage; the game splits it evenly into {n} displayed hits","Golpes visuales: el ratio oficial es del daño total; el juego lo divide en {n} golpes mostrados","Visuelle Treffer: Der offizielle Faktor gilt für den Gesamtschaden; das Spiel teilt ihn gleichmäßig auf {n} angezeigte Treffer auf","ฮิตแสดงผล: อัตราทางการคือดาเมจรวม เกมแบ่งแสดงเท่า ๆ กันเป็น {n} ฮิต","Coups visuels : le ratio officiel porte sur les dégâts totaux ; le jeu les répartit en {n} coups affichés"
 ui.panel.skilldps,技能DPS,Skill DPS,DPS de habilidad,Skill-DPS,DPS สกิล,DPS de compétence
 ui.panel.dualcalc,物理+魔法 合併,Physical + Magic Combined,Físico + Mágico combinado,Physisch + Magisch kombiniert,กายภาพ + เวท รวม,Physique + Magique combinés
 ui.panel.dualphys,物理傷害,Physical damage,Daño físico,Physischer Schaden,ดาเมจกายภาพ,Dégâts physiques
@@ -730,9 +741,8 @@ ui.gameitem.searchph,輸入裝備名稱或 ID（不含服飾）,Item name or ID 
 ui.gameitem.noresult,找不到符合的裝備,No matching items,Sin resultados,Keine Treffer,ไม่พบไอเทม,Aucun résultat
 ui.gameitem.wear,穿上,Equip,Equipar,Anlegen,สวมใส่,Équiper
 ui.gameitem.wearset,整套穿上,Equip set,Equipar conjunto,Set anlegen,สวมทั้งเซ็ต,Équiper l'ensemble
-ui.gameitem.cardhint,卡片/附魔請在裝備的洞裡選擇,Insert cards/enchants into an item's slot,Inserta cartas/encantamientos en una ranura,Karten/Verzauberungen in einen Slot einsetzen,ใส่การ์ด/เอนชานต์ในช่องของอุปกรณ์,Insérez cartes/enchantements dans un emplacement
 ui.gameitem.worn,已穿上,Equipped,Equipado,Angelegt,สวมแล้ว,Équipé
-ui.gameitem.skipped,請自行插入洞中,Insert into a slot manually,Insértalo manualmente en una ranura,Bitte manuell in einen Slot einsetzen,โปรดใส่ในช่องเอง,À insérer manuellement dans un emplacement
+ui.gameitem.skipped,看不出部位，請搜尋後自己選部位,Part unknown; search and pick a part,Parte desconocida; busca y elige una,Teil unbekannt; suchen und auswählen,ไม่ทราบตำแหน่ง โปรดค้นหาแล้วเลือกเอง,Emplacement inconnu ; cherchez et choisissez
 settings.equipdata,裝備資料更新日期,Equipment data date,Fecha de datos de equipo,Datenstand Ausrüstung,วันที่อัปเดตข้อมูลอุปกรณ์,Date des données d'équipement
 ui.startup.skills,技能資料,Skills,Skills,Skills,Skills,Skills
 ui.startup.supportskills,輔助技能,Support skills,Support skills,Support skills,Support skills,Support skills
@@ -856,3 +866,39 @@ ui.panel.fctnoeffect,無效,no effect,sin efecto,wirkungslos,ไม่มีผ�
 BowDamagePercent,弓傷 %,Bow DMG %,DMG con arco %,Bogen-DMG %,DMG ธนู %,DMG à l'arc %
 ui.panel.bowdmg.on,已計入遠傷,Added to Ranged DMG,Sumado a DMG a distancia,Zu Fernkampf-DMG addiert,รวมใน DMG ระยะไกลแล้ว,Ajouté aux DMG à distance
 ui.panel.bowdmg.off,武器不是弓，不計,Not a bow - ignored,No es un arco - ignorado,Kein Bogen - ignoriert,ไม่ใช่ธนู - ไม่นับ,Pas un arc - ignoré
+ui.panel.doubleattack,二刀連擊,Double Attack,Ataque doble,Doppelangriff,ดับเบิลแอทแทค,Double attaque
+ui.panel.doubleattackpassive,被動技能,Passive skill,Habilidad pasiva,Passive Fertigkeit,สกิลติดตัว,Compétence passive
+ui.panel.normalattackexp,普攻期望傷害(含暴擊/二刀),Normal Attack Expected (Crit/Double),Ataque normal esperado (crít./doble),Normalangriff Erwartungswert (Krit/Doppel),ความเสียหายคาดหวังโจมตีปกติ (คริ/ดับเบิล),Attaque normale espérée (crit/double)
+ui.panel.spellfistexp,魔力拳期望傷害(含二刀),Spell Fist Expected (Double),Puño mágico esperado (doble),Zauberfaust Erwartungswert (Doppel),ความเสียหายคาดหวัง Spell Fist (ดับเบิล),Poing magique espéré (double)
+ui.panel.dbl_normal,一般,Normal,Normal,Normal,ปกติ,Normal
+ui.panel.dbl_crit,暴擊,Critical,Crítico,Kritisch,คริติคอล,Critique
+ui.panel.dbl_double,二刀,Double,Doble,Doppel,ดับเบิล,Double
+ui.panel.dbl_critdouble,暴擊＋二刀,Critical + Double,Crítico + doble,Kritisch + Doppel,คริติคอล + ดับเบิล,Critique + double
+ui.gameitem.grantskill,獲得技能,Grants skill,Otorga habilidad,Gewährt Fertigkeit,ได้รับสกิล,Confère la compétence
+ui.dpsx.title,DPS 計算方式,How DPS is calculated,Cómo se calcula el DPS,Wie der DPS berechnet wird,วิธีคำนวณ DPS,Calcul du DPS
+ui.dpsx.formula,DPS = 每下期望傷害 × 每秒攻擊次數,DPS = expected damage per hit × hits per second,DPS = daño esperado por golpe × golpes por segundo,DPS = erwarteter Schaden pro Treffer × Treffer pro Sekunde,DPS = ความเสียหายคาดหวังต่อครั้ง × จำนวนครั้งต่อวินาที,DPS = dégâts espérés par coup × coups par seconde
+ui.dpsx.hits_aspd,每秒次數 = 1 ÷ 攻速間隔 {0} 秒 = {1} 次,Hits/sec = 1 ÷ attack interval {0}s = {1},Golpes/s = 1 ÷ intervalo de ataque {0}s = {1},Treffer/s = 1 ÷ Angriffsintervall {0}s = {1},ครั้ง/วินาที = 1 ÷ ช่วงโจมตี {0} วิ = {1},Coups/s = 1 ÷ intervalle d'attaque {0}s = {1}
+ui.dpsx.hits_skill,"每秒次數 = 1 ÷ max(詠唱 {0} + 延遲 {1}, 攻速間隔 {2}) 秒 = {3} 次","Hits/sec = 1 ÷ max(cast {0} + delay {1}, attack interval {2})s = {3}","Golpes/s = 1 ÷ máx(lanzamiento {0} + retraso {1}, intervalo {2})s = {3}","Treffer/s = 1 ÷ max(Zauber {0} + Verzögerung {1}, Intervall {2})s = {3}","ครั้ง/วินาที = 1 ÷ max(ร่าย {0} + ดีเลย์ {1}, ช่วงโจมตี {2}) วิ = {3}","Coups/s = 1 ÷ max(incantation {0} + délai {1}, intervalle {2})s = {3}"
+ui.dpsx.hits_na,普攻只看攻速，不看技能詠唱/延遲,Normal attacks use attack speed only (no skill cast/delay),El ataque normal solo usa la velocidad de ataque,Normalangriffe nutzen nur das Angriffstempo,โจมตีปกติดูแค่ความเร็วโจมตี ไม่นับร่าย/ดีเลย์สกิล,L'attaque normale n'utilise que la vitesse d'attaque
+ui.dpsx.spellfist,魔力拳施放後由普攻觸發，不看詠唱/延遲，只看攻速,"Spell Fist triggers on normal attacks after casting, so only attack speed counts","Puño mágico se activa con ataques normales, solo cuenta la velocidad de ataque","Zauberfaust löst bei Normalangriffen aus, nur Angriffstempo zählt","Spell Fist ทำงานเมื่อโจมตีปกติหลังร่าย จึงดูแค่ความเร็วโจมตี","Poing magique se déclenche sur les attaques normales, seule la vitesse compte"
+ui.dpsx.hits_dual,每次普攻都有機率觸發，只看攻速,"Can trigger on every normal attack, so only attack speed counts","Puede activarse en cada ataque normal, solo cuenta la velocidad","Kann bei jedem Normalangriff auslösen, nur Angriffstempo zählt",มีโอกาสทำงานทุกครั้งที่โจมตีปกติ จึงดูแค่ความเร็วโจมตี,"Peut se déclencher à chaque attaque normale, seule la vitesse compte"
+ui.dpsx.exp_crit,暴擊加權：(1 − {0}%) × {1} + {0}% × {2} = {3},Crit-weighted: (1 − {0}%) × {1} + {0}% × {2} = {3},Ponderado por crít.: (1 − {0}%) × {1} + {0}% × {2} = {3},Krit-gewichtet: (1 − {0}%) × {1} + {0}% × {2} = {3},ถ่วงคริ: (1 − {0}%) × {1} + {0}% × {2} = {3},Pondéré crit : (1 − {0}%) × {1} + {0}% × {2} = {3}
+ui.dpsx.exp_double,二刀連擊 {0}%：× (1 + {0}%) = {1},Double Attack {0}%: × (1 + {0}%) = {1},Ataque doble {0}%: × (1 + {0}%) = {1},Doppelangriff {0}%: × (1 + {0}%) = {1},ดับเบิลแอทแทค {0}%: × (1 + {0}%) = {1},Double attaque {0}% : × (1 + {0}%) = {1}
+ui.dpsx.exp_nocrit,平均傷害 {0}（此技能不會暴擊）,Average damage {0} (this skill can't crit),Daño medio {0} (esta habilidad no hace crítico),Durchschnittsschaden {0} (kein Krit),ความเสียหายเฉลี่ย {0} (สกิลนี้ไม่คริ),Dégâts moyens {0} (pas de critique)
+ui.dpsx.exp_magic,平均傷害 {0}（魔法不會暴擊）,Average damage {0} (magic can't crit),Daño medio {0} (la magia no hace crítico),Durchschnittsschaden {0} (Magie kritet nicht),ความเสียหายเฉลี่ย {0} (เวทไม่คริ),Dégâts moyens {0} (la magie ne fait pas de critique)
+ui.dpsx.exp_avg,平均傷害 {0},Average damage {0},Daño medio {0},Durchschnittsschaden {0},ความเสียหายเฉลี่ย {0},Dégâts moyens {0}
+ui.dpsx.exp_fixed,每下傷害 {0},Damage per hit {0},Daño por golpe {0},Schaden pro Treffer {0},ความเสียหายต่อครั้ง {0},Dégâts par coup {0}
+ui.dpsx.exp_dual,每下期望 = 物理平均(可暴擊時依暴擊率加權) + 魔法平均 {0} × 觸發率 {1}%,Expected per hit = physical average (crit-weighted if it can crit) + magic average {0} × trigger rate {1}%,Esperado por golpe = físico medio (ponderado por crít. si aplica) + mágico medio {0} × probabilidad {1}%,Erwartet pro Treffer = physisch Ø (krit-gewichtet falls möglich) + magisch Ø {0} × Auslöserate {1}%,คาดหวังต่อครั้ง = กายภาพเฉลี่ย (ถ่วงคริถ้าคริได้) + เวทเฉลี่ย {0} × โอกาส {1}%,Espéré par coup = physique moyen (pondéré crit si possible) + magique moyen {0} × taux {1}%
+ui.dpsx.result,DPS = {0} × {1} = {2},DPS = {0} × {1} = {2},DPS = {0} × {1} = {2},DPS = {0} × {1} = {2},DPS = {0} × {1} = {2},DPS = {0} × {1} = {2}
+ui.dpsx.result_only,DPS = {0},DPS = {0},DPS = {0},DPS = {0},DPS = {0},DPS = {0}
+ui.dpsx.dualtotal,普攻 DPS {0}（含暴擊/二刀）+ 二道聖光 DPS {1} = {2},Normal attack DPS {0} (crit/double incl.) + Duple Light DPS {1} = {2},DPS ataque normal {0} (crít./doble incl.) + DPS Luz dúplice {1} = {2},Normalangriff-DPS {0} (inkl. Krit/Doppel) + Duple-Light-DPS {1} = {2},DPS โจมตีปกติ {0} (รวมคริ/ดับเบิล) + DPS Duple Light {1} = {2},DPS attaque normale {0} (crit/double incl.) + DPS Lumière double {1} = {2}
+ui.dpsx.nohit,未計入命中率（假設每下都命中）,Hit rate not included (assumes every hit lands),No incluye la precisión (supone que todos los golpes aciertan),Trefferquote nicht berücksichtigt (alle Treffer landen),ไม่รวมอัตราการโจมตีโดน (ถือว่าโดนทุกครั้ง),Précision non incluse (tous les coups touchent)
+ui.equip.twohandnote,主手為雙手武器，副手無法裝備,Main hand is two-handed; off-hand unavailable,La mano principal es a dos manos; mano secundaria no disponible,Haupthand ist zweihändig; Nebenhand nicht verfügbar,มือหลักเป็นอาวุธสองมือ ใช้มือรองไม่ได้,Main principale à deux mains ; main secondaire indisponible
+ui.equip.twohandradial,雙手武器（同主手）,Two-handed (same as main hand),A dos manos (igual que la principal),Zweihändig (wie Haupthand),อาวุธสองมือ (เหมือนมือหลัก),À deux mains (comme la main principale)
+ui.equip.occupiednote,已被{p}的「{n}」佔用,Occupied by {n} ({p}),Ocupado por {n} ({p}),Belegt durch {n} ({p}),ถูกใช้โดย {n} ({p}),Occupé par {n} ({p})
+ui.equip.occupiedradial,同時佔用{p},Also occupies {p},También ocupa {p},Belegt auch {p},ใช้ช่อง {p} ด้วย,Occupe aussi {p}
+ui.gameitem.emptyslot,空,Empty,Vacío,Leer,ว่าง,Vide
+ui.gameitem.pickpart,選擇要插的部位,Choose a part,Elige una parte,Teil auswählen,เลือกตำแหน่ง,Choisir un emplacement
+ui.gameitem.slotsfull,洞已滿,slots full,ranuras llenas,Slots voll,ช่องเต็ม,emplacements pleins
+ui.gameitem.partblocked,目前不能插,not available now,no disponible ahora,derzeit nicht möglich,ใช้ไม่ได้ขณะนี้,indisponible
+ui.gameitem.notinserted,沒有插入,Not inserted,No insertado,Nicht eingesetzt,ไม่ได้ใส่,Non inséré

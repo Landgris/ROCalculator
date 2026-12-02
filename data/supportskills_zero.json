@@ -13,6 +13,7 @@
     
     { "skill": { "id": "CR_TRUST", "name": "信任", "maxlv": 10, "lv": 10, "class": "RG,SN", "changelv": false, "argnum": 0, "arg1": 0, "arg1desc": "", "arg2": 0, "arg2desc": "", "passive": true, "select": false, "active": false, "conflict": "", "Note": "" } },
     
+    { "skill": { "id": "TF_DOUBLE", "name": "二刀連擊", "maxlv": 10, "lv": 10, "class": "GX,SC", "changelv": true, "argnum": 0, "arg1": 0, "arg1desc": "", "arg2": 0, "arg2desc": "", "passive": true, "select": false, "active": false, "conflict": "", "Note": "被動限短劍；有裝備給予二刀時不限武器，與裝備等級取最高" } },
     { "skill": { "id": "AS_KATAR", "name": "拳刃修練", "maxlv": 10, "lv": 10, "class": "GX", "changelv": false, "argnum": 0, "arg1": 0, "arg1desc": "", "arg2": 0, "arg2desc": "", "passive": true, "select": false, "active": false, "conflict": "", "Note": "" } },
     { "skill": { "id": "AS_SONICACCEL", "name": "超音速投擲", "maxlv": 1, "lv": 1, "class": "GX", "changelv": false, "argnum": 0, "arg1": 0, "arg1desc": "", "arg2": 0, "arg2desc": "", "passive": true, "select": false, "active": false, "conflict": "", "Note": "" } },
     { "skill": { "id": "ASC_EDP", "name": "致命塗毒", "maxlv": 5, "lv": 5, "class": "GX", "changelv": false, "argnum": 0, "arg1": 25, "arg1desc": "", "arg2": 300, "arg2desc": "", "passive": false, "select": false, "active": false, "conflict": "", "Note": "" } },
