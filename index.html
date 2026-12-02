@@ -2170,7 +2170,7 @@
         </ai-equip-parser-dialog>
 
         <!-- 技能樹配點（純規劃工具，v-if 讓每次打開都是全新實體，關閉即重置配點） -->
-        <skill-tree-dialog v-if="UIPanel['SkillTreeDialog']" v-on:hook:beforeDestroy="requestGameEquip"
+        <skill-tree-dialog ref="skillTreeDialog" v-if="UIPanel['SkillTreeDialog']" v-on:hook:beforeDestroy="requestGameEquip"
             :visible.sync="UIPanel['SkillTreeDialog']"
             :t="t"
             :data-path="dataPath"
@@ -8064,12 +8064,14 @@
     <script src="js/loader_runner_data.js?v=1"></script>
     <script src="js/game_equip.js?v=35"></script>
     <script src="js/char_import.js?v=8"></script>
-    <script src="js/share_link.js?v=2"></script>
+    <script src="js/share_dict.js?v=1"></script>
+    <script src="js/share_compact.js?v=2"></script>
+    <script src="js/share_link.js?v=3"></script>
     <script src="js/build_image.js?v=10"></script>
     <script src="js/radial_jump.js?v=12"></script>
     <script src="js/lua_table_parser.js?v=2"></script>
-    <script src="js/skill_tree_data.js?v=3"></script>
-    <script src="js/skill_tree_view.js?v=7"></script>
+    <script src="js/skill_tree_data.js?v=4"></script>
+    <script src="js/skill_tree_view.js?v=8"></script>
     <script>
         // lodash 的 _.debounce 包 async function 時，呼叫方 await 拿到的是「debounce wrapper 立刻回傳的 undefined」，
         // 不會等到真正執行、也拿不到內部 async function 的結果——這對「一直打字時不要每個字都打 API」還是需要，
@@ -10871,18 +10873,21 @@
                 async applyTempSnapshot(snap) {
                     this.flushAutoSave();
                     const prev = JSON.parse(JSON.stringify(this.buildAllSetSnapshot()));
+                    const treeRaw = localStorage.getItem('ROCalculator_SkillTreeLevels');
                     this.historyApplying = true;
                     try {
                         this.onLoadAllSetSave(JSON.parse(JSON.stringify(snap)), true);
                         await this.waitGameEquipSettled();
                     } catch (e) {
                         this.onLoadAllSetSave(prev, true);
+                        this.setSkillTreeRaw(treeRaw);
                         this.historyApplying = false;
                         throw e;
                     }
                     return async () => {
                         try {
                             this.onLoadAllSetSave(prev, true);
+                            this.setSkillTreeRaw(treeRaw);
                             await this.waitGameEquipSettled();
                         } finally {
                             this.historyApplying = false;
@@ -11320,7 +11325,14 @@
                     // 版本不同 → 切到分享者的版本重開後再載入（切過一次還是不同就直接載入）
                     if (data.ed && data.ed !== ShareLink.editionOf(this) && ShareLink.switchEdition(this, data.ed, text)) return;
                     ShareLink.clearSwitched();
-                    const s = data.s;
+                    let s;
+                    try {
+                        s = ShareLink.expand(this, data);
+                    } catch (e) {
+                        console.warn('分享連結還原失敗:', e);
+                        this.$message.error(this.t('ui.share.errformat', '分享連結損毀或不完整，請確認連結有完整複製'));
+                        return;
+                    }
                     const h = this.$createElement;
                     const desc = [s.Name || '', this.allSetJobLabel(s), s.SkillName || '', s.EnemyName || ''].filter(Boolean).join(' / ');
                     try {
@@ -12699,15 +12711,24 @@
                         this.attritube['StatusMATK'] += this.status_total.S_P_L * 5;
                         this.attritube['PATK'] += Math.floor(this.status_total.POW/3) + Math.floor(this.status_total.CON/5);
                         this.attritube['SMATK'] += Math.floor(this.status_total.S_P_L/3) + Math.floor(this.status_total.CON/5);
+                        // P.ATK / S.MATK 明細：特性素質與 5 級武器精煉（只供顯示，數值已在這裡加進 attritube）
+                        this.addSupportEffectDetail('PATK', null, Math.floor(this.status_total.POW/3), 'POW / 3');
+                        this.addSupportEffectDetail('PATK', null, Math.floor(this.status_total.CON/5), 'CON / 5');
+                        this.addSupportEffectDetail('SMATK', null, Math.floor(this.status_total.S_P_L/3), 'SPL / 3');
+                        this.addSupportEffectDetail('SMATK', null, Math.floor(this.status_total.CON/5), 'CON / 5');
                         if(this.weapon.level.id == 5)
                         {
                             this.attritube['PATK'] += this.weapon.refinelevel * 2;
                             this.attritube['SMATK'] += this.weapon.refinelevel * 2;
+                            this.addSupportEffectDetail('PATK', null, this.weapon.refinelevel * 2, 'ui.panel.mainrefinetrait');
+                            this.addSupportEffectDetail('SMATK', null, this.weapon.refinelevel * 2, 'ui.panel.mainrefinetrait');
                         }
                         if(this.subweapon.level.id == 5)
                         {
                             this.attritube['PATK'] += this.subweapon.refinelevel * 2;
                             this.attritube['SMATK'] += this.subweapon.refinelevel * 2;
+                            this.addSupportEffectDetail('PATK', null, this.subweapon.refinelevel * 2, 'ui.panel.subrefinetrait');
+                            this.addSupportEffectDetail('SMATK', null, this.subweapon.refinelevel * 2, 'ui.panel.subrefinetrait');
                         }
                         this.attritube['CRIDR'] += Math.floor(this.status_total.CRT/3);
 
@@ -17260,6 +17281,7 @@
                     this.updateSkillRanged();
                     this.updateSkillCritical();
                     this.updateSkillTransWeaponDEF();
+                    this._skillBase = JSON.parse(JSON.stringify(this.skill)); // 剛載入的技能，用來判斷哪些欄位被手改過
                     this.ComputElementalPercent();  // -> onOption
                 },
                 // Zero模式：載入/快取 data/grf/zero/skilldelaylist.lua 解析出的官方詠唱延遲資料。
@@ -17432,7 +17454,56 @@
                         Consumable: this.StoreDB_Consumable,
                         SupportSkill: this.StoreDB_SupportSkill,
                         SupportSkillLv: this.buildSupportSkillLv(),
+                        SkillTree: this.buildSkillTree(),
+                        // HP/SP 基礎值修正：[輸入值, 輸入當時的 VIT 或 INT, 當時的轉生倍率]
+                        HPFix: [this.HP_NotFix, this.HP_NotFix_VIT, this.HP_NotFix_TransMult],
+                        SPFix: [this.SP_NotFix, this.SP_NotFix_INT, this.SP_NotFix_TransMult],
+                        SkillEdit: ShareCompact.skillEdits(this._skillBase, this.skill),
                     };
+                },
+                // 目前職業整條轉職線的技能樹配點 { 頁: { 技能: 等級 } }（每頁都列，沒配點 = 空物件）
+                buildSkillTree() {
+                    const { ds, stages } = ShareCompact.lineOf(this, this.status.classid);
+                    let levels = {};
+                    try { levels = JSON.parse(localStorage.getItem('ROCalculator_SkillTreeLevels') || '{}')[ds] || {}; } catch (e) {}
+                    const out = {};
+                    stages.forEach(p => {
+                        out[p] = {};
+                        Object.keys(levels[p] || {}).sort().forEach(k => {
+                            const lv = Number(levels[p][k]) || 0;
+                            if (lv > 0) out[p][k] = lv;
+                        });
+                    });
+                    return out;
+                },
+                // 整份配點寫回 localStorage（raw = null 代表原本沒有）
+                setSkillTreeRaw(raw) {
+                    try {
+                        if (raw === null) localStorage.removeItem('ROCalculator_SkillTreeLevels');
+                        else localStorage.setItem('ROCalculator_SkillTreeLevels', raw);
+                    } catch (e) { console.warn('還原技能樹配點失敗:', e); }
+                    // 技能樹視窗開著時，重新讀一次，避免之後用舊資料蓋回去
+                    const dlg = this.$refs.skillTreeDialog;
+                    if (dlg && !dlg.loading) dlg.levels = dlg.loadSavedLevels();
+                },
+                // 把快照的配點寫回技能樹，只取代快照裡有的頁；舊存檔沒有這欄 → 不動
+                parseSkillTree(tree) {
+                    if (!tree || typeof tree !== 'object') return;
+                    let raw = null, all = {};
+                    try {
+                        raw = localStorage.getItem('ROCalculator_SkillTreeLevels');
+                        all = JSON.parse(raw || '{}') || {};
+                    } catch (e) {}
+                    // 載入別的職業的配置會蓋掉那個職業原本的配點：記下載入前的整份，Ctrl+Z 回到這一步時還原
+                    if (!this._historyStepping && this.historyCurrent) {
+                        const bak = this._treeBackups = this._treeBackups || new Map();
+                        bak.set(this.historyCurrent, raw);
+                        if (bak.size > 50) bak.delete(bak.keys().next().value);
+                    }
+                    const { ds, stages } = ShareCompact.lineOf(this, this.status.classid);
+                    all[ds] = all[ds] || {};
+                    stages.forEach(p => { if (tree[p] && typeof tree[p] === 'object') all[ds][p] = Object.assign({}, tree[p]); });
+                    this.setSkillTreeRaw(JSON.stringify(all));
                 },
                 onOpenAllSetSave() {
                     const snapshot = this.buildAllSetSnapshot();
@@ -17568,6 +17639,9 @@
                     if( this.GetJobMapSkillIdx(this.skill.id) > -1 ){
                         this.JobMapedSkillId = this.skill.id;
                         this.onLoadJobMapSkill();
+                        // 手改過的技能欄位：上面載入的是預設技能，改過的地方再套回去
+                        const skillEdit = ShareCompact.pickSkillEdits(AllsetObject.SkillEdit);
+                        Object.keys(skillEdit).forEach(k => this.$set(this.skill, k, skillEdit[k]));
                     }else{
                         this.JobMapedSkillId = this.skill.id;
                         // 複製一份，避免下拉清單那筆跟著目前技能的修改一起變
@@ -17590,6 +17664,10 @@
                     this.StoreDB_SupportSkill = _.cloneDeep(AllsetObject.SupportSkill || []);
                     this.parseSupportSkill();
                     this.parseSupportSkillLv(AllsetObject.SupportSkillLv);
+                    this.parseSkillTree(AllsetObject.SkillTree);
+                    // 舊存檔沒有這兩欄 → 不動
+                    if (Array.isArray(AllsetObject.HPFix)) [this.HP_NotFix, this.HP_NotFix_VIT, this.HP_NotFix_TransMult] = AllsetObject.HPFix;
+                    if (Array.isArray(AllsetObject.SPFix)) [this.SP_NotFix, this.SP_NotFix_INT, this.SP_NotFix_TransMult] = AllsetObject.SPFix;
 
                     if (!fromAutoSave) {
                         // 確保職業 ID 正確讀取
@@ -17672,11 +17750,17 @@
                     this.historyCurrent = target;
                     this.syncHistoryCount();
                     this.historyApplying = true;
+                    this._historyStepping = true;
                     try {
+                        // 先還原當時整份配點，再由快照蓋上目前職業那幾頁
+                        if (from === this.historyUndo && this._treeBackups && this._treeBackups.has(target)) {
+                            this.setSkillTreeRaw(this._treeBackups.get(target));
+                        }
                         this.onLoadAllSetSave(JSON.parse(target), true);
                     } catch (e) {
                         console.warn('套用歷史紀錄失敗:', e);
                     }
+                    this._historyStepping = false;
                     // watcher（weapon/enemyattribute…）會在下一個 tick 才觸發 onOption；有遊戲道具時 Worker 結果更晚才回來，
                     // 回來後會帶入武器欄位再重算——全部跑完再解鎖，不然那次重算會被記成新的一步，把「下一步」清掉。
                     // 解鎖後用套用完的實際狀態當新基準，避免讀檔過程的正規化差異被誤判成一筆新變動

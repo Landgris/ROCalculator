@@ -4,7 +4,7 @@
  * 只負責畫面、配點狀態、加點時自動補前置、減點時連鎖歸零。
  *
  * 用 v-if 包住這個元件（見 index.html），每次打開對話框都是全新實體：
- * 配點結果故意不做任何儲存，關閉/重新整理就重置，跟 v-if 的生命週期正好一致。
+ * 配點存在 localStorage，並跟著配置快照（SkillTree 欄位）存檔、復原、分享。
  */
 (function () {
     'use strict';
@@ -13,7 +13,7 @@
     var HOLD_INTERVAL_MS = 110;
     var CELL_SIZE = 68;
     var CELL_GAP = 6;
-    // 跟計算機本身「儲存配置」用的 key 完全分開，配點只是本機暫存，不會被存進配置檔
+    // 配點本體放這個 key；配置快照會抄一份目前職業的配點（index.html buildSkillTree / parseSkillTree）
     var SKILLTREE_STORAGE_KEY = 'ROCalculator_SkillTreeLevels';
 
     Vue.component('skill-tree-dialog', {
@@ -168,9 +168,7 @@
                 // 換職業不清空各頁配點——不同 finalClass 可能共用同一頁（例如
                 // JT_SWORDMAN 同時是 RK 跟 RG 的前段），保留使用者已經配好的點數。
             },
-            // 配點暫存到 localStorage（依資料來源分開存），跟計算機本身的「儲存配置」
-            // 是完全不同的兩套東西——不會被存進配置檔，只是單純「下次打開這個對話框
-            // 還記得上次配到哪」的本機暫存。
+            // 配點存在 localStorage（依資料來源分開存）
             loadSavedLevels: function () {
                 try {
                     var raw = localStorage.getItem(SKILLTREE_STORAGE_KEY);

@@ -59,17 +59,18 @@
     ];
 
     // ==================== 標準版（轉職制/含三轉四轉）資料來源 ====================
-    // 以下數字是「該轉職最高等級」（使用者確認）：1轉/2轉(非轉生) 50，3轉 70，4轉 60；
+    // 以下數字是「該轉職最高等級」（使用者確認）：1轉 50，進階二轉 70，3轉 70，4轉 60；
     // 忍者/格鬥槍手系 70/70/60；拳聖系、悟靈系 50/50/70/60（跟六大職業同一套數字）；
-    // 召喚師系（魂靈師）只有 60/60。轉生二轉（_H 結尾那些頁）不使用、不列入 lineage。
+    // 召喚師系（魂靈師）只有 60/60。二轉一律當進階二轉：_H 頁的技能在載入時併進二轉頁
+    // （頁面 key 仍是 JT_KNIGHT 等，舊配點不受影響；Zero 官方檔本來就合在同一頁）。
     // 太極系（使用者確認）：JT_TAEKWON=50，之後不管選拳聖線還是悟靈線，第二頁都是50
     // （JT_STAR=50、JT_LINKER=50），之後拳聖線的 JT_STAR_EMPEROR 沿用60（沒有第三頁可用70）。
     // 實際可花的技能點 = 最高等級 - 1（Lv1 不用花點），由下面 levelToPoints() 統一轉換。
     var STANDARD_MAX_LEVEL = {
-        // 六大職業：1轉/2轉 50，3轉 70，4轉 60
+        // 六大職業：1轉 50，進階二轉 70，3轉 70，4轉 60
         JT_SWORDMAN: 50, JT_MAGICIAN: 50, JT_ARCHER: 50, JT_ACOLYTE: 50, JT_MERCHANT: 50, JT_THIEF: 50,
-        JT_KNIGHT: 50, JT_CRUSADER: 50, JT_WIZARD: 50, JT_SAGE: 50, JT_HUNTER: 50, JT_BARD: 50, JT_DANCER: 50,
-        JT_PRIEST: 50, JT_MONK: 50, JT_BLACKSMITH: 50, JT_ALCHEMIST: 50, JT_ASSASSIN: 50, JT_ROGUE: 50,
+        JT_KNIGHT: 70, JT_CRUSADER: 70, JT_WIZARD: 70, JT_SAGE: 70, JT_HUNTER: 70, JT_BARD: 70, JT_DANCER: 70,
+        JT_PRIEST: 70, JT_MONK: 70, JT_BLACKSMITH: 70, JT_ALCHEMIST: 70, JT_ASSASSIN: 70, JT_ROGUE: 70,
         JT_RUNE_KNIGHT: 70, JT_ROYAL_GUARD: 70, JT_WARLOCK: 70, JT_SORCERER: 70, JT_RANGER: 70,
         JT_MINSTREL: 70, JT_WANDERER: 70, JT_ARCHBISHOP: 70, JT_SURA: 70, JT_MECHANIC: 70, JT_GENETIC: 70,
         JT_GUILLOTINE_CROSS: 70, JT_SHADOW_CHASER: 70,
@@ -214,6 +215,17 @@
             skillTreeByJob[jobKey] = entries;
         });
 
+        // ---- 進階二轉（JT_XXX_H）的技能併進二轉頁 JT_XXX，格子位置官方已錯開 ----
+        Object.keys(skillTreeByJob).forEach(function (hKey) {
+            if (!/_H$/.test(hKey)) return;
+            var base = skillTreeByJob[hKey.slice(0, -2)];
+            if (!base) return;
+            skillTreeByJob[hKey].forEach(function (e) {
+                if (!base.some(function (b) { return b.skid === e.skid; })) base.push(e);
+            });
+            base.sort(function (a, b) { return a.col - b.col; });
+        });
+
         // ---- skillInfo: {skid: {maxLv, spAmount[], needSkillListDefault, needSkillListOverrides}} ----
         var skillInfo = {};
         Object.keys(infoRaw).forEach(function (skid) {
@@ -261,9 +273,10 @@
     function getEffectiveNeedList(skillInfo, jobKey, skid) {
         var entry = skillInfo[skid];
         if (!entry) return [];
-        if (entry.needSkillListOverrides && entry.needSkillListOverrides[jobKey]) {
-            return entry.needSkillListOverrides[jobKey];
-        }
+        var overrides = entry.needSkillListOverrides || {};
+        // 二轉頁含進階二轉技能，這些技能的前置寫在 JT_XXX_H 底下
+        if (overrides[jobKey + '_H']) return overrides[jobKey + '_H'];
+        if (overrides[jobKey]) return overrides[jobKey];
         return entry.needSkillListDefault || [];
     }
 

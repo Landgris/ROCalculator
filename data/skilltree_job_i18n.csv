@@ -7,19 +7,19 @@ JT_MERCHANT,商人,Merchant
 JT_THIEF,盜賊,Thief
 JT_GUNSLINGER,神槍手,Gunslinger
 JT_NINJA,忍者,Ninja
-JT_KNIGHT,騎士,Knight
-JT_PRIEST,祭司,Priest
-JT_WIZARD,巫師,Wizard
-JT_BLACKSMITH,鐵匠,Blacksmith
-JT_HUNTER,獵人,Hunter
-JT_ASSASSIN,刺客,Assassin
-JT_CRUSADER,十字軍,Crusader
-JT_MONK,武僧,Monk
-JT_SAGE,賢者,Sage
-JT_ROGUE,流氓,Rogue
-JT_ALCHEMIST,煉金,Alchemist
-JT_BARD,詩人,Bard
-JT_DANCER,舞孃,Dancer
+JT_KNIGHT,騎士領主,Lord Knight
+JT_PRIEST,神官,High Priest
+JT_WIZARD,超魔導師,High Wizard
+JT_BLACKSMITH,神工匠,Whitesmith
+JT_HUNTER,神射手,Sniper
+JT_ASSASSIN,十字刺客,Assassin Cross
+JT_CRUSADER,聖殿十字軍,Paladin
+JT_MONK,武術宗師,Champion
+JT_SAGE,智者,Professor
+JT_ROGUE,神行太保,Stalker
+JT_ALCHEMIST,創造者,Creator
+JT_BARD,搞笑藝人,Clown
+JT_DANCER,冷豔舞姬,Gypsy
 JT_REBELLION,反叛者,Rebellion
 JT_KAGEROU,影狼,Kagerou
 JT_OBORO,朧,Oboro

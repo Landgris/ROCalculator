@@ -902,3 +902,5 @@ ui.gameitem.pickpart,選擇要插的部位,Choose a part,Elige una parte,Teil au
 ui.gameitem.slotsfull,洞已滿,slots full,ranuras llenas,Slots voll,ช่องเต็ม,emplacements pleins
 ui.gameitem.partblocked,目前不能插,not available now,no disponible ahora,derzeit nicht möglich,ใช้ไม่ได้ขณะนี้,indisponible
 ui.gameitem.notinserted,沒有插入,Not inserted,No insertado,Nicht eingesetzt,ไม่ได้ใส่,Non inséré
+ui.panel.mainrefinetrait,主手精煉（5級武器）,Main hand refine (Lv 5 weapon),Refinamiento mano principal (arma nv. 5),Haupthand-Veredelung (Waffe St. 5),ตีบวกมือหลัก (อาวุธเลเวล 5),Raffinement main principale (arme nv 5)
+ui.panel.subrefinetrait,副手精煉（5級武器）,Off-hand refine (Lv 5 weapon),Refinamiento mano secundaria (arma nv. 5),Nebenhand-Veredelung (Waffe St. 5),ตีบวกมือรอง (อาวุธเลเวล 5),Raffinement main secondaire (arme nv 5)

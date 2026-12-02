@@ -2,7 +2,8 @@
  * 分享連結：把目前整套配置（跟「儲存配置」同一份 buildAllSetSnapshot() 格式）壓成網址，給別人打開就載入。
  *
  * 網址：<計算機網址>[?zero]#share=<編碼>
- *   編碼 = JSON {v, ed, s} → deflate-raw → base64url（跟 js/char_import.js 的 #rolink= 同一套壓縮）
+ *   v2（現在）：JSON {v, ed, c}，c = 精簡資料（js/share_compact.js）；v1（舊連結，仍可讀）：{v, ed, s}，s = 整份快照
+ *   編碼 = JSON → deflate-raw → base64url（跟 js/char_import.js 的 #rolink= 同一套壓縮）
  *   ed = twro / twroz / roz-global：開的人版本不同時，先切到分享者的版本再載入
  *
  * 流程：<head> 的小段程式把 #share= 搬進 sessionStorage（不進 GA / 瀏覽紀錄）→ 啟動完成、自動暫存還原後
@@ -12,7 +13,7 @@
     const PENDING_KEY = 'ROCalc_PendingShare';          // 跟 index.html <head> 的那段程式同一個 key
     const SWITCHED_KEY = 'ROCalc_PendingShareSwitched'; // 已經為了這份分享切過版本，避免切不過去時無限重開
     const HASH_KEY = '#share=';
-    const VERSION = 1;
+    const VERSION = 2;
 
     function bytesToB64url(bytes) {
         let bin = '';
@@ -64,7 +65,7 @@
         const snap = JSON.parse(JSON.stringify(source || vm.buildAllSetSnapshot()));
         // Option 全部是推導值，載入時不會用（onLoadAllSetSave 也沒讀），拿掉省很多長度；傷害文字是存檔當下的顯示用
         ['Option', 'Damage', 'DamageDPS', 'NormalAttackDPS'].forEach(k => delete snap[k]);
-        const json = JSON.stringify({ v: VERSION, ed: editionOf(vm), s: snap });
+        const json = JSON.stringify({ v: VERSION, ed: editionOf(vm), c: ShareCompact.pack(vm, snap) });
         const code = bytesToB64url(await pipe(new TextEncoder().encode(json), new CompressionStream('deflate-raw')));
         const url = new URL(location.href);
         url.hash = '';
@@ -80,11 +81,19 @@
         if (h >= 0) text = text.slice(h + HASH_KEY.length);
         if (text.length > MAX_CODE_LEN || !/^[A-Za-z0-9_-]+$/.test(text)) throw new Error('format');
         const data = JSON.parse(new TextDecoder().decode(await pipe(b64urlToBytes(text), new DecompressionStream('deflate-raw'), MAX_DECODED)));
-        if (!data || typeof data !== 'object' || typeof data.v !== 'number' || !data.s || typeof data.s !== 'object'
-            || !data.s.Status || typeof data.s.Status !== 'object') throw new Error('format');
-        if (data.ed != null && ['twro', 'twroz', 'roz-global'].indexOf(data.ed) < 0) throw new Error('format');
+        if (!data || typeof data !== 'object' || typeof data.v !== 'number') throw new Error('format');
         if (data.v > VERSION) throw new Error('newer');
+        if (data.v >= 2) {
+            if (!data.c || typeof data.c !== 'object' || !Array.isArray(data.c.t)) throw new Error('format');
+        } else if (!data.s || typeof data.s !== 'object' || !data.s.Status || typeof data.s.Status !== 'object') throw new Error('format');
+        if (data.ed != null && ['twro', 'twroz', 'roz-global'].indexOf(data.ed) < 0) throw new Error('format');
         return data;
+    }
+
+    // 解出來的資料 → 快照。v2 要查目前版本的技能 / 敵人 / 道具，所以要在切好版本之後才呼叫
+    function expand(vm, data) {
+        if (data.v < 2) return data.s;
+        return ShareCompact.unpack(vm, data.c);
     }
 
     function takePending() {
@@ -151,5 +160,5 @@
         }
     }
 
-    window.ShareLink = { build, decode, takePending, hasPending, switchEdition, clearSwitched, apply, editionOf };
+    window.ShareLink = { build, decode, expand, takePending, hasPending, switchEdition, clearSwitched, apply, editionOf };
 })();
