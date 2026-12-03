@@ -437,6 +437,25 @@ ui.panel.dualskilldps,二道聖光DPS,Duple Light DPS,DPS de Duple Light,Duple-L
 ui.panel.dualtotaldps,普攻+二道聖光 DPS,Normal attack + Duple Light DPS,DPS ataque normal + Duple Light,DPS Normalangriff + Duple Light,DPS โจมตีปกติ + Duple Light,DPS attaque normale + Duple Light
 ui.panel.dualnote,每次普攻觸發：物理 100%、魔法依機率；DPS 以普攻頻率(ASPD)計算，物理部分未計算 HIT 命中率,"Triggers on every normal attack: physical 100%, magic by chance; DPS uses the normal-attack rate (ASPD); HIT rate is not applied to the physical part","Se activa en cada ataque normal: físico 100%, mágico según prob.; el DPS usa la frecuencia de ataque (ASPD); no se aplica la tasa de HIT al físico","Löst bei jedem Normalangriff aus: physisch 100%, magisch nach Chance; DPS nutzt die Angriffsrate (ASPD); HIT-Rate wird beim physischen Teil nicht berücksichtigt","ทำงานทุกครั้งที่โจมตีปกติ: กายภาพ 100% เวทตามโอกาส; DPS คิดจากความถี่โจมตีปกติ (ASPD) ส่วนกายภาพยังไม่คิดอัตรา HIT","Se déclenche à chaque attaque normale : physique 100 %, magie selon la chance ; le DPS utilise la cadence d'attaque (ASPD) ; le taux de HIT n'est pas appliqué à la partie physique"
 ui.panel.currentaspd,目前ASPD,Current ASPD,ASPD actual,Aktuelle ASPD,ASPD ปัจจุบัน,ASPD actuel
+ui.panel.aspdcap,上限 {0},Cap {0},Máx. {0},Max. {0},สูงสุด {0},Max. {0}
+ui.panel.aspdcapover,（以上限計算）, (cap applied), (se usa el máx.), (Max. wird verwendet), (ใช้ค่าสูงสุด), (max. appliqué)
+ui.el.select.loading,載入中,Loading,Cargando,Wird geladen,กำลังโหลด,Chargement
+ui.el.select.noMatch,找不到符合的資料,No match found,Sin coincidencias,Keine Treffer,ไม่พบข้อมูลที่ตรงกัน,Aucun résultat
+ui.el.select.noData,沒有資料,No data,Sin datos,Keine Daten,ไม่มีข้อมูล,Aucune donnée
+ui.el.select.placeholder,請選擇,Please select,Seleccionar,Bitte auswählen,กรุณาเลือก,Veuillez sélectionner
+ui.el.pagination.goto,前往,Go to,Ir a,Gehe zu,ไปที่,Aller à
+ui.el.pagination.pagesize, 筆/頁,/page,/página,/Seite,/หน้า,/page
+ui.el.pagination.total,共 {total} 筆,Total {total},Total {total},Gesamt {total},ทั้งหมด {total},Total {total}
+ui.el.messagebox.title,提示,Notice,Aviso,Hinweis,แจ้งเตือน,Avis
+ui.el.messagebox.confirm,確定,OK,Aceptar,OK,ตกลง,OK
+ui.el.messagebox.cancel,取消,Cancel,Cancelar,Abbrechen,ยกเลิก,Annuler
+ui.el.messagebox.error,輸入的資料不符合規定,Invalid input,Entrada no válida,Ungültige Eingabe,ข้อมูลไม่ถูกต้อง,Saisie invalide
+ui.el.table.emptyText,沒有資料,No data,Sin datos,Keine Daten,ไม่มีข้อมูล,Aucune donnée
+ui.el.table.confirmFilter,篩選,Filter,Filtrar,Filtern,กรอง,Filtrer
+ui.el.table.resetFilter,重設,Reset,Restablecer,Zurücksetzen,รีเซ็ต,Réinitialiser
+ui.el.table.clearFilter,全部,All,Todo,Alle,ทั้งหมด,Tout
+ui.el.table.sumText,合計,Total,Total,Summe,รวม,Total
+ui.el.image.error,載入失敗,Failed to load,Error al cargar,Laden fehlgeschlagen,โหลดไม่สำเร็จ,Échec du chargement
 ui.panel.equipmatkboost,裝備MATK&魔力增幅,Equip MATK & Magic Amp,MATK de equipo y amplificación mágica,Ausrüstungs-MATK & Magieverstärkung,MATK อุปกรณ์ & เพิ่มพลังเวท,MATK d'équipement et amplification magique
 ui.panel.finalmatk,最終MATK,Final MATK,MATK final,Finale MATK,MATK สุดท้าย,MATK final
 ui.panel.enemydmgreduce,敵方減傷,Enemy DMG Reduction,Reducción de DMG del enemigo,Gegnerische DMG-Reduktion,ลด DMG ของศัตรู,Réduction des dégâts ennemis

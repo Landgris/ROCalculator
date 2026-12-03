@@ -182,7 +182,12 @@
                 ctx.fillText(b.label, bx2 + bw / 2, y + 54);
                 ctx.font = font(24, true);
                 ctx.fillStyle = C.text;
-                ctx.fillText(b.value, bx2 + bw / 2, y + 88);
+                ctx.fillText(b.value, bx2 + bw / 2, y + (b.note ? 80 : 88));
+                if (b.note) {
+                    ctx.font = font(12);
+                    ctx.fillStyle = b.warn ? C.gold : C.sub;
+                    ctx.fillText(b.note, bx2 + bw / 2, y + 99);
+                }
                 ctx.textAlign = 'left';
             });
         }

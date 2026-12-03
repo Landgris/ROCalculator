@@ -75,7 +75,7 @@
             });
         }
     </script>
-    <link rel='stylesheet' href='./css/styles.css?v=59' />
+    <link rel='stylesheet' href='./css/styles.css?v=60' />
 </head>
 
 <body>
@@ -5605,12 +5605,13 @@
                                             </el-col>
                                         </el-row>
                                         <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
+                                            style="height:auto; min-height:40px;">
                                             <el-col class="" :span="10" style="text-align: right;">
                                                 <span>{{ t('ui.panel.currentaspd','目前ASPD') }}</span>
                                             </el-col>
                                             <el-col class="textcenter" :span="10">
                                                 <span>{{attritube['ASPD'].toFixed(2)}}</span>
+                                                <div class="aspd-cap" :class="{over: aspdOverCap}">{{ aspdCapText }}</div>
                                             </el-col>
                                         </el-row>
                                     </div>
@@ -5750,12 +5751,13 @@
                                             </el-col>
                                         </el-row>
                                         <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
+                                            style="height:auto; min-height:40px;">
                                             <el-col class="" :span="10" style="text-align: right;">
                                                 <span>{{ t('ui.panel.currentaspd','目前ASPD') }}</span>
                                             </el-col>
                                             <el-col class="textcenter" :span="10">
                                                 <span>{{attritube['ASPD'].toFixed(2)}}</span>
+                                                <div class="aspd-cap" :class="{over: aspdOverCap}">{{ aspdCapText }}</div>
                                             </el-col>
                                         </el-row>
                                     </div>
@@ -5787,12 +5789,13 @@
                                             </el-col>
                                         </el-row>
                                         <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
+                                            style="height:auto; min-height:40px;">
                                             <el-col class="bg-purple" :span="10" style="text-align: right;">
                                                 <span>{{ t('ui.panel.currentaspd','目前ASPD') }}</span>
                                             </el-col>
                                             <el-col class="textcenter" :span="10">
                                                 <span>{{attritube['ASPD'].toFixed(2)}}</span>
+                                                <div class="aspd-cap" :class="{over: aspdOverCap}">{{ aspdCapText }}</div>
                                             </el-col>
                                         </el-row>
                                     </div>
@@ -5824,12 +5827,13 @@
                                             </el-col>
                                         </el-row>
                                         <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
+                                            style="height:auto; min-height:40px;">
                                             <el-col class="bg-purple" :span="10" style="text-align: right;">
                                                 <span>{{ t('ui.panel.currentaspd','目前ASPD') }}</span>
                                             </el-col>
                                             <el-col class="textcenter" :span="10">
                                                 <span>{{attritube['ASPD'].toFixed(2)}}</span>
+                                                <div class="aspd-cap" :class="{over: aspdOverCap}">{{ aspdCapText }}</div>
                                             </el-col>
                                         </el-row>
                                     </div>
@@ -5946,12 +5950,13 @@
                                             </el-col>
                                         </el-row>
                                         <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
+                                            style="height:auto; min-height:40px;">
                                             <el-col class="" :span="10" style="text-align: right;">
                                                 <span>{{ t('ui.panel.currentaspd','目前ASPD') }}</span>
                                             </el-col>
                                             <el-col class="textcenter" :span="10">
                                                 <span>{{attritube['ASPD'].toFixed(2)}}</span>
+                                                <div class="aspd-cap" :class="{over: aspdOverCap}">{{ aspdCapText }}</div>
                                             </el-col>
                                         </el-row>
                                     </div>
@@ -7673,9 +7678,10 @@
                                         </el-col>
                                     </el-row>
                                     <el-row class="statusbox" type="flex" align="middle" justify="space-around"
-                                        style="height:40px;">
+                                        style="height:auto; min-height:40px;">
                                         <el-col class="bg-purple" style="text-align: right;">
                                             <span>ASPD:{{attritube['ASPD'].toFixed(2)}} {{ t('ui.panel.attackinterval','攻擊間隔') }}:</span>
+                                            <div class="aspd-cap" :class="{over: aspdOverCap}">{{ aspdCapText }}</div>
                                         </el-col>
                                         <el-col class="textcenter">
                                             <span>{{computeattribute['AspdDelay']}} s</span>
@@ -8067,17 +8073,33 @@
     <script src="js/quick_compare.js?v=2"></script>
     <script src="js/lua51_bytecode.js?v=1"></script>
     <script src="js/loader_runner_data.js?v=1"></script>
-    <script src="js/game_equip.js?v=39"></script>
+    <script src="js/game_equip.js?v=40"></script>
     <script src="js/char_import.js?v=11"></script>
     <script src="js/share_dict.js?v=2"></script>
     <script src="js/share_compact.js?v=3"></script>
     <script src="js/share_link.js?v=3"></script>
-    <script src="js/build_image.js?v=10"></script>
+    <script src="js/build_image.js?v=11"></script>
     <script src="js/radial_jump.js?v=12"></script>
     <script src="js/lua_table_parser.js?v=2"></script>
     <script src="js/skill_tree_data.js?v=4"></script>
     <script src="js/skill_tree_view.js?v=10"></script>
     <script>
+        // Element UI 內建文字（預設是簡體中文）全部換成網站自己的翻譯（data/ui_i18n.csv 的 ui.el.*），跟著介面語言切換。
+        // 沒列在這裡的 el.* 一律回空字串，不會再出現套件的簡體
+        (function () {
+            var TEXT = {
+                'el.select.loading': '載入中', 'el.select.noMatch': '找不到符合的資料', 'el.select.noData': '沒有資料', 'el.select.placeholder': '請選擇',
+                'el.pagination.goto': '前往', 'el.pagination.pagesize': ' 筆/頁', 'el.pagination.total': '共 {total} 筆', 'el.pagination.pageClassifier': '頁',
+                'el.messagebox.title': '提示', 'el.messagebox.confirm': '確定', 'el.messagebox.cancel': '取消', 'el.messagebox.error': '輸入的資料不符合規定',
+                'el.table.emptyText': '沒有資料', 'el.table.confirmFilter': '篩選', 'el.table.resetFilter': '重設', 'el.table.clearFilter': '全部', 'el.table.sumText': '合計',
+                'el.image.error': '載入失敗', 'el.popconfirm.confirmButtonText': '確定', 'el.popconfirm.cancelButtonText': '取消',
+            };
+            ELEMENT.i18n(function (path, options) {
+                var s = TEXT[path] || '';
+                if (s && window.evue) s = window.evue.t('ui.' + path, s);
+                return s.replace(/\{(\w+)\}/g, function (m, k) { return options && options[k] !== undefined ? options[k] : m; });
+            });
+        })();
         // lodash 的 _.debounce 包 async function 時，呼叫方 await 拿到的是「debounce wrapper 立刻回傳的 undefined」，
         // 不會等到真正執行、也拿不到內部 async function 的結果——這對「一直打字時不要每個字都打 API」還是需要，
         // 但同時又需要 await 到「這次防抖後真正跑完的結果」（例如 onSkillPercentChange 需要算完才能繼續、
@@ -9583,6 +9605,7 @@
                         'MeleeDamageDealtIncreasedPercent',
                         'RangedDamageDealtIncreasedPercent',
                         'BypassDEFPercent',
+                        'BypassRESPercent',
                         'PATK'
                     ].includes(effectId);
                 },
@@ -11192,6 +11215,7 @@
                     // 取文字；<br> 換成空白，上下兩行才不會黏在一起
                     const textOf = el => {
                         const c = el.cloneNode(true);
+                        c.querySelectorAll('.aspd-cap').forEach(b => b.remove());   // ASPD 上限小字已畫在上方 ASPD 格
                         c.querySelectorAll('br').forEach(b => b.replaceWith(' '));
                         return norm(c.textContent);
                     };
@@ -11207,7 +11231,7 @@
                             const cols = Array.from(row.children);
                             if (cols.length < 2) return; // 單欄提示列（例：詠唱>1秒…）
                             for (let i = 0; i + 1 < cols.length; i += 2) {
-                                const label = norm(cols[i].textContent).replace(/\s*[:：]\s*$/, '');
+                                const label = textOf(cols[i]).replace(/\s*[:：]\s*$/, '');
                                 const valCol = cols[i + 1];
                                 if (!label) {
                                     // 分項（例：人形 20%）掛在上一列底下
@@ -11290,7 +11314,7 @@
                     const extra = [];
                     const panelRows = await this.buildImagePanelRows();
                     if (m.dps) extra.push({ label: 'DPS', value: Math.round(m.dps).toLocaleString('en-US') });
-                    if (Number(this.attritube['ASPD'])) extra.push({ label: 'ASPD', value: Number(this.attritube['ASPD']).toFixed(2) });
+                    if (Number(this.attritube['ASPD'])) extra.push({ label: 'ASPD', value: Number(this.attritube['ASPD']).toFixed(2), note: this.aspdCapText, warn: this.aspdOverCap });
                     const now = new Date();
                     const p2 = n => String(n).padStart(2, '0');
                     return {
@@ -13041,7 +13065,7 @@
                     
                     // 去掉小數相減的誤差（例：0.49999999999999994 → 0.5），取到小數第 4 位
                     this.computeattribute.DelayTime = Math.round(this.computeattribute.DelayTime * 10000) / 10000;
-                    this.computeattribute.AspdDelay = Math.floor((200 - this.attritube.ASPD) / 50 * 100) / 100;
+                    this.computeattribute.AspdDelay = Math.floor((200 - this.EffectiveAspd()) / 50 * 100) / 100;
                     var _MAxDelay = Math.max(this.computeattribute.CastTime + this.computeattribute.DelayTime, this.computeattribute.AspdDelay);
                     // 魔力拳：施放一次後持續期間由普攻觸發，延遲只在第一次施放，攻擊頻率以攻速為準
                     if (this.normalizeSkillId(this.skill && this.skill.id) === 'SO_SPELLFIST') {
@@ -13555,9 +13579,20 @@
                     _DPS = Math.floor(_DPS * (hitPerSec == null ? this.computeattribute.HitperSec : hitPerSec) * 100) / 100;
                     return _DPS;
                 },
+                // ASPD 上限：Lv99 以下 190；Lv100 以上 Zero 191、RO 193
+                AspdCap() {
+                    if ((Number(this.status.Level) || 0) <= 99) return 190;
+                    return this.isZeroMode ? 191 : 193;
+                },
+                // 實際生效的 ASPD（面板顯示未封頂的值方便調整，攻擊間隔與 DPS 一律用這個）
+                EffectiveAspd() {
+                    const v = Number(this.attritube.ASPD) || 0;
+                    if (this.IsConsumableActive(777777)) return v;   // 秒7：固定 193，不受等級上限影響
+                    return Math.min(v, this.AspdCap());
+                },
                 // 只看攻速的每秒攻擊次數（普攻、魔力拳、二道聖光）：間隔 = (200 − ASPD) / 50，上限 7.14 次
                 AspdHitPerSec() {
-                    const delay = Math.floor((200 - Number(this.attritube.ASPD)) / 50 * 100) / 100;
+                    const delay = Math.floor((200 - this.EffectiveAspd()) / 50 * 100) / 100;
                     return delay > 0 ? Math.min(7.14, Math.floor(1 / delay * 100) / 100) : 0;
                 },
                 // 技能內建的暴擊率加成（只加在該技能的暴擊判定，不進面板 CRI、不影響普攻）
@@ -13644,7 +13679,7 @@
                     const p = Number(ca.DoubleAttackRate) || 0;
                     const head = T('formula', 'DPS = 每下期望傷害 × 每秒攻擊次數');
                     const nohit = T('nohit', '未計入命中率（假設每下都命中）');
-                    const aspdDelay = Math.floor((200 - Number(this.attritube.ASPD)) / 50 * 100) / 100;
+                    const aspdDelay = Math.floor((200 - this.EffectiveAspd()) / 50 * 100) / 100;
                     const aspdHits = this.AspdHitPerSec();
                     const hitsAspd = (h) => T('hits_aspd', '每秒次數 = 1 ÷ 攻速間隔 {0} 秒 = {1} 次', f2(aspdDelay), f2(h));
                     const hitsSkill = () => this.SkillUsesDoubleAttack()
@@ -19541,6 +19576,13 @@
                 },
                 gameShowGrade() {
                     return this.gameEquipVersion === 'twro';
+                },
+                aspdOverCap() {
+                    return (Number(this.attritube['ASPD']) || 0) > this.AspdCap() && !this.IsConsumableActive(777777);
+                },
+                aspdCapText() {
+                    return this.t('ui.panel.aspdcap', '上限 {0}').replace('{0}', this.AspdCap())
+                        + (this.aspdOverCap ? this.t('ui.panel.aspdcapover', '（以上限計算）') : '');
                 },
                 // 多部位頭飾（例如頭上+頭中）佔用的其他部位：{ 被佔部位 index: 擁有者部位 index }。
                 // 由上往下看（頭上→頭中→頭下、服飾同理），自己已被佔用的部位不能再佔別人

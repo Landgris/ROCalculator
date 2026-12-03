@@ -149,7 +149,7 @@
         [/^(鎧甲|盔甲|Armor)$/i, [5]], [/^(披肩|Garment)$/i, [6]], [/^(靴子|鞋子|Shoes)$/i, [7]],
         [/^(飾品|Accessory)$/i, [8, 9]], [/^(飾品\(右\)|Accessory \(Right\))$/i, [8]], [/^(飾品\(左\)|Accessory \(Left\))$/i, [9]],
     ];
-    const COSTUME_SUFFIX = { '頭上': 11, '頭中': 33, '頭下': 34, '披肩': 35, upper: 11, middle: 33, lower: 34, garment: 35 };
+    const COSTUME_SUFFIX = { '頭上': 11, '頭中': 33, '頭下': 34, '披肩': 35, '雙重': 35, upper: 11, middle: 33, lower: 34, garment: 35 };
     function cardParts(name, lines) {
         for (const raw of lines || []) {
             const l = raw.replace(/\^[0-9a-fA-F]{6}/g, '').trim();
