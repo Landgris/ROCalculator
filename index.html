@@ -75,7 +75,7 @@
             });
         }
     </script>
-    <link rel='stylesheet' href='./css/styles.css?v=56' />
+    <link rel='stylesheet' href='./css/styles.css?v=59' />
 </head>
 
 <body>
@@ -2170,7 +2170,7 @@
         </ai-equip-parser-dialog>
 
         <!-- 技能樹配點（純規劃工具，v-if 讓每次打開都是全新實體，關閉即重置配點） -->
-        <skill-tree-dialog ref="skillTreeDialog" v-if="UIPanel['SkillTreeDialog']" v-on:hook:beforeDestroy="requestGameEquip"
+        <skill-tree-dialog ref="skillTreeDialog" v-if="UIPanel['SkillTreeDialog']" v-on:hook:beforeDestroy="onSkillTreeClosed"
             :visible.sync="UIPanel['SkillTreeDialog']"
             :t="t"
             :data-path="dataPath"
@@ -2178,6 +2178,7 @@
             :ui-locale="uiLocale"
             :skill-list="DefaultDB_Skill"
             :current-class-id="status.classid"
+            :focus-skid="skillTreeFocus"
             v-on:select-main-skill="onSkillTreeSelectMainSkill"
             v-on:levels-change="onSkillTreeLevelsChange">
         </skill-tree-dialog>
@@ -4877,13 +4878,13 @@
                                     <game-item-picker :show-grade="gameShowGrade" v-if="gameItemEnabled" :value="equipspartlist[0].gameItem" :game-slot="4"
                                         :items="gameItemNames" :t="t" desc-key="0" v-on:desc="toggleGameDesc"
                                         v-on:input="onGameItemInput(0, $event)"></game-item-picker>
-                                    <game-item-effects v-if="gameItemEnabled" :rows="gameEquipPartRows(0)" v-on:set-click="jumpToGameSet"></game-item-effects>
+                                    <game-item-effects v-on:skill-click="openSkillTreeAt" v-if="gameItemEnabled" :rows="gameEquipPartRows(0)" v-on:set-click="jumpToGameSet"></game-item-effects>
                                     <el-row v-if="gameItemEnabled" :gutter="4" type="flex" align="middle" class="effectline">
                                         <el-col :span="24">
                                             <game-ammo-picker :value="gameAmmo" :items="gameItemNames" :t="t" v-on:desc="toggleGameDesc" v-on:input="onGameAmmoInput($event)"></game-ammo-picker>
                                         </el-col>
                                     </el-row>
-                                    <game-item-effects v-if="gameItemEnabled" :rows="gameEquipAmmoRows"></game-item-effects>
+                                    <game-item-effects v-on:skill-click="openSkillTreeAt" v-if="gameItemEnabled" :rows="gameEquipAmmoRows"></game-item-effects>
                                     <game-weapon-card v-if="gameMainWeaponCard" :info="gameMainWeaponCard" :t="t"
                                         v-on:size-table="onOpenWeaponSizeTable"></game-weapon-card>
                                     <game-weapon-card v-else-if="manualMainWeaponCard" :info="manualMainWeaponCard" :t="t"
@@ -5054,7 +5055,7 @@
                                     <game-item-picker :show-grade="gameShowGrade" v-if="gameItemEnabled" :value="equipspartlist[1].gameItem" :game-slot="3"
                                         :items="gameItemNames" :t="t" desc-key="1" v-on:desc="toggleGameDesc"
                                         v-on:input="onGameItemInput(1, $event)"></game-item-picker>
-                                    <game-item-effects v-if="gameItemEnabled" :rows="gameEquipPartRows(1)" v-on:set-click="jumpToGameSet"></game-item-effects>
+                                    <game-item-effects v-on:skill-click="openSkillTreeAt" v-if="gameItemEnabled" :rows="gameEquipPartRows(1)" v-on:set-click="jumpToGameSet"></game-item-effects>
                                     <game-weapon-card v-if="gameSubWeaponCard" :info="gameSubWeaponCard" :t="t"></game-weapon-card>
                                     <game-weapon-card v-else-if="manualSubWeaponCard" :info="manualSubWeaponCard" :t="t"
                                         v-on:manual-click="OpenEditEquipDialogue(1)"></game-weapon-card>
@@ -5160,7 +5161,7 @@
                                             :game-slot="partGameSlot(pi)" :items="gameItemNames" :t="t"
                                             :desc-key="String(pi)" v-on:desc="toggleGameDesc"
                                             v-on:input="onGameItemInput(pi, $event)"></game-item-picker>
-                                        <game-item-effects v-if="gameItemEnabled && partGameSlot(pi)" :rows="gameEquipPartRows(pi)" v-on:set-click="jumpToGameSet"></game-item-effects>
+                                        <game-item-effects v-on:skill-click="openSkillTreeAt" v-if="gameItemEnabled && partGameSlot(pi)" :rows="gameEquipPartRows(pi)" v-on:set-click="jumpToGameSet"></game-item-effects>
                                         <!-- 手動輸入（自訂備註 + 手動效果）：放在自動代入的裝備效果跟詞條中間 -->
                                         <el-row class="effectline equip-manual-row" :gutter="4" type="flex" align="middle">
                                             <el-col class="textcenter">
@@ -5255,7 +5256,7 @@
                                             :game-slot="partGameSlot(eqindex+28)" :items="gameItemNames" :t="t"
                                             :desc-key="String(eqindex+28)" v-on:desc="toggleGameDesc"
                                             v-on:input="onGameItemInput(eqindex+28, $event)"></game-item-picker>
-                                        <game-item-effects v-if="gameItemEnabled && partGameSlot(eqindex+28)" :rows="gameEquipPartRows(eqindex+28)" v-on:set-click="jumpToGameSet"></game-item-effects>
+                                        <game-item-effects v-on:skill-click="openSkillTreeAt" v-if="gameItemEnabled && partGameSlot(eqindex+28)" :rows="gameEquipPartRows(eqindex+28)" v-on:set-click="jumpToGameSet"></game-item-effects>
                                         <!-- 手動輸入列：跟其他部位一樣放在遊戲道具效果下面 -->
                                         <el-row class="effectline equip-manual-row" :gutter="4" type="flex" align="middle">
                                             <el-col class="textcenter">
@@ -5306,7 +5307,7 @@
                                         </el-row>
                                         <div v-if="!gameSetBlocks().length" class="game-equip-note game-set-empty">{{ t('ui.gameitem.noset', '目前沒有達成的套裝') }}</div>
                                         <div v-for="b in gameSetBlocks()" :key="'set-' + b.id" :id="'equip-anchor-gameset-' + b.id" class="game-set-block">
-                                            <game-item-effects :rows="[{ set: true, text: b.title }].concat(b.rows)"></game-item-effects>
+                                            <game-item-effects v-on:skill-click="openSkillTreeAt" :rows="[{ set: true, text: b.title }].concat(b.rows)"></game-item-effects>
                                         </div>
                                     </div>
                                 </div>
@@ -8066,7 +8067,7 @@
     <script src="js/quick_compare.js?v=2"></script>
     <script src="js/lua51_bytecode.js?v=1"></script>
     <script src="js/loader_runner_data.js?v=1"></script>
-    <script src="js/game_equip.js?v=38"></script>
+    <script src="js/game_equip.js?v=39"></script>
     <script src="js/char_import.js?v=10"></script>
     <script src="js/share_dict.js?v=2"></script>
     <script src="js/share_compact.js?v=3"></script>
@@ -8075,7 +8076,7 @@
     <script src="js/radial_jump.js?v=12"></script>
     <script src="js/lua_table_parser.js?v=2"></script>
     <script src="js/skill_tree_data.js?v=4"></script>
-    <script src="js/skill_tree_view.js?v=8"></script>
+    <script src="js/skill_tree_view.js?v=10"></script>
     <script>
         // lodash 的 _.debounce 包 async function 時，呼叫方 await 拿到的是「debounce wrapper 立刻回傳的 undefined」，
         // 不會等到真正執行、也拿不到內部 async function 的結果——這對「一直打字時不要每個字都打 API」還是需要，
@@ -8384,6 +8385,7 @@
                 gameItemNames: [],
                 gameItemNamesVersion: '',
                 gameAmmo: null,
+                skillTreeFocus: '', // 開技能樹時要標示的技能（裝備紅字提示點進來）
                 gameEquipResult: null,
                 gameEquipEffectList: [],
                 gameEquipError: false,
@@ -10416,6 +10418,21 @@
                         rows.push({ label: this.t('ui.gameitem.grantskill', '獲得技能') + '：' + (g.name ? this.getSkillName(g.name) : '#' + g.skid),
                             oper: '', value: 'Lv' + g.lv, suffix: '', tagClass: '' });
                     });
+                    // 看技能等級的效果：等級不夠、現在沒有作用 → 紅字提示（只提示目前職業技能樹裡有的技能）
+                    const treeSkills = (r.skillHints || []).length ? this.classTreeSkillSet() : null;
+                    const hinted = new Set();
+                    (r.skillHints || []).filter(unmappedFilter).forEach(h => {
+                        if (!h.name || !treeSkills.has(h.name)) return;
+                        // 已在主技能/輔助技能設定等級的，以那裡為準，升技能樹沒有用
+                        const tree = this.explicitSkillLevels()[h.name] === undefined;
+                        const text = (tree
+                            ? this.t('ui.gameitem.skillhint', '「{skill}」需在技能樹升到 Lv{need} 才有效果（目前 Lv{lv}）')
+                            : this.t('ui.gameitem.skillhintset', '「{skill}」的技能等級需設為 Lv{need} 才有效果（目前 Lv{lv}）'))
+                            .replace('{skill}', this.getSkillName(h.name)).replace('{need}', h.need).replace('{lv}', h.lv);
+                        if (hinted.has(text)) return;
+                        hinted.add(text);
+                        rows.push({ skillHint: true, tree, text, skill: h.name });
+                    });
                     if (!this.showGameUnmapped) return rows;
                     (r.unmapped || []).filter(unmappedFilter).forEach(u => {
                         const src = u.source || {};
@@ -10633,6 +10650,21 @@
                         }));
                     } catch (e) { /* localStorage 不可用就當沒有配點 */ }
                     return out;
+                },
+                openSkillTreeAt(skid) {
+                    this.skillTreeFocus = skid || '';
+                    this.UIPanel['SkillTreeDialog'] = true;
+                },
+                onSkillTreeClosed() {
+                    this.skillTreeFocus = '';
+                    this.requestGameEquip();
+                },
+                // 目前職業技能樹（各轉職頁）裡有的技能
+                classTreeSkillSet() {
+                    const dataset = this.isZeroMode ? 'zero' : 'standard';
+                    const line = SkillTreeData.DATASETS[dataset].lineage.find(e => e.finalClass === this.status.classid);
+                    const pages = ShareDict.tree[dataset] || {};
+                    return new Set((line ? line.stages : []).flatMap(p => (pages[p] || '').split(' ')));
                 },
                 // 目前技能吃得到的「指定技能」效果目標：目前技能本身；魔力拳另含目前攻擊屬性對應的箭矢技能
                 // （火→火箭術、水→冰箭術、風→雷擊術，只算一種，避免三種增傷同時疊加）
@@ -11596,12 +11628,7 @@
                     }));
                     // 腳本的 GetSkillLevel：目前選的技能 + 已開啟的輔助/被動技能；兩者都沒有的技能用技能樹的配點
                     const skills = Object.assign({}, this.skillTreeLevels());
-                    const explicit = {};
-                    if (this.skill && this.skill.id) explicit[this.normalizeSkillId(this.skill.id)] = Number(this.skill.level) || 0;
-                    (this.DefaultDB_SupportSkill || []).forEach(x => {
-                        if (x && x.skill && x.skill.active) explicit[x.skill.id] = Math.max(explicit[x.skill.id] || 0, Number(x.skill.lv) || 0);
-                    });
-                    Object.assign(skills, explicit); // 主動/輔助技能有設定的，優先於技能樹
+                    Object.assign(skills, this.explicitSkillLevels()); // 主動/輔助技能有設定的，優先於技能樹
                     const st = this.status;
                     const pure = v => this.GetPureStats(v) || 0;
                     return {
@@ -11618,6 +11645,15 @@
                         },
                         equipmentEffects: manual,
                     };
+                },
+                // 主技能 + 已開啟的輔助/被動技能的等級
+                explicitSkillLevels() {
+                    const explicit = {};
+                    if (this.skill && this.skill.id) explicit[this.normalizeSkillId(this.skill.id)] = Number(this.skill.level) || 0;
+                    (this.DefaultDB_SupportSkill || []).forEach(x => {
+                        if (x && x.skill && x.skill.active) explicit[x.skill.id] = Math.max(explicit[x.skill.id] || 0, Number(x.skill.lv) || 0);
+                    });
+                    return explicit;
                 },
                 // 依目前狀態決定要不要呼叫 Worker；請求內容跟上次一樣就不送（onOption 每次都會呼叫這裡）
                 requestGameEquip() {

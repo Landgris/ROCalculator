@@ -1269,6 +1269,17 @@ body.el-popup-parent--hidden {
     overflow: hidden;
 }
 
+/* 開啟時背景霧化（同裝備環）。做在 ::before 上：直接加在外層會改變浮動視窗 position: fixed 的基準 */
+.skill-tree-wrapper::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
 .skill-tree-body {
     display: flex;
     flex-direction: column;
@@ -1285,16 +1296,8 @@ body.el-popup-parent--hidden {
 }
 
 .skill-tree-pages-col {
-    /* 明確給固定寬度（7欄*68px + 欄間距 + 捲動軸緩衝），不要用 flex:0 0 auto 的
-       shrink-to-fit 自動量——欄位裡的「選擇職業」那個 el-row 寬度計算方式跟
-       .skill-tree-grid 不一樣，混在一起讓瀏覽器自動量寬度時，量出來的結果比
-       技能格子網格實際需要的寬很多，會把右側詳細資料欄一路往右擠到 dialog 外面。
-       改成固定寬度後，裡面的 el-row（select/按鈕）就只會乖乖縮進這個寬度內。
-       這個欄位本身不再捲動——上面「選擇職業／操作說明／職業跳轉按鈕」固定不動，
-       只有下面 .skill-tree-pages-scroll 那塊捲動，用 flex column 疊起來。 */
-    box-sizing: border-box;
-    flex: 0 0 552px;
-    width: 552px;
+    flex: 1 1 auto;
+    min-width: 0;
     height: 100%;
     min-height: 0;
     display: flex;
@@ -1305,21 +1308,26 @@ body.el-popup-parent--hidden {
     flex: 0 0 auto;
 }
 
-.skill-tree-jump-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 12px;
+/* 職業分頁按鈕（1~2 轉 / 1~4 轉） */
+.skill-tree-jump-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.skill-tree-tab {
+    flex: 1 1 0; min-width: 0; padding: 8px 6px; cursor: pointer; font-family: inherit;
+    border: 1px solid var(--border-color); border-radius: 8px;
+    background: var(--panel-bg); color: var(--text-color);
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
 }
+.skill-tree-tab:hover { border-color: var(--panel-accent-dark); }
+.skill-tree-tab.active { background: var(--dialog-header-bg); color: var(--dialog-header-text); border-color: var(--dialog-header-bg); }
+.skill-tree-tab-name { font-size: 15px; font-weight: bold; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skill-tree-tab-points { font-size: 12px; opacity: 0.85; }
+.skill-tree-tab.over .skill-tree-tab-points { color: #f56c6c; font-weight: bold; opacity: 1; }
 
 .skill-tree-pages-scroll {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    /* 技能格子右邊多留一點空間再放捲動軸，滑鼠去抓捲動軸時才不會不小心滑到
-       最右邊那排技能方塊上（wheel/click 都會觸發配點）。 */
-    padding-right: 40px;
+    padding: 4px 10px 4px 4px;
 }
 
 .skill-tree-info-banner {
@@ -1333,42 +1341,10 @@ body.el-popup-parent--hidden {
     margin-bottom: 12px;
 }
 
-.skill-tree-detail-col {
-    /* 用 flex-grow 撐滿剩下的寬度，讓捲動軸貼齊 dialog 右邊，但用 max-width 蓋住
-       不會無限被撐寬；min-width 保底避免內容太窄看不清楚 */
-    flex: 1 1 320px;
-    min-width: 300px;
-    max-width: 420px;
-    height: 100%;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    border-left: 1px solid var(--border-color);
-    padding-left: 12px;
-    padding-right: 8px;
-}
+/* 技能說明浮動視窗（外框沿用裝備說明的 .game-desc-window） */
+.game-desc-window.skill-tree-detail-window { width: 360px; box-sizing: border-box; max-height: 66vh; z-index: 10; }
 
-.skill-tree-page {
-    margin-bottom: 18px;
-}
-
-.skill-tree-page-header {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    margin-bottom: 8px;
-    color: var(--text-color);
-}
-
-.skill-tree-points {
-    font-size: 13px;
-    color: var(--text-color);
-}
-
-.skill-tree-points.over {
-    color: #f56c6c;
-    font-weight: bold;
-}
+.skill-tree-page { height: 100%; display: flex; flex-direction: column; }
 
 .skill-tree-points-note {
     font-size: 12px;
@@ -1383,24 +1359,25 @@ body.el-popup-parent--hidden {
     margin-bottom: 10px;
 }
 
-.skill-tree-global-warn.invisible {
-    /* 保留這行的高度，不管有沒有警示文字都佔位，避免出現/消失時下面排版跳動 */
-    visibility: hidden;
-}
-
 .skill-tree-grid {
+    flex: 1 1 0;
+    min-height: 0;
     display: grid;
-    grid-template-columns: repeat(7, 68px);
-    gap: 6px;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    /* 列高平均分滿可用高度，太多列時至少 88px、改用捲動 */
+    grid-template-rows: repeat(var(--st-rows), minmax(88px, 132px));
+    gap: 8px;
 }
 
 .skill-square {
-    width: 68px;
-    height: 68px;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
     box-sizing: border-box;
     border: 2px solid var(--border-color);
     border-radius: 6px;
-    background: var(--panel-bg);
+    background: #2b6cb0; /* 已配點（>0）：藍；未配點：灰；滿等：橘。深淺色主題共用，文字一律白色 */
+    color: #fff;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1416,10 +1393,11 @@ body.el-popup-parent--hidden {
 }
 
 .skill-square.zero {
-    opacity: 0.55;
+    background: #5b6472;
 }
 
 .skill-square.maxed {
+    background: #a85f00;
     border-color: #e6a23c;
 }
 
@@ -1429,13 +1407,13 @@ body.el-popup-parent--hidden {
 }
 
 .skill-square.prereq-hover {
-    background: var(--preview-stat-bg);
-    border-color: var(--panel-accent-dark);
+    border-color: #22c1dc;
+    box-shadow: 0 0 0 2px #22c1dc;
 }
 
 .skill-square.selected {
-    border-color: #409eff;
-    box-shadow: 0 0 0 1px #409eff;
+    border-color: #fff;
+    box-shadow: 0 0 0 3px #409eff;
 }
 
 .skill-square.quest {
@@ -1443,16 +1421,17 @@ body.el-popup-parent--hidden {
 }
 
 .skill-square-icon {
-    width: 32px;
-    height: 32px;
+    width: 40px;
+    height: 40px;
     object-fit: contain;
 }
 
 .skill-square-name {
-    font-size: 11px;
+    margin-top: 3px;
+    font-size: 13px;
     line-height: 1.2;
     text-align: center;
-    color: var(--text-color);
+    color: #fff;
     overflow: hidden;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -1460,8 +1439,9 @@ body.el-popup-parent--hidden {
 }
 
 .skill-square-level {
-    font-size: 11px;
-    color: var(--text-color);
+    font-size: 13px;
+    font-weight: bold;
+    color: #fff;
     margin-top: 2px;
 }
 
@@ -1470,24 +1450,11 @@ body.el-popup-parent--hidden {
     opacity: 0.75;
 }
 
-.skill-tree-detail-empty {
-    color: var(--text-color);
-    opacity: 0.6;
-    font-size: 13px;
-    padding: 12px 4px;
-}
-
 .skill-tree-detail-apply-row {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
     margin-bottom: 6px;
-}
-
-.skill-tree-detail-title {
-    font-size: 16px;
-    font-weight: bold;
-    color: var(--text-color);
 }
 
 .skill-tree-detail-nameen {
@@ -1504,6 +1471,9 @@ body.el-popup-parent--hidden {
 }
 
 .skill-tree-detail-sub {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-size: 13px;
     color: var(--text-color);
     margin-bottom: 6px;
@@ -1803,6 +1773,8 @@ body.radial-open, body.radial-open * { user-select: none !important; cursor: def
 .equip-jump-hint { font-size: 12px; line-height: 1.5; padding: 4px 6px; border-radius: 6px; opacity: 0.75;
     background: var(--row-bg); border: 1px dashed var(--border-color); cursor: grab; user-select: none; }
 .equip-jump-hint i { margin-right: 4px; color: var(--panel-accent-dark); }
+.game-item-skill-hint { font-size: 12px; padding: 2px 6px; color: #d93026; font-weight: bold; text-align: left; }
+:root[data-theme="dark"] .game-item-skill-hint { color: #ff7b72; }
 .game-item-set-link { cursor: pointer; }
 .game-item-set-link:hover { text-decoration: underline; }
 .game-set-block + .game-set-block { border-top: 1px dashed var(--border-color); margin-top: 2px; padding-top: 2px; }
@@ -2119,14 +2091,14 @@ table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weig
     .consumable-tabs .el-tabs__content { max-height: calc(100vh - 310px); max-height: calc(100dvh - 310px); overflow-y: auto; }
     .consumable-actions .el-col-3 { width: auto; }
 
-    /* 技能樹：左右兩欄改上下疊，技能格子網格可以左右捲 */
-    .skill-tree-columns-row { flex-direction: column; gap: 8px; }
-    .skill-tree-pages-col { flex: 1 1 0; width: 100%; height: auto; }
-    .skill-tree-pages-scroll { overflow-x: auto; padding-right: 8px; }
-    .skill-tree-detail-col {
-        flex: 0 0 auto; width: 100%; height: auto; max-width: none; min-width: 0; max-height: 26%;
-        border-left: none; border-top: 1px solid var(--border-color); padding: 8px 0 0;
-    }
+    /* 技能樹：格子縮小塞進螢幕寬度，說明視窗固定在畫面底部 */
+    .skill-tree-jump-row { flex-wrap: wrap; gap: 6px; }
+    .skill-tree-tab { flex-basis: 40%; padding: 4px; }
+    .skill-tree-pages-scroll { padding-right: 4px; }
+    .skill-tree-grid { gap: 4px; grid-template-rows: repeat(var(--st-rows), minmax(76px, 96px)); }
+    .skill-square-icon { width: 28px; height: 28px; }
+    .skill-square-name, .skill-square-level { font-size: 11px; }
+    .game-desc-window.skill-tree-detail-window { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; max-height: 45vh; }
 }
 
 /* ==================== 配置清單（AllSetDBDialog） ==================== */

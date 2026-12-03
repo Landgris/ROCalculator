@@ -642,9 +642,8 @@ ui.skilltree.open,技能樹,Skill Tree,,,,
 ui.skilltree.title,技能樹配點,Skill Tree Planner,,,,
 ui.skilltree.selectclass,選擇職業,Select Class,,,,
 ui.skilltree.reset,重置,Reset,,,,
-ui.skilltree.usagehint,使用滑鼠滾輪調整等級、雙擊設定為最大等級；這邊僅模擬配點，不包含計算機本身的被動／BUFF效果,"Use the mouse wheel to adjust level, double-click to set to max level. This only simulates point allocation and does not include the calculator's own passive/buff effects.",,,,
+ui.skilltree.usagehint,點一下看說明、滾輪調整等級、雙擊升到最大等級、右鍵減等；這邊僅模擬配點，不包含計算機本身的被動／BUFF效果,"Click for details, use the mouse wheel to adjust level, double-click for max level, right-click to lower. This only simulates point allocation and does not include the calculator's own passive/buff effects.",,,,
 ui.skilltree.pointsused,已用點數,Points Used,,,,
-ui.skilltree.hoverhint,點一下技能方塊可釘選右側說明,Click a skill tile to pin its details on the right,,,,
 ui.skilltree.prereq,前置需求,Prerequisites,,,,
 ui.skilltree.questsatisfied,任務取得，視為已滿足,Obtained via quest; treated as satisfied,,,,
 ui.skilltree.perlevel,各等級 SP,SP per level,,,,
@@ -874,6 +873,8 @@ ui.panel.dbl_normal,一般,Normal,Normal,Normal,ปกติ,Normal
 ui.panel.dbl_crit,暴擊,Critical,Crítico,Kritisch,คริติคอล,Critique
 ui.panel.dbl_double,二刀,Double,Doble,Doppel,ดับเบิล,Double
 ui.panel.dbl_critdouble,暴擊＋二刀,Critical + Double,Crítico + doble,Kritisch + Doppel,คริติคอล + ดับเบิล,Critique + double
+ui.gameitem.skillhint,「{skill}」需在技能樹升到 Lv{need} 才有效果（目前 Lv{lv}）,"Raise ""{skill}"" to Lv{need} in the skill tree to get this effect (now Lv{lv})","Sube ""{skill}"" a Lv{need} en el árbol de habilidades para obtener el efecto (ahora Lv{lv})","""{skill}"" im Fertigkeitsbaum auf Lv{need} erhöhen, um den Effekt zu erhalten (jetzt Lv{lv})",ต้องอัป {skill} ในผังสกิลเป็น Lv{need} จึงจะได้ผล (ตอนนี้ Lv{lv}),Montez « {skill} » au Nv{need} dans l'arbre de compétences pour obtenir l'effet (actuel Nv{lv})
+ui.gameitem.skillhintset,「{skill}」的技能等級需設為 Lv{need} 才有效果（目前 Lv{lv}）,"Set ""{skill}"" to Lv{need} to get this effect (now Lv{lv})","Pon ""{skill}"" en Lv{need} para obtener el efecto (ahora Lv{lv})","""{skill}"" auf Lv{need} stellen, um den Effekt zu erhalten (jetzt Lv{lv})",ต้องตั้ง {skill} เป็น Lv{need} จึงจะได้ผล (ตอนนี้ Lv{lv}),Réglez « {skill} » au Nv{need} pour obtenir l'effet (actuel Nv{lv})
 ui.gameitem.grantskill,獲得技能,Grants skill,Otorga habilidad,Gewährt Fertigkeit,ได้รับสกิล,Confère la compétence
 ui.dpsx.title,DPS 計算方式,How DPS is calculated,Cómo se calcula el DPS,Wie der DPS berechnet wird,วิธีคำนวณ DPS,Calcul du DPS
 ui.dpsx.formula,DPS = 每下期望傷害 × 每秒攻擊次數,DPS = expected damage per hit × hits per second,DPS = daño esperado por golpe × golpes por segundo,DPS = erwarteter Schaden pro Treffer × Treffer pro Sekunde,DPS = ความเสียหายคาดหวังต่อครั้ง × จำนวนครั้งต่อวินาที,DPS = dégâts espérés par coup × coups par seconde

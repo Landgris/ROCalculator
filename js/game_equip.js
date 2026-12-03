@@ -411,10 +411,14 @@
         props: { rows: { type: Array, default: () => [] } },
         template: `
 <div v-if="rows.length" class="game-item-effects">
-  <el-row v-for="(r, i) in rows" :key="i" class="effectline" :class="{ 'game-item-set-line': r.set, 'game-item-from-set': r.fromSet }" :gutter="4" type="flex" align="middle" justify="end">
+  <el-row v-for="(r, i) in rows" :key="i" class="effectline" :class="{ 'game-item-set-line': r.set || r.skillHint, 'game-item-from-set': r.fromSet }" :gutter="4" type="flex" align="middle" justify="end">
     <el-col v-if="r.set" :span="24" class="game-item-set-row" :class="{ 'game-item-set-link': r.setId }"
         @click.native="r.setId && $emit('set-click', r.setId)">
       <i class="el-icon-success"></i> {{ r.text }}
+    </el-col>
+    <el-col v-else-if="r.skillHint" :span="24" class="game-item-skill-hint" :class="{ 'game-item-set-link': r.tree }"
+        @click.native="r.tree && $emit('skill-click', r.skill)">
+      <i class="el-icon-warning"></i> {{ r.text }}
     </el-col>
     <template v-else-if="!r.unmapped">
       <el-col class="textcenter" style="text-align: right;" :span="14">

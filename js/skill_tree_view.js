@@ -11,10 +11,12 @@
 
     var HOLD_DELAY_MS = 400;
     var HOLD_INTERVAL_MS = 110;
-    var CELL_SIZE = 68;
     var CELL_GAP = 6;
     // 配點本體放這個 key；配置快照會抄一份目前職業的配點（index.html buildSkillTree / parseSkillTree）
     var SKILLTREE_STORAGE_KEY = 'ROCalculator_SkillTreeLevels';
+
+    var DETAIL_WIDTH = 360;    // 跟 styles.css 的 .skill-tree-detail-window 一致
+    var lastActiveJobKey = ''; // 對話框每次打開都是新的，記住上次看的職業頁
 
     Vue.component('skill-tree-dialog', {
         props: {
@@ -34,6 +36,8 @@
             // 父層目前選擇的職業（status.classid，例如 'RK'），開對話框時預設職業頁要跟外面
             // 保持一致，而不是每次都跳回清單第一個職業。
             currentClassId: { type: String, default: '' },
+            // 開啟時直接切到這個技能所在的職業頁並標示（裝備紅字提示點進來用）
+            focusSkid: { type: String, default: '' },
         },
         data: function () {
             return {
@@ -53,6 +57,10 @@
                 selectedSkid: '',
                 highlightJobKey: '',
                 highlightSkid: '',
+                activeJobKey: lastActiveJobKey, // 目前顯示的職業頁
+                detailOpen: false,              // 技能說明浮動視窗
+                detailPos: { x: 0, y: 0 },
+                detailMoved: false,             // 使用者拖過就固定在那裡，不再跟著技能格移動
             };
         },
         computed: {
@@ -79,6 +87,10 @@
             },
             pagesToShow: function () {
                 return this.currentLineage ? this.currentLineage.stages : [];
+            },
+            currentPage: function () {
+                var pages = this.pagesToShow;
+                return pages.indexOf(this.activeJobKey) > -1 ? this.activeJobKey : (pages[0] || '');
             },
             selectedDetail: function () {
                 if (!this.selectedSkid) return null;
@@ -115,6 +127,7 @@
             isZeroMode: function () {
                 this.selectedJobKey = '';
                 this.selectedSkid = '';
+                this.detailOpen = false;
                 this.load();
             },
         },
@@ -124,6 +137,7 @@
         },
         beforeDestroy: function () {
             this.stopHold();
+            if (this._stopDrag) this._stopDrag();
             window.removeEventListener('mouseup', this.stopHold);
         },
         methods: {
@@ -158,6 +172,7 @@
                         self.selectedFinalClass = preferDefault;
                     }
                     self.levels = self.loadSavedLevels();
+                    if (self.focusSkid) self.goToSkill(self.focusSkid);
                 }).catch(function (e) {
                     console.error('[SkillTreeDialog] load failed', e);
                     self.loadError = String(e && e.message ? e.message : e);
@@ -167,6 +182,7 @@
             onChangeClass: function () {
                 // 換職業不清空各頁配點——不同 finalClass 可能共用同一頁（例如
                 // JT_SWORDMAN 同時是 RK 跟 RG 的前段），保留使用者已經配好的點數。
+                this.detailOpen = false;
             },
             // 配點存在 localStorage（依資料來源分開存）
             loadSavedLevels: function () {
@@ -215,14 +231,9 @@
                 }
                 return jobKey;
             },
-            // 左欄上方「職業快速跳轉」按鈕：捲到該職業頁在下方捲動區塊裡的位置。按鈕數量
-            // 直接跟著 pagesToShow 走（Zero 版通常 1~2 個，四轉版常見 3~4 個），不寫死。
-            scrollToPage: function (jobKey) {
-                var el = this.$refs['page-' + jobKey];
-                if (Array.isArray(el)) el = el[0];
-                if (el && el.scrollIntoView) {
-                    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }
+            showPage: function (jobKey) {
+                this.activeJobKey = jobKey;
+                lastActiveJobKey = jobKey;
             },
 
             // 依目前 UI 語系取技能名稱；找不到該語系就退回 en -> zh-TW（跟主程式 t() 同一套規則）。
@@ -453,7 +464,45 @@
                 if (this._holdInterval) { clearInterval(this._holdInterval); this._holdInterval = null; }
             },
 
-            // 左鍵單擊：只釘選/顯示右側詳細資料，不改變等級
+            // 左鍵單擊：打開說明視窗，不改變等級
+            onSquareClick: function (jobKey, skid, evt) {
+                this.selectSkill(jobKey, skid);
+                if (!this.detailMoved) this.placeDetail(evt.currentTarget.getBoundingClientRect());
+                this.detailOpen = true;
+            },
+            // 說明視窗放在技能格旁邊：右邊放得下就放右邊，否則放左邊，不蓋住點的那一格
+            placeDetail: function (rect) {
+                var w = DETAIL_WIDTH, gap = 10;
+                var x = rect.right + gap;
+                if (x + w > window.innerWidth - 8) x = rect.left - gap - w;
+                this.detailPos = {
+                    x: Math.max(8, x),
+                    y: Math.max(8, Math.min(rect.top, window.innerHeight * 0.3)),
+                };
+            },
+            startDetailDrag: function (ev) {
+                if (ev.target.closest('.game-desc-close')) return;
+                var self = this;
+                var p = ev.touches ? ev.touches[0] : ev;
+                var ox = p.clientX - this.detailPos.x, oy = p.clientY - this.detailPos.y;
+                var move = function (e) {
+                    var q = e.touches ? e.touches[0] : e;
+                    self.detailMoved = true;
+                    self.detailPos = {
+                        x: Math.min(Math.max(q.clientX - ox, 0), window.innerWidth - 80),
+                        y: Math.min(Math.max(q.clientY - oy, 0), window.innerHeight - 40),
+                    };
+                    if (e.cancelable) e.preventDefault();
+                };
+                var up = this._stopDrag = function () {
+                    window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+                    window.removeEventListener('touchmove', move); window.removeEventListener('touchend', up);
+                };
+                window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+                window.addEventListener('touchmove', move, { passive: false }); window.addEventListener('touchend', up);
+                if (ev.cancelable) ev.preventDefault();
+            },
+            // 選取技能（說明視窗開著時內容跟著換），不改變等級
             selectSkill: function (jobKey, skid) {
                 this.selectedJobKey = jobKey;
                 this.selectedSkid = skid;
@@ -474,8 +523,11 @@
                 this.$emit('select-main-skill', { skillId: skillId, finalClass: this.selectedFinalClass });
                 this.dialogVisible = false;
             },
-            jumpToPrereq: function (skid) {
-                var jobKey = this.selectedJobKey;
+            // 切到技能所在的職業頁並標示
+            goToSkill: function (skid) {
+                var jobKey = this.homeJobKeyFor(skid, '');
+                if (!jobKey) return;
+                this.showPage(jobKey);
                 this.highlightJobKey = jobKey;
                 this.highlightSkid = skid;
                 this.selectSkill(jobKey, skid);
@@ -538,12 +590,12 @@
             },
         },
         template: [
-            '<el-dialog :visible.sync="dialogVisible" custom-class="Dialogue-container SkillTreeDialog" width="66%" top="30px" center :close-on-click-modal="false">',
+            '<el-dialog class="skill-tree-wrapper" :visible.sync="dialogVisible" custom-class="Dialogue-container SkillTreeDialog" width="1080px" top="30px" center :close-on-click-modal="false">',
             '  <span slot="title">{{ t(\'ui.skilltree.title\', \'技能樹配點\') }}</span>',
             '  <div v-if="loading" class="textcenter" style="padding:40px 0;">{{ t(\'ui.common.loading\', \'載入中...\') }}</div>',
             '  <div v-else-if="loadError" class="textcenter" style="padding:40px 0; color:#f56c6c;">{{ loadError }}</div>',
             '  <div v-else class="skill-tree-body">',
-            '    <div class="skill-tree-global-warn" :class="{ invisible: globalUnfundedAmount() <= 0 }">',
+            '    <div v-if="globalUnfundedAmount() > 0" class="skill-tree-global-warn">',
             '      {{ t(\'ui.skilltree.insufficient\', \'⚠ 目前配點總和超出所有轉職點數池加總 {n} 點\').replace(\'{n}\', globalUnfundedAmount()) }}',
             '    </div>',
             '    <div class="skill-tree-columns-row">',
@@ -561,24 +613,20 @@
             '            </el-col>',
             '          </el-row>',
             '          <div class="skill-tree-info-banner">',
-            '            {{ t(\'ui.skilltree.usagehint\', \'使用滑鼠滾輪調整等級、雙擊設定為最大等級；這邊僅模擬配點，不包含計算機本身的被動／BUFF效果\') }}',
+            '            {{ t(\'ui.skilltree.usagehint\', \'點一下看說明、滾輪調整等級、雙擊升到最大等級、右鍵減等；這邊僅模擬配點，不包含計算機本身的被動／BUFF效果\') }}',
             '          </div>',
             '          <div class="skill-tree-jump-row">',
-            '            <el-button v-for="jobKey in pagesToShow" :key="jobKey" size="small" plain v-on:click="scrollToPage(jobKey)">',
-            '              {{ jobLabel(jobKey) }}',
-            '            </el-button>',
+            '            <button v-for="jobKey in pagesToShow" :key="jobKey" type="button" class="skill-tree-tab"',
+            '                 :class="{ active: jobKey === currentPage, over: isOverCap(jobKey) }" v-on:click="showPage(jobKey)">',
+            '              <span class="skill-tree-tab-name">{{ jobLabel(jobKey) }}</span>',
+            '              <span class="skill-tree-tab-points">{{ displayUsedPoints(jobKey) }} / {{ pointCap(jobKey) }}</span>',
+            '            </button>',
             '          </div>',
             '        </div>',
             '        <div class="skill-tree-pages-scroll themed-scrollbar">',
-            '          <div v-for="jobKey in pagesToShow" :key="jobKey" :ref="\'page-\' + jobKey" class="skill-tree-page">',
-            '            <div class="skill-tree-page-header">',
-            '              <b>{{ jobLabel(jobKey) }}</b>',
-            '              <div class="skill-tree-points" :class="{ over: isOverCap(jobKey) }">',
-            '                {{ t(\'ui.skilltree.pointsused\', \'已用點數\') }}: {{ displayUsedPoints(jobKey) }} / {{ pointCap(jobKey) }}',
-            '              </div>',
-            '              <div v-if="borrowNote(jobKey)" class="skill-tree-points-note">{{ borrowNote(jobKey) }}</div>',
-            '            </div>',
-            '            <div class="skill-tree-grid" :style="{ gridTemplateRows: \'repeat(\' + gridRowCount(jobKey) + \', ' + CELL_SIZE + 'px)\' }">',
+            '          <div v-for="jobKey in [currentPage]" :key="jobKey" class="skill-tree-page">',
+            '            <div v-if="borrowNote(jobKey)" class="skill-tree-points-note">{{ borrowNote(jobKey) }}</div>',
+            '            <div class="skill-tree-grid" :style="{ \'--st-rows\': gridRowCount(jobKey) }">',
             '              <div v-for="entry in gridEntries(jobKey)" :key="entry.skid"',
             '                   class="skill-square"',
             '                   :class="{ maxed: levelOf(jobKey, entry.skid) >= maxLvOf(entry.skid), zero: levelOf(jobKey, entry.skid) === 0,',
@@ -587,57 +635,63 @@
             '                             \'prereq-hover\': selectedJobKey === jobKey && selectedPrereqSet[entry.skid] }"',
             '                   :style="squareStyle(entry)"',
             '                   v-on:wheel.prevent="onWheel(jobKey, entry.skid, $event)"',
-            '                   v-on:click="selectSkill(jobKey, entry.skid)"',
+            '                   v-on:click="onSquareClick(jobKey, entry.skid, $event)"',
             '                   v-on:dblclick="onMaxOut(jobKey, entry.skid)"',
             '                   v-on:mousedown.right.prevent="startHold(jobKey, entry.skid, -1)"',
             '                   v-on:contextmenu.prevent',
             '                   v-on:mouseup="stopHold">',
             '                <img v-if="skillIcon(entry.skid)" :src="skillIcon(entry.skid)" class="skill-square-icon" />',
-            '                <div v-else class="skill-square-name">{{ skillName(entry.skid) }}</div>',
+            '                <div class="skill-square-name">{{ skillName(entry.skid) }}</div>',
             '                <div class="skill-square-level">{{ squareLevelText(jobKey, entry.skid) }}</div>',
             '              </div>',
             '            </div>',
             '          </div>',
             '        </div>',
             '      </div>',
-            '      <div class="skill-tree-detail-col themed-scrollbar">',
-            '        <div v-if="!selectedDetail" class="skill-tree-detail-empty">{{ t(\'ui.skilltree.hoverhint\', \'點一下技能方塊可釘選右側說明\') }}</div>',
-            '        <div v-else class="skill-tree-detail">',
-            '          <div v-if="matchedSkillEntries.length" class="skill-tree-detail-apply-row">',
-            '            <el-button v-for="entry in matchedSkillEntries" :key="entry.skill.id" size="mini" type="success" plain',
-            '                 v-on:click="applyToMainSkill(entry.skill.id)">',
-            '              {{ t(\'ui.skilltree.applyskill\', \'套用\') }}：{{ skillName(entry.skill.id) }}',
-            '            </el-button>',
-            '          </div>',
-            '          <div class="skill-tree-detail-title">{{ selectedDetail.nameZh }} <span v-if="selectedDetail.nameEn" class="skill-tree-detail-nameen">({{ selectedDetail.nameEn }})</span></div>',
-            '          <div class="skill-tree-detail-id">{{ selectedDetail.skid }}</div>',
-            '          <div class="skill-tree-detail-sub">Lv {{ selectedDetail.curLv }} / {{ selectedDetail.maxLv }}</div>',
-            '          <div class="skill-tree-detail-desc">',
-            '            <div v-for="(line, i) in selectedDetail.lines" :key="i">{{ line }}</div>',
-            '          </div>',
-            '          <div v-if="selectedDetail.needList.length" class="skill-tree-detail-need">',
-            '            <div class="skill-tree-detail-label">{{ t(\'ui.skilltree.prereq\', \'前置需求\') }}</div>',
-            '            <div v-for="req in selectedDetail.needList" :key="req.skid"',
-            '                 class="skill-tree-need-item" :class="{ ok: req.satisfied }"',
-            '                 v-on:click="jumpToPrereq(req.skid)">',
-            '              {{ req.name }} Lv{{ req.level }} <span v-if="req.isQuest">({{ t(\'ui.skilltree.questsatisfied\', \'任務取得，視為已滿足\') }})</span><span v-else>({{ req.curLv }}/{{ req.level }})</span>',
-            '            </div>',
-            '          </div>',
-            '          <div class="skill-tree-detail-label" style="margin-top:8px;">{{ t(\'ui.skilltree.perlevel\', \'各等級 SP\') }}{{ hasDelayData ? \' / \' + t(\'ui.skilltree.castdelay\', \'詠唱延遲\') : \'\' }}</div>',
-            '          <div class="skill-tree-lv-table-wrap">',
-            '          <table class="skill-tree-lv-table">',
-            '            <tr><th>Lv</th><th>SP</th><th v-if="hasDelayData">{{ t(\'ui.skilltree.fixedcast\', \'固定詠唱\') }}</th><th v-if="hasDelayData">{{ t(\'ui.skilltree.variablecast\', \'變動詠唱\') }}</th><th v-if="hasDelayData">{{ t(\'ui.skill.independentdelay\', \'獨立延遲\') }}</th><th v-if="hasDelayData">{{ t(\'ui.skill.globaldelay\', \'共通延遲\') }}</th></tr>',
-            '            <tr v-for="li in selectedDetail.levelsInfo" :key="li.lv" :class="{ active: li.lv === selectedDetail.curLv }">',
-            '              <td>{{ li.lv }}</td>',
-            '              <td>{{ li.sp !== undefined ? li.sp : \'-\' }}</td>',
-            '              <td v-if="hasDelayData">{{ formatDelaySeconds(li.fixedDelay) }}</td>',
-            '              <td v-if="hasDelayData">{{ formatDelaySeconds(li.statDelay) }}</td>',
-            '              <td v-if="hasDelayData">{{ formatDelaySeconds(li.singlePostDelay) }}</td>',
-            '              <td v-if="hasDelayData">{{ formatDelaySeconds(li.globalPostDelay) }}</td>',
-            '            </tr>',
-            '          </table>',
-            '          </div>',
+            '    </div>',
+            '  </div>',
+            '  <div v-if="!loading && detailOpen && selectedDetail" class="game-desc-window skill-tree-detail-window" :style="{ left: detailPos.x + \'px\', top: detailPos.y + \'px\' }">',
+            '    <div class="game-desc-header" v-on:mousedown="startDetailDrag" v-on:touchstart="startDetailDrag">',
+            '      <span class="game-desc-title">{{ selectedDetail.nameZh }} <span v-if="selectedDetail.nameEn" class="skill-tree-detail-nameen">({{ selectedDetail.nameEn }})</span></span>',
+            '      <i class="el-icon-close game-desc-close" v-on:click="detailOpen = false"></i>',
+            '    </div>',
+            '    <div class="game-desc-body">',
+            '      <div v-if="matchedSkillEntries.length" class="skill-tree-detail-apply-row">',
+            '        <el-button v-for="entry in matchedSkillEntries" :key="entry.skill.id" size="mini" type="success" plain',
+            '             v-on:click="applyToMainSkill(entry.skill.id)">',
+            '          {{ t(\'ui.skilltree.applyskill\', \'套用\') }}：{{ skillName(entry.skill.id) }}',
+            '        </el-button>',
+            '      </div>',
+            '      <div class="skill-tree-detail-id">{{ selectedDetail.skid }}</div>',
+            '      <div class="skill-tree-detail-sub">',
+            '        <el-button v-if="!isQuestSkill(selectedSkid)" size="mini" icon="el-icon-minus" circle v-on:click="stepOnce(selectedJobKey, selectedSkid, -1)"></el-button>',
+            '        <span>Lv {{ selectedDetail.curLv }} / {{ selectedDetail.maxLv }}</span>',
+            '        <el-button v-if="!isQuestSkill(selectedSkid)" size="mini" icon="el-icon-plus" circle v-on:click="stepOnce(selectedJobKey, selectedSkid, 1)"></el-button>',
+            '      </div>',
+            '      <div class="skill-tree-detail-desc">',
+            '        <div v-for="(line, i) in selectedDetail.lines" :key="i">{{ line }}</div>',
+            '      </div>',
+            '      <div v-if="selectedDetail.needList.length" class="skill-tree-detail-need">',
+            '        <div class="skill-tree-detail-label">{{ t(\'ui.skilltree.prereq\', \'前置需求\') }}</div>',
+            '        <div v-for="req in selectedDetail.needList" :key="req.skid"',
+            '             class="skill-tree-need-item" :class="{ ok: req.satisfied }"',
+            '             v-on:click="goToSkill(req.skid)">',
+            '          {{ req.name }} Lv{{ req.level }} <span v-if="req.isQuest">({{ t(\'ui.skilltree.questsatisfied\', \'任務取得，視為已滿足\') }})</span><span v-else>({{ req.curLv }}/{{ req.level }})</span>',
             '        </div>',
+            '      </div>',
+            '      <div class="skill-tree-detail-label" style="margin-top:8px;">{{ t(\'ui.skilltree.perlevel\', \'各等級 SP\') }}{{ hasDelayData ? \' / \' + t(\'ui.skilltree.castdelay\', \'詠唱延遲\') : \'\' }}</div>',
+            '      <div class="skill-tree-lv-table-wrap">',
+            '      <table class="skill-tree-lv-table">',
+            '        <tr><th>Lv</th><th>SP</th><th v-if="hasDelayData">{{ t(\'ui.skilltree.fixedcast\', \'固定詠唱\') }}</th><th v-if="hasDelayData">{{ t(\'ui.skilltree.variablecast\', \'變動詠唱\') }}</th><th v-if="hasDelayData">{{ t(\'ui.skill.independentdelay\', \'獨立延遲\') }}</th><th v-if="hasDelayData">{{ t(\'ui.skill.globaldelay\', \'共通延遲\') }}</th></tr>',
+            '        <tr v-for="li in selectedDetail.levelsInfo" :key="li.lv" :class="{ active: li.lv === selectedDetail.curLv }">',
+            '          <td>{{ li.lv }}</td>',
+            '          <td>{{ li.sp !== undefined ? li.sp : \'-\' }}</td>',
+            '          <td v-if="hasDelayData">{{ formatDelaySeconds(li.fixedDelay) }}</td>',
+            '          <td v-if="hasDelayData">{{ formatDelaySeconds(li.statDelay) }}</td>',
+            '          <td v-if="hasDelayData">{{ formatDelaySeconds(li.singlePostDelay) }}</td>',
+            '          <td v-if="hasDelayData">{{ formatDelaySeconds(li.globalPostDelay) }}</td>',
+            '        </tr>',
+            '      </table>',
             '      </div>',
             '    </div>',
             '  </div>',
