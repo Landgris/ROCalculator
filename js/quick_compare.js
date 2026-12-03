@@ -189,12 +189,12 @@
             if (!o || o.id !== e.id) return;
             if (o.name !== e.name) out.push(e.label + '：' + (o.name || dash) + '→' + (e.name || dash));
             else if (o.sig !== e.sig) {
-                var fx = o.fx && e.fx ? swapText(o.fx, e.fx) : '';
+                var fx = o.fx && e.fx ? swapText(o.fx, e.fx, t) : '';
                 out.push(e.label + (e.name ? '「' + e.name + '」' : '') + (fx ? '：' + fx : t('ui.compare.diff.effectchanged', '效果變更')));
             }
             // 舊記錄沒有 slots / grade，不比
             if (o.slots && e.slots) {
-                var sw = swapText(o.slots, e.slots);
+                var sw = swapText(o.slots, e.slots, t);
                 if (sw) out.push(e.label + ' ' + t('ui.compare.diff.slots', '卡片/附魔') + '：' + sw);
             }
             if (o.grade !== undefined && e.grade !== undefined && o.grade !== e.grade) {
@@ -217,7 +217,7 @@
     var GRADES = ['', 'D', 'C', 'B', 'A'];
 
     // 兩份清單的差異寫成「拿掉的→換上的」，順序不同不算；同樣的可以有好幾個（2 張同卡）。沒差異回傳 ''
-    function swapText(a, b) {
+    function swapText(a, b, t) {
         var key = function (x) { return typeof x === 'object' ? x.id : x; };
         var text = function (x) { return typeof x === 'object' ? x.name : x; };
         var rest = b.slice(), gone = [];
@@ -226,8 +226,8 @@
             if (i >= 0) rest.splice(i, 1); else gone.push(x);
         });
         if (!gone.length && !rest.length) return '';
-        var join = function (l) { return l.map(text).join('、') || '—'; };
-        return join(gone) + '→' + join(rest);
+        var join = function (l) { return l.map(text).join('、'); };
+        return (join(gone) || '—') + '→' + (join(rest) || t('ui.compare.diff.removed', '移除'));
     }
 
     function listDiff(a, b, out) {
