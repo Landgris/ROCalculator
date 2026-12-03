@@ -473,6 +473,7 @@
                     s.JobMaxPointType = st.job.tier;
                     s.Transcendent = st.job.trans;
                 }
+                s.UseJobMaxPoint = true;   // 遊戲裡的角色一定有 Job 加成（分享 / 配置則照當時的設定）
                 if (st.blv) s.Level = st.blv;
                 if (st.jlv) s.JOBLevel = st.jlv;
                 st.rows.forEach(r => { if (r.base) s[r.key] = r.base; });
