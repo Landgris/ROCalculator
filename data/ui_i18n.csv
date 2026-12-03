@@ -705,6 +705,7 @@ ui.compare.diff.class,職業,Job,Clase,Klasse,อาชีพ,Classe
 ui.compare.diff.skill,技能,Skill,Habilidad,Skill,สกิล,Compétence
 ui.compare.diff.refine,精煉,Refine,Refinado,Verf.,ตีบวก,Raffinage
 ui.compare.diff.effectchanged,效果變更,effects changed,efectos cambiados,Effekte geändert,เปลี่ยนเอฟเฟกต์,effets modifiés
+ui.compare.diff.slots,卡片/附魔,Cards/Enchants,Cartas/Encantamientos,Karten/Verzauberungen,การ์ด/เอนชานต์,Cartes/Enchantements
 ui.compare.diff.enemy,敵人,Enemy,Enemigo,Gegner,ศัตรู,Ennemi
 ui.compare.diff.enemychanged,敵人設定變更,Enemy settings changed,Ajustes del enemigo cambiados,Gegnereinstellungen geändert,เปลี่ยนการตั้งค่าศัตรู,Paramètres de l'ennemi modifiés
 ui.compare.diff.skilloption,技能選項變更,Skill options changed,Opciones de habilidad cambiadas,Skill-Optionen geändert,เปลี่ยนตัวเลือกสกิล,Options de compétence modifiées

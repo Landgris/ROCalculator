@@ -87,16 +87,22 @@
         var st = vm.status || {};
         var stats = {};
         STATS.forEach(function (k) { stats[k] = num(st[k]); });
-        var equip = (vm.equipspartlist || []).map(function (s) {
+        var equip = (vm.equipspartlist || []).map(function (s, pi) {
             return {
                 id: s.id,
-                label: vm.t(s.id, s.label),
+                label: partLabel(vm, s, pi),
                 // 遊戲道具模式的名稱欄只是備註，名稱改用道具名稱（含精煉）
                 name: (s.gameItem && s.gameItem.id && vm.gameItemName)
                     ? ((s.gameItem.refine ? '+' + s.gameItem.refine + ' ' : '') + vm.gameItemName(s.gameItem.id))
                     : (s.equipname || ''),
                 // 名稱沒變但效果被改（例如手動調數值）也要抓得到
                 sig: hashStr(JSON.stringify(s.effectlist || [])),
+                fx: vm.buildImageFxList ? vm.buildImageFxList(s) : [],
+                // 1~4 洞的卡片/附魔（只留有插的）；比 id，名稱只拿來顯示
+                slots: ((s.gameItem && s.gameItem.slots) || []).filter(function (x) { return x; })
+                    .map(function (x) { return { id: x, name: vm.gameItemName ? vm.gameItemName(x) : String(x) }; }),
+                // 武器的階級由 weapon / subweapon 比對
+                grade: pi > 1 && s.gameItem ? num(s.gameItem.grade) : 0,
             };
         });
         var consumables = (vm.consumablelist || []).filter(function (c) { return c.active; }).map(function (c) {
@@ -121,6 +127,7 @@
             lv: num(st.Level), jlv: num(st.JOBLevel),
             stats: stats,
             equip: equip,
+            ammo: vm.gameAmmo && vm.gameAmmo.id ? vm.gameItemName(vm.gameAmmo.id) : '',
             weapon: { refine: num(w.refinelevel), grade: gradeText(w.grade) },
             subweapon: { refine: num(sw.refinelevel), grade: gradeText(sw.grade) },
             skill: { id: skill.id || '', name: skill.id && vm.getSkillName ? vm.getSkillName(skill.id) : (skill.name || ''), level: num(skill.level) },
@@ -131,6 +138,14 @@
             consumables: consumables,
             supports: supports,
         };
+    }
+
+    // 遊戲道具模式的「卡片」欄其實是詞條：顯示成「主手 詞條」，不要叫「武器卡片」
+    function partLabel(vm, s, pi) {
+        if (vm.isAffixPart && vm.isAffixPart(pi)) {
+            return vm.buildImagePartLabel(vm.cardPartHost(pi)) + ' ' + vm.t('ui.gameitem.affix', '詞條');
+        }
+        return vm.buildImagePartLabel ? vm.buildImagePartLabel(pi) : vm.t(s.id, s.label);
     }
 
     function gradeText(g) {
@@ -168,15 +183,28 @@
         if (a.subweapon.refine !== b.subweapon.refine) out.push(t('weaponl', '副手') + refineLabel + ' +' + a.subweapon.refine + '→+' + b.subweapon.refine);
         if (a.subweapon.grade !== b.subweapon.grade) out.push(t('weaponl', '副手') + ' ' + (a.subweapon.grade || dash) + '→' + (b.subweapon.grade || dash));
 
-        var aEq = {};
-        (a.equip || []).forEach(function (e) { aEq[e.id] = e; });
-        (b.equip || []).forEach(function (e) {
-            var o = aEq[e.id];
-            if (!o) return;
+        // 依 index 對應：部位 id 有重複（weaponrcard 有 4 個），用 id 對會比到別格
+        (b.equip || []).forEach(function (e, i) {
+            var o = (a.equip || [])[i];
+            if (!o || o.id !== e.id) return;
             if (o.name !== e.name) out.push(e.label + '：' + (o.name || dash) + '→' + (e.name || dash));
-            else if (o.sig !== e.sig) out.push(e.label + (e.name ? '「' + e.name + '」' : '') + t('ui.compare.diff.effectchanged', '效果變更'));
+            else if (o.sig !== e.sig) {
+                var fx = o.fx && e.fx ? swapText(o.fx, e.fx) : '';
+                out.push(e.label + (e.name ? '「' + e.name + '」' : '') + (fx ? '：' + fx : t('ui.compare.diff.effectchanged', '效果變更')));
+            }
+            // 舊記錄沒有 slots / grade，不比
+            if (o.slots && e.slots) {
+                var sw = swapText(o.slots, e.slots);
+                if (sw) out.push(e.label + ' ' + t('ui.compare.diff.slots', '卡片/附魔') + '：' + sw);
+            }
+            if (o.grade !== undefined && e.grade !== undefined && o.grade !== e.grade) {
+                out.push(e.label + ' ' + (GRADES[o.grade] || dash) + '→' + (GRADES[e.grade] || dash));
+            }
         });
 
+        if (a.ammo !== undefined && b.ammo !== undefined && a.ammo !== b.ammo) {
+            out.push(t('ui.bimg.ammo', '彈藥') + '：' + (a.ammo || dash) + '→' + (b.ammo || dash));
+        }
         listDiff(a.consumables, b.consumables, out);
         listDiff(a.supports, b.supports, out);
 
@@ -184,6 +212,22 @@
         else if (a.enemySig !== b.enemySig) out.push(t('ui.compare.diff.enemychanged', '敵人設定變更'));
         if (a.skill.id === b.skill.id && a.skillOptSig !== b.skillOptSig) out.push(t('ui.compare.diff.skilloption', '技能選項變更'));
         return out;
+    }
+
+    var GRADES = ['', 'D', 'C', 'B', 'A'];
+
+    // 兩份清單的差異寫成「拿掉的→換上的」，順序不同不算；同樣的可以有好幾個（2 張同卡）。沒差異回傳 ''
+    function swapText(a, b) {
+        var key = function (x) { return typeof x === 'object' ? x.id : x; };
+        var text = function (x) { return typeof x === 'object' ? x.name : x; };
+        var rest = b.slice(), gone = [];
+        a.forEach(function (x) {
+            var i = rest.findIndex(function (y) { return key(y) === key(x); });
+            if (i >= 0) rest.splice(i, 1); else gone.push(x);
+        });
+        if (!gone.length && !rest.length) return '';
+        var join = function (l) { return l.map(text).join('、') || '—'; };
+        return join(gone) + '→' + join(rest);
     }
 
     function listDiff(a, b, out) {

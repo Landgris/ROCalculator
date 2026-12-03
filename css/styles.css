@@ -1370,8 +1370,10 @@ body.el-popup-parent--hidden {
 }
 
 .skill-square {
-    width: 100%;
-    height: 100%;
+    /* 方塊比格子小、置中，四周留空 */
+    width: min(100%, 112px);
+    height: min(100%, 96px);
+    place-self: center;
     min-width: 0;
     box-sizing: border-box;
     border: 2px solid var(--border-color);
@@ -1421,14 +1423,14 @@ body.el-popup-parent--hidden {
 }
 
 .skill-square-icon {
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
     object-fit: contain;
 }
 
 .skill-square-name {
     margin-top: 3px;
-    font-size: 13px;
+    font-size: 12px;
     line-height: 1.2;
     text-align: center;
     color: #fff;
