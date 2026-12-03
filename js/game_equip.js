@@ -42,7 +42,23 @@
         39: 34,  // 影子耳環（右）
         40: 35,  // 影子墜子（左）
         29: 100, // 符文石碑
+        28: 101, // 寵物（寵物蛋）
     };
+
+    // 寵物親密度 → 親密階段（腳本的 GetPetRelationship()）。[最低親密度, 階段]，由高到低。
+    // 只有「1000 = 4（非常親密）」是使用者確認的，其他界線都未驗證，要改只改這張表
+    const PET_RELATION_TABLE = [[910, 4], [750, 3], [250, 2], [100, 1], [0, 0]];
+    const PET_RELATION_LABEL = ['非常陌生', '稍微陌生', '普通', '有點親密', '非常親密'];
+    const PET_SLOT = 101, PET_INTIMACY_MAX = 1000;
+    function petRelation(intimacy) {
+        const n = Number(intimacy) || 0;
+        const row = PET_RELATION_TABLE.find(r => n >= r[0]);
+        return row ? row[1] : 0;
+    }
+    function petRelationText(t, intimacy) {
+        const r = petRelation(intimacy);
+        return t('ui.pet.relation' + r, PET_RELATION_LABEL[r]);
+    }
 
     // 遊戲武器類型編號 → 前端 weapontypelist id
     const WEAPON_TYPE_BY_NUM = {
@@ -88,6 +104,9 @@
             id: Number(g.id) || 0, refine: Number(g.refine) || 0, grade: Number(g.grade) || 0,
             slots, runeOpen: Number(g.runeOpen) || 0,
         };
+        // 寵物親密度 0~1000：0 就不放這個欄位，其他部位與舊存檔的內容不變
+        const intimacy = Math.max(0, Math.min(PET_INTIMACY_MAX, Math.round(Number(g.intimacy) || 0)));
+        if (intimacy) out.intimacy = intimacy;
         if (!out.id && slots.every(x => !x)) return null;
         return out;
     }
@@ -180,6 +199,8 @@
         return normName(name).includes(normName(q));
     }
     // 第 6 欄 = 1：同名同能力的武器／防具中洞數較低的，名稱搜尋不列（用 ID 仍找得到；已選的照常顯示）
+    // 部位是空的 = 沒有能力效果的附魔（特效石等）：搜尋不列，已插著的（角色匯入）才顯示名稱
+    const isNameOnly = (x) => !x[2].length;
     const isLowerDup = (x) => x[5] === 1;
     // 道具名稱或搜尋別名符合
     function itemMatch(x, q) {
@@ -191,9 +212,9 @@
         const q = (query || '').trim();
         let list;
         if (/^\d+$/.test(q)) {
-            list = all.filter(x => String(x[0]).startsWith(q) && (allowCostume || !isCostumeItem(x)));
+            list = all.filter(x => !isNameOnly(x) && String(x[0]).startsWith(q) && (allowCostume || !isCostumeItem(x)));
         } else {
-            const pool = allowed;
+            const pool = allowed.filter(x => !isNameOnly(x));
             list = q ? pool.filter(x => itemMatch(x, q)) : pool;
         }
         list = list.slice(0, MAX_OPTIONS);
@@ -210,6 +231,8 @@
             value: { type: Number, default: 0 },
             min: { type: Number, default: 0 },
             max: { type: Number, default: 20 },
+            stepBy: { type: Number, default: 1 },   // 上下鍵/箭頭一次加減多少
+            disabled: { type: Boolean, default: false },
             prefix: { type: String, default: '+' },
             title: { type: String, default: '' },
         },
@@ -227,6 +250,8 @@
                 if (n !== this.value) this.$emit('change', n);
             },
             step(d) {
+                if (this.disabled) return;
+                d *= this.stepBy;
                 const n = this.clamp((this.editing ? Number(this.text) || 0 : this.value) + d);
                 if (this.editing) this.text = String(n);
                 if (n !== this.value) this.$emit('change', n);
@@ -234,7 +259,7 @@
         },
         template: `
 <div class="refine-input" :title="title">
-  <el-input :value="display" size="small" @focus="onFocus" @input="onInput" @blur="commit"
+  <el-input :value="display" size="small" :disabled="disabled" @focus="onFocus" @input="onInput" @blur="commit"
       @keyup.enter.native="$event.target.blur()" @keydown.up.native.prevent="step(1)" @keydown.down.native.prevent="step(-1)"></el-input>
   <div class="refine-input-arrows">
     <i class="el-icon-arrow-up" @mousedown.prevent="step(1)"></i>
@@ -258,6 +283,8 @@
         computed: {
             g() { return this.value || emptyGameItem(); },
             isRune() { return this.gameSlot === 100; },
+            isPet() { return this.gameSlot === PET_SLOT; },
+            petStage() { return petRelationText(this.t, this.g.intimacy); },
             isCostumeSlot() { return this.gameSlot >= 41 && this.gameSlot <= 44; },
             // 階級下拉只在「這個版本有階級」且「選到的裝備有階級（五級武器/二級防具）」時出現
             gradeVisible() { return this.showGrade && !this.isRune && itemHasGrade(this.items, this.g.id); },
@@ -275,6 +302,7 @@
             onMainVisible(open) { if (!open) this.mainQuery = ''; },
             onMainChange(v) { this.emit({ id: Number(v) || 0 }); },
             onRuneOpen(v) { this.emit({ runeOpen: v || 0 }); },
+            onIntimacy(v) { this.emit({ intimacy: v || 0 }); },
             onRefine(v) { this.emit({ refine: v || 0 }); },
             onGrade(v) { this.emit({ grade: v }); },
             emit(patch) {
@@ -291,7 +319,7 @@
         template: `
 <div class="game-item-picker">
   <el-row :gutter="4" type="flex" align="middle" class="effectline game-item-main">
-    <el-col :span="isRune ? 12 : 17" class="game-item-with-btn">
+    <el-col :span="isRune || isPet ? 12 : 17" class="game-item-with-btn">
       <el-button class="game-item-desc-btn" size="mini" icon="el-icon-document" :disabled="!g.id"
           :title="t('ui.gameitem.desc', '裝備說明')" @click="$emit('desc', { key: descKey + ':main', id: g.id, x: $event.clientX, y: $event.clientY })"></el-button>
       <el-select :class="{ 'game-has-value': g.id }" :value="g.id || null" filterable clearable size="small" style="width:100%"
@@ -304,10 +332,17 @@
       </el-select>
     </el-col>
     <el-col v-if="isRune" :span="6">
-      <el-input-number :value="g.runeOpen" :min="0" :max="6" size="small" controls-position="right" style="width:100%"
-          :title="t('ui.gameitem.runeopen', '開啟格數')" @change="onRuneOpen"></el-input-number>
+      <refine-input :class="{ 'game-has-value': g.runeOpen > 0 }" :value="g.runeOpen" :min="0" :max="Math.max(6, g.runeOpen)" prefix=""
+          :title="t('ui.gameitem.runeopen', '開啟格數')" @change="onRuneOpen"></refine-input>
     </el-col>
-    <el-col :span="isRune ? 6 : 7">
+    <template v-if="isPet">
+      <el-col :span="7">
+        <refine-input :class="{ 'game-has-value': g.intimacy > 0 }" :value="g.intimacy || 0" :min="0" :max="1000" :step-by="10" prefix=""
+            :disabled="!g.id" :title="t('ui.gameitem.intimacy', '親密度')" @change="onIntimacy"></refine-input>
+      </el-col>
+      <el-col :span="5" class="game-item-pet-stage" :title="t('ui.gameitem.intimacy', '親密度')">{{ g.id ? petStage : '' }}</el-col>
+    </template>
+    <el-col v-else :span="isRune ? 6 : 7">
       <refine-input :class="{ 'game-has-value': g.refine > 0 }" :value="g.refine" :min="0" :max="20"
           :title="isRune ? t('ui.gameitem.runerefine', '石碑精煉') : t('ui.gameitem.refine', '精煉')"
           @change="onRefine"></refine-input>
@@ -321,7 +356,7 @@
       </el-select>
     </el-col>
   </el-row>
-  <el-row v-if="!isRune" :gutter="4" class="game-item-slots">
+  <el-row v-if="!isRune && !isPet" :gutter="4" class="game-item-slots">
     <el-col :span="12" v-for="i in [0, 1, 2, 3]" :key="i" class="game-item-with-btn">
       <el-button class="game-item-desc-btn" size="mini" icon="el-icon-document" :disabled="!g.slots[i]"
           :title="t('ui.gameitem.desc', '裝備說明')" @click="$emit('desc', { key: descKey + ':slot' + i, id: g.slots[i], x: $event.clientX, y: $event.clientY })"></el-button>
@@ -628,7 +663,7 @@
             results() {
                 const q = this.query.trim();
                 if (!q) return [];
-                const pool = this.items.filter(x => !isCostumeItem(x));
+                const pool = this.items.filter(x => !isCostumeItem(x) && !isNameOnly(x));
                 const list = /^\d+$/.test(q) ? pool.filter(x => String(x[0]).startsWith(q)) : pool.filter(x => !isLowerDup(x) && itemMatch(x, q));
                 return list.slice(0, 80);
             },
@@ -755,7 +790,7 @@
     };
 
     window.GameEquip = {
-        GAME_ITEM_VERSIONS, USER_ITEMINFO_VERSIONS, userItemInfo, ALL_VERSIONS, PART_GAME_SLOT, WEAPON_TYPE_BY_NUM, JOB_IDS,
+        GAME_ITEM_VERSIONS, USER_ITEMINFO_VERSIONS, userItemInfo, ALL_VERSIONS, PART_GAME_SLOT, PET_SLOT, PET_INTIMACY_MAX, petRelation, petRelationText, WEAPON_TYPE_BY_NUM, JOB_IDS,
         jobIdOf, emptyGameItem, normalizeGameItem, fetchJsonWithProgress, isCostumeItem, itemHasGrade,
         applyNameSuffix,
         occupySlots,

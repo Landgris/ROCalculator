@@ -75,7 +75,7 @@
             });
         }
     </script>
-    <link rel='stylesheet' href='./css/styles.css?v=55' />
+    <link rel='stylesheet' href='./css/styles.css?v=56' />
 </head>
 
 <body>
@@ -5251,28 +5251,30 @@
                                                 <span class="equip-slot-label">{{t(item.id, item.label)}}</span>
                                             </el-col>
                                         </el-row>
-                                        <el-row class="effectline" :gutter="4" type="flex" align="middle">
-                                            <el-col class="textcenter">
-                                                <div>
-                                                    <el-input v-model="equipspartlist[eqindex+28].equipname" :placeholder="t('ui.equip.itemname', '名稱')">
-                                                    </el-input>
-                                                </div>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="5">
-                                                <el-button v-on:click="onClearEquipPart(eqindex+28)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
-                                            </el-button>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="5">
-                                                <el-button v-on:click="OpenEditEquipDialogue(eqindex+28)" type="success" plain>
-                                                    {{ t('ui.common.edit', '編輯') }}
-                                                </el-button>
-                                            </el-col>
-                                        </el-row>
                                         <game-item-picker :show-grade="gameShowGrade" v-if="gameItemEnabled && partGameSlot(eqindex+28)" :value="equipspartlist[eqindex+28].gameItem"
                                             :game-slot="partGameSlot(eqindex+28)" :items="gameItemNames" :t="t"
                                             :desc-key="String(eqindex+28)" v-on:desc="toggleGameDesc"
                                             v-on:input="onGameItemInput(eqindex+28, $event)"></game-item-picker>
                                         <game-item-effects v-if="gameItemEnabled && partGameSlot(eqindex+28)" :rows="gameEquipPartRows(eqindex+28)" v-on:set-click="jumpToGameSet"></game-item-effects>
+                                        <!-- 手動輸入列：跟其他部位一樣放在遊戲道具效果下面 -->
+                                        <el-row class="effectline equip-manual-row" :gutter="4" type="flex" align="middle">
+                                            <el-col class="textcenter">
+                                                <div>
+                                                    <el-input :class="{ 'equip-note-input': gameItemEnabled }" v-model="equipspartlist[eqindex+28].equipname"
+                                                        :placeholder="gameItemEnabled ? t('ui.equip.customnote', '自訂備註') : t('ui.equip.itemname', '名稱')">
+                                                    </el-input>
+                                                </div>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="3">
+                                                <el-button v-on:click="onClearEquipPart(eqindex+28)" icon="el-icon-close" circle size="mini" class="equip-clear-icon-btn" :title="t('ui.common.clear', '清空')">
+                                            </el-button>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="7">
+                                                <el-button v-on:click="OpenEditEquipDialogue(eqindex+28)" type="success" size="mini" class="equip-manual-btn" plain>
+                                                    {{ gameItemEnabled ? t('ui.equip.manualinput', '手動輸入') : t('ui.common.edit', '編輯') }}
+                                                </el-button>
+                                            </el-col>
+                                        </el-row>
                                         <el-row>
                                             <div v-for="(item, index) in equipspartlist[eqindex+28].effectlist" v-bind:key="item.effecttypelist">
                                                 <el-row class="effectline" :gutter="4" type="flex" align="middle" justify="end" style="height:40px;">
@@ -6070,7 +6072,9 @@
                                                     <span>{{ t('ui.panel.sizefixmultiplier','體型修正倍率') }}:</span>
                                                 </el-col>
                                                 <el-col class="textcenter" :span="10">
-                                                    <span>{{computeattribute.sizefix}} %</span>
+                                                    <!-- 無視體型攻擊（裝備詞條或 Buff）：顯示效果名稱，不顯示 100% -->
+                                                    <span v-if="attritube.WeaponPerfection > 0">{{ t('WeaponPerfection', '無視體型攻擊') }}</span>
+                                                    <span v-else>{{computeattribute.sizefix}} %</span>
                                                 </el-col>
                                             </el-row>
                                             <el-row class="statusbox" type="flex" align="middle" justify="space-around"
@@ -8062,10 +8066,10 @@
     <script src="js/quick_compare.js?v=2"></script>
     <script src="js/lua51_bytecode.js?v=1"></script>
     <script src="js/loader_runner_data.js?v=1"></script>
-    <script src="js/game_equip.js?v=35"></script>
-    <script src="js/char_import.js?v=9"></script>
+    <script src="js/game_equip.js?v=38"></script>
+    <script src="js/char_import.js?v=10"></script>
     <script src="js/share_dict.js?v=2"></script>
-    <script src="js/share_compact.js?v=2"></script>
+    <script src="js/share_compact.js?v=3"></script>
     <script src="js/share_link.js?v=3"></script>
     <script src="js/build_image.js?v=10"></script>
     <script src="js/radial_jump.js?v=12"></script>
@@ -8374,7 +8378,7 @@
                     { id: 'shadowpendantenchant', label: '影子墜子附魔', equipname: '', effectlist: [] },
                 ],
                 // ===== 遊戲道具選裝（Worker /compute-equip）=====
-                // 每個部位可選填 gameItem: { id, refine, grade, slots[4], runeOpen }，效果由 Worker 依 equipmentproperties 算；
+                // 每個部位可選填 gameItem: { id, refine, grade, slots[4], runeOpen, intimacy? }，效果由 Worker 依 equipmentproperties 算；
                 // 結果（已與所有部位的手動效果合併）存在 gameEquipResult，gameEquipEffectList 是轉成 effectlist 格式的版本，
                 // 透過 equipEffectParts() 取代原本直接掃 equipspartlist 的地方。
                 gameItemNames: [],
@@ -9573,6 +9577,7 @@
                         'RangedDamagePercent',
                         'BowDamagePercent',
                         'WeaponRangedDamagePercent',
+                        'WeaponPerfection',
                         'MeleeDamageDealtIncreasedPercent',
                         'RangedDamageDealtIncreasedPercent',
                         'BypassDEFPercent',
@@ -10402,7 +10407,8 @@
                     const rows = ((r.parts || {})[group] || []).map(x => {
                         const et = this.effecttypelist.find(e => e.id === x.id) || { id: x.id, label: x.id, opersymbol: '+', suffixsymbol: '' };
                         const eff = { EffectType: et, EffectNumber: x.value, targetId: x.targetId, Enable: true };
-                        return { label: this.formatEffectLabelForEffect(eff), oper: et.opersymbol, value: x.value,
+                        // 9999 = 開關型效果（無視體型攻擊），不顯示數字（同手動效果）
+                        return { label: this.formatEffectLabelForEffect(eff), oper: et.opersymbol, value: x.value === 9999 ? '' : x.value,
                             suffix: et.suffixsymbol, tagClass: this.getEffectTagClass(eff) };
                     });
                     // 裝備獲得的技能（EnableSkill）：不是數值詞條，固定顯示一列「獲得技能：技能名 LvN」
@@ -11569,7 +11575,7 @@
                 },
                 buildGameEquipRequest() {
                     const equips = [];
-                    let runeOpen = 0, runeRefine = 0;
+                    let runeOpen = 0, runeRefine = 0, petRelation = 0;
                     Object.keys(GameEquip.PART_GAME_SLOT).forEach(k => {
                         const pi = Number(k);
                         const part = this.equipspartlist[pi];
@@ -11577,6 +11583,7 @@
                         if (!g || this.offhandIgnoredParts().includes(pi)) return;
                         const slot = GameEquip.PART_GAME_SLOT[pi];
                         if (slot === 100) { runeOpen = g.runeOpen || 0; runeRefine = g.refine || 0; }
+                        if (slot === GameEquip.PET_SLOT && g.id) petRelation = GameEquip.petRelation(g.intimacy);
                         if (!g.id && !g.slots.some(x => x)) return;
                         equips.push({ slot, id: g.id, refine: g.refine, grade: g.grade, slots: g.slots });
                     });
@@ -11607,7 +11614,7 @@
                             // 能力值欄位可輸入「60+30」：get(N) 的「基本屬性」只取 + 號最左邊的純素質（同 GetPureStats）
                             str: pure(st.STR), agi: pure(st.AGI), vit: pure(st.VIT), int: pure(st.INT), dex: pure(st.DEX), luk: pure(st.LUK),
                             pow: pure(st.POW), sta: pure(st.STA), wis: pure(st.WIS), spl: pure(st.SPL), con: pure(st.CON), crt: pure(st.CRT),
-                            runeOpen, runeRefine, skills,
+                            runeOpen, runeRefine, petRelation, skills,
                         },
                         equipmentEffects: manual,
                     };
@@ -11776,6 +11783,8 @@
                     if (prev && prev.id && part.equipname && [this.gameItemName(prev.id), this.gameItemName(prev.id).replace(/\[\d\]$/, '')].includes(part.equipname) && (!val || val.id !== prev.id)) {
                         part.equipname = '';
                     }
+                    // 剛選寵物蛋：親密度預設 1000（非常親密），之後可以改
+                    if (val && val.id && this.partGameSlot(pi) === GameEquip.PET_SLOT && !(prev && prev.id)) val = GameEquip.normalizeGameItem({ ...val, intimacy: GameEquip.PET_INTIMACY_MAX });
                     this.$set(part, 'gameItem', val);
                     this.requestGameEquip();
                     this.scheduleAutoSave();
@@ -12959,6 +12968,8 @@
                     var _MaxCastTime = 999;
                     var _StatusDI = (this.status_total.DEX * 2 + this.status_total.INT);
                     var _GCDRate = (1 - (-this.attritube['GCD']) / 100) * 100;
+                    // 技能後延遲無條件捨去到 0.01 秒；先去掉小數誤差（例：0.5 × 66 = 32.99999 → 33），免得少 0.01 秒
+                    const _gcdFloor = gcd => Math.floor(Math.round(gcd * _GCDRate * 1e6) / 1e6) / 100;
                     this.computeattribute.CastDEXINT = this.status_total.INT + this.status_total.DEX * 2;
                     if (_StatusDI > 530) _StatusDI = 530;
                     this.computeattribute.CastTime =
@@ -12966,13 +12977,13 @@
                         this.clamp((this.EvalFormula(this.skill.FCT) - (-this.attritube['FCT'])), 0, 999) * (1 - (-this.attritube['FCTP']) / 100);
                     this.computeattribute.CastTime = this.clamp(Math.floor(this.computeattribute.CastTime * 10000) / 10000, 0, _MaxCastTime);
                     this.computeattribute.DelayTime = Math.max(
-                        Math.floor(this.EvalFormula(this.skill.GCD) * _GCDRate) / 100,
+                        _gcdFloor(this.EvalFormula(this.skill.GCD)),
                         this.EvalFormula(this.skill.CD) - (-this.attritube['CD']));
 
                     if(this.IsSupportActive('WL_RELEASE'))
                     {   //詠唱0 GCD維持
                         this.computeattribute.CastTime = 0;
-                        this.computeattribute.DelayTime = Math.floor(this.EvalFormula(this.skill.GCD) * _GCDRate) / 100;
+                        this.computeattribute.DelayTime = _gcdFloor(this.EvalFormula(this.skill.GCD));
                     }
                     if(this.IsSupportActive('WL_READING_SB'))
                     {   //固詠1 變詠5 GCD0.5
@@ -12980,8 +12991,8 @@
                             (5 + this.attritube['VCTS']) * (1 - Math.sqrt(_StatusDI / 530)) * (1 + this.attritube['EQVCTP'] / 100) * (1 + this.attritube['SK1VCTP'] / 100) * (1 + this.attritube['SK2VCTP'] / 100) +
                             this.clamp((1 - (-this.attritube['FCT'])), 0, 999) * (1 - (-this.attritube['FCTP']) / 100);
                         this.computeattribute.CastTime = this.clamp(Math.floor(this.computeattribute.CastTime * 10000) / 10000, 0, _MaxCastTime);
-                        this.computeattribute.DelayTime = Math.floor(0.5 * _GCDRate) / 100 +
-                            Math.floor(this.EvalFormula(this.skill.GCD) * _GCDRate) / 100;
+                        this.computeattribute.DelayTime = _gcdFloor(0.5) +
+                            _gcdFloor(this.EvalFormula(this.skill.GCD));
                     }
 
                     if( this.IsConsumableActive(777777) )
@@ -12992,6 +13003,8 @@
                         this.attritube.ASPD = 193;
                     }
                     
+                    // 去掉小數相減的誤差（例：0.49999999999999994 → 0.5），取到小數第 4 位
+                    this.computeattribute.DelayTime = Math.round(this.computeattribute.DelayTime * 10000) / 10000;
                     this.computeattribute.AspdDelay = Math.floor((200 - this.attritube.ASPD) / 50 * 100) / 100;
                     var _MAxDelay = Math.max(this.computeattribute.CastTime + this.computeattribute.DelayTime, this.computeattribute.AspdDelay);
                     // 魔力拳：施放一次後持續期間由普攻觸發，延遲只在第一次施放，攻擊頻率以攻速為準

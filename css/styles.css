@@ -1720,6 +1720,8 @@ body.el-popup-parent--hidden {
 .game-equip-unmapped-name { flex: 0 0 auto; font-weight: bold; }
 .game-equip-unmapped-text { flex: 1 1 auto; word-break: break-all; opacity: 0.85; }
 .game-item-effects { padding: 0 4px; }
+/* 沒有數字的效果（無視體型攻擊）那一列會縮扁，跟其他列保持同高 */
+.game-item-effects .effectline:not(.game-item-set-line) { min-height: 48px; }
 .game-item-unmapped-row { font-size: 12px; opacity: 0.75; text-align: left; padding: 2px 4px; word-break: break-all; }
 .game-item-with-btn { display: flex; align-items: center; gap: 2px; }
 .game-item-with-btn .el-select { flex: 1 1 auto; min-width: 0; }
@@ -2278,6 +2280,7 @@ table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weig
 /* 遊戲道具選單：有選東西／精煉大於 0 的文字用金色，空的維持灰色 */
 :root { --game-value-color: #a86400; }
 :root[data-theme="dark"] { --game-value-color: #ffd24a; }
+.game-item-pet-stage { font-size: 13px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .game-has-value .el-input__inner { color: var(--game-value-color) !important; }
 .game-has-value .el-input__inner::placeholder,
 .game-item-slots .el-input__inner::placeholder { color: #8a8f99; }

@@ -100,7 +100,8 @@
         [0x010000, 10], [0x020000, 36], [0x040000, 38], [0x080000, 37], [0x100000, 39], [0x200000, 40],
     ];
     const WEAR_AMMO = 0x008000;
-    const RUNE_PART = 29;   // 符文石碑：wear bit 未知（錄影裡沒有），匯入時不清掉使用者原本的設定
+    // 石碑 / 寵物不在 equips 裡，走 snap.rune / snap.pet：沒有 key = 不知道 → 匯入時不動這兩格
+    const RUNE_PART = 29, PET_PART = 28;
 
     function partOfWear(wear) {
         for (const [bit, pi] of WEAR_ORDER) if (wear & bit) return pi;
@@ -320,13 +321,38 @@
         return { tree: count ? tree : null, pages, count, unmapped };
     }
 
+    // snap.rune / snap.pet → null（沒有 key 或看不懂：不動）| { clear } | { unknown, title } | { id, item, title }
+    function analyzeCompanion(vm, snap, key, pi) {
+        const v = snap[key];
+        const part = partLabel(vm, pi);
+        if (v === null) {
+            return { pi, part, clear: true, title: key === 'rune'
+                ? vm.t('ui.charimport.norune', '沒有穿石碑') : vm.t('ui.charimport.nopet', '沒有帶寵物') };
+        }
+        const id = v && typeof v === 'object' ? Number(v.id) || 0 : 0;
+        if (!id) return null;
+        const it = vm.gameItemSlotMap.get(id);
+        // 版本不同時手上是別版的道具清單，查不到不算未對應（要先切版本才能匯入）
+        if (snap.edition === vm.gameEquipVersion && !(it && it[2].includes(GameEquip.PART_GAME_SLOT[pi]))) {
+            return { pi, part, id, unknown: true, title: it ? it[1] : '#' + id };
+        }
+        if (key === 'rune') {
+            return { pi, part, id, item: GameEquip.normalizeGameItem({ id, refine: v.ref, runeOpen: v.open }),
+                title: itemTitle(vm, id, Number(v.ref) || 0),
+                detail: vm.t('ui.charimport.runeopen', '{n} 件套').replace('{n}', Number(v.open) || 0) };
+        }
+        const item = GameEquip.normalizeGameItem({ id, intimacy: v.intimacy });
+        return { pi, part, id, item, title: itemTitle(vm, id),
+            detail: vm.t('ui.gameitem.intimacy', '親密度') + ' ' + (item.intimacy || 0) + '（' + GameEquip.petRelationText(vm.t, item.intimacy) + '）' };
+    }
+
     function analyze(vm, snap) {
         const out = {
             edition: snap.edition, editionLabel: EDITION_LABEL[snap.edition] || snap.edition,
             current: vm.gameEquipVersion, mismatch: snap.edition !== vm.gameEquipVersion,
             src: snap.src || '', at: snap.at ? new Date(snap.at * 1000) : null,
             name: (snap.char && snap.char.name) || '',
-            stats: null, equips: null, buffs: null, skills: null,
+            stats: null, equips: null, buffs: null, skills: null, companions: [],
         };
 
         // 職業與素質
@@ -383,6 +409,9 @@
             eq.rows.sort((a, b) => WEAR_ORDER.findIndex(w => w[1] === a.pi) - WEAR_ORDER.findIndex(w => w[1] === b.pi));
             out.equips = eq;
         }
+
+        // 石碑、寵物（跟 equips 有沒有資料無關）
+        out.companions = [analyzeCompanion(vm, snap, 'rune', RUNE_PART), analyzeCompanion(vm, snap, 'pet', PET_PART)].filter(Boolean);
 
         // Buff
         if (Array.isArray(snap.buffs)) {
@@ -456,14 +485,29 @@
                 summary.push(vm.t('ui.charimport.doneskills', '技能') + ' ' + pv.skills.count);
             }
 
-            {
+            // 石碑、寵物：有資料 = 整格換掉（含手動效果，避免跟遊戲道具重複算）；null = 清空；沒有 key / 未對應 = 不動
+            const clearPart = part => {
+                part.equipname = '';
+                vm.$set(part, 'gameItem', null);
+                part.effectlist.splice(0);
+            };
+            pv.companions.filter(c => !c.unknown).forEach(c => {
+                const part = vm.equipspartlist[c.pi];
+                clearPart(part);
+                if (c.item) vm.$set(part, 'gameItem', c.item);
+                summary.push(c.part);
+            });
+
+            // 只有石碑 / 寵物的資料：其他裝備和 Buff 都不動
+            const replaceAll = !!(pv.stats || pv.equips || pv.buffs);
+            if (!replaceAll) {
+                vm.requestGameEquip();
+            } else {
                 // 匯入裝備前先整個清空（角色資料沒有裝備時也清空）：所有部位（含卡片/詞條欄、手動輸入的自訂裝備）、彈藥、手動武器欄位，
-                // 不保留匯入前的裝備。符文石碑除外（角色資料裡沒有，保留使用者原本的設定）
+                // 不保留匯入前的裝備。石碑、寵物除外（上面已處理）
                 vm.equipspartlist.forEach((part, pi) => {
-                    if (pi === RUNE_PART) return;
-                    part.equipname = '';
-                    vm.$set(part, 'gameItem', null);
-                    part.effectlist.splice(0);
+                    if (pi === RUNE_PART || pi === PET_PART) return;
+                    clearPart(part);
                 });
                 vm.weapon = JSON.parse(JSON.stringify(vm.weapon_init));
                 vm.subweapon = JSON.parse(JSON.stringify(vm.subweapon_init));
@@ -489,9 +533,11 @@
             }
 
             // 先關掉目前開著的支援技能與消耗品（角色資料沒有 Buff 時也關掉）
-            vm.DefaultDB_SupportSkill.forEach(x => { if (!x.skill.passive) x.skill.active = false; });
-            vm.consumablelist.forEach(c => vm.$set(c, 'active', false));
-            if (!pv.buffs) vm.OnComputeConsumable();
+            if (replaceAll) {
+                vm.DefaultDB_SupportSkill.forEach(x => { if (!x.skill.passive) x.skill.active = false; });
+                vm.consumablelist.forEach(c => vm.$set(c, 'active', false));
+                if (!pv.buffs) vm.OnComputeConsumable();
+            }
             if (pv.buffs) {
                 pv.buffs.mapped.forEach(b => {
                     if (b.kind === 'support') {
@@ -565,7 +611,7 @@
             },
             canApply() {
                 const p = this.preview;
-                return p && !p.mismatch && !!(p.stats || p.equips || p.buffs);
+                return p && !p.mismatch && !!(p.stats || p.equips || p.buffs || p.companions.some(c => !c.unknown));
             },
         },
         methods: {
@@ -630,9 +676,10 @@
       </div>
     </div>
 
-    <div v-if="preview.equips" class="ci-section">
-      <div class="ci-check">{{ t('ui.charimport.secequips', '裝備') }}（{{ preview.equips.rows.length }}）</div>
+    <div v-if="preview.equips || preview.companions.length" class="ci-section">
+      <div class="ci-check">{{ t('ui.charimport.secequips', '裝備') }}<template v-if="preview.equips">（{{ preview.equips.rows.length }}）</template></div>
       <div class="ci-body">
+       <template v-if="preview.equips">
         <div v-for="r in preview.equips.rows" :key="r.pi" class="ci-eq">
           <span class="ci-part">{{ r.part }}</span>
           <div class="ci-eq-main">
@@ -652,7 +699,16 @@
           <span class="ci-part">{{ t('ui.charimport.unmapped', '未對應') }}</span>
           <div class="ci-eq-main">{{ u.title }} <span class="ci-src">wear={{ u.wear }}</span></div>
         </div>
-        <div class="ci-note">{{ t('ui.charimport.equipsnote2', '會先清空目前所有裝備（符文石碑除外）再帶入；詞條放進各部位的「詞條」欄') }}</div>
+       </template>
+        <div v-for="c in preview.companions" :key="'c' + c.pi" class="ci-eq" :class="{ 'ci-unmapped': c.unknown }">
+          <span class="ci-part">{{ c.unknown ? t('ui.charimport.unmapped', '未對應') : c.part }}</span>
+          <div class="ci-eq-main" v-if="c.unknown">{{ c.part }} {{ c.title }} <span class="ci-src" v-if="c.title !== '#' + c.id">#{{ c.id }}</span></div>
+          <div class="ci-eq-main" v-else>
+            <div class="ci-eq-name">{{ c.title }}</div>
+            <div v-if="c.detail" class="ci-eq-slots"><span>{{ c.detail }}</span></div>
+          </div>
+        </div>
+        <div class="ci-note" v-if="preview.equips">{{ t('ui.charimport.equipsnote2', '會先清空目前所有裝備再帶入（石碑、寵物沒有資料時不動）；詞條放進各部位的「詞條」欄') }}</div>
       </div>
     </div>
 
