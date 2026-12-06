@@ -12762,6 +12762,9 @@
                         this.status_total.S_P_L = Number(this.EvalFormula(this.status.SPL)) + Number(this.status_add.SPL) + Number(this.status_job.SPL);
                         this.status_total.CON = Number(this.EvalFormula(this.status.CON)) + Number(this.status_add.CON) + Number(this.status_job.CON);
                         this.status_total.CRT = Number(this.EvalFormula(this.status.CRT)) + Number(this.status_add.CRT) + Number(this.status_job.CRT);
+                        // 素質總和最低 0（遊戲 status_calc_* 也會把負值夾到 0）：裝備可能有負素質（例如 2511 邪骸戰士的斗篷 AGI-4），
+                        // 低素質時總和變負，ASPD 的 sqrt 會得到 NaN → null，畫面 ASPD.toFixed() 拋錯整頁卡死
+                        for (const k of ['STR', 'AGI', 'VIT', 'INT', 'DEX', 'LUK', 'POW', 'STA', 'WIS', 'S_P_L', 'CON', 'CRT']) this.status_total[k] = Math.max(0, this.status_total[k] || 0);
 
                         this.computeattribute['TransSTR'] = this.status_total.STR;
                         var TempDEX = this.status_total.DEX;
@@ -16370,8 +16373,8 @@
                     // 拿它當固定加成的起始值，會把「上次的完整攻速」疊加進這次的計算，导致攻速越算越高。
                     // 注意：this.status_total.AGI/DEX 要到本函式最後呼叫 ComputStatus() 才會更新，
                     // 這裡改成直接依當前輸入即時算一份，避免改素質時 ASPD 慢半拍、要等下一次觸發才更新。
-                    var _aspdAgiTotal = Number(this.EvalFormula(this.status.AGI)) + Number(this.status_add.AGI) + Number(this.status_job.AGI);
-                    var _aspdDexTotal = Number(this.EvalFormula(this.status.DEX)) + Number(this.status_add.DEX) + Number(this.status_job.DEX);
+                    var _aspdAgiTotal = Math.max(0, Number(this.EvalFormula(this.status.AGI)) + Number(this.status_add.AGI) + Number(this.status_job.AGI) || 0); // 負素質夾到 0，避免 sqrt(負數)
+                    var _aspdDexTotal = Math.max(0, Number(this.EvalFormula(this.status.DEX)) + Number(this.status_add.DEX) + Number(this.status_job.DEX) || 0);
                     var _skillAspdPercent = Number(this.attritube['ASPDP']); // B：技能%
                     var _skillAspdFlat = Number(this.attritube['SkillASPDFlat']); // 技能類固定ASPD（如 SP_SOULSHADOW +3，兩種公式共用）
                     var _potionAspdPercent = Number(this.consumableeffecttypelist.find(x => x.id == 'AspdPotionPercent').totalvalue); // A：攻速藥水%（四轉服公式用，集中/覺醒/波瑟克）
