@@ -10723,6 +10723,8 @@
                 currentLinkedSkillIds() {
                     const current = this.normalizeSkillId(this.skill && this.skill.id);
                     const ids = [current];
+                    // 計算機的怪物互擊用 MS_BOWLINGBASH，但遊戲裡騎士技能（裝備腳本 AddDamage_SKID 62）是 KN_BOWLINGBASH
+                    if (current === 'MS_BOWLINGBASH') ids.push('KN_BOWLINGBASH');
                     if (current === 'SO_SPELLFIST') {
                         const bolt = { 1: 'MG_FIREBOLT', 2: 'MG_COLDBOLT', 3: 'MG_LIGHTNINGBOLT' }[Number(this.skilloption.AttackElementalIdx)];
                         if (bolt) ids.push(bolt);
