@@ -939,3 +939,19 @@ ui.pet.relation1,稍微陌生,Shy,Distante,Etwas fremd,ค่อนข้าง�
 ui.pet.relation2,普通,Neutral,Neutral,Neutral,ปกติ,Neutre
 ui.pet.relation3,有點親密,Cordial,Cordial,Vertraut,ค่อนข้างสนิท,Cordial
 ui.pet.relation4,非常親密,Loyal,Leal,Sehr vertraut,สนิทมาก,Loyal
+ui.hpspfix.button,推算HPSP,Derive HP/SP,Calcular HP/SP,HP/SP ableiten,คำนวณ HP/SP,Déduire HP/SP
+ui.hpspfix.active,已套用推算,Derived values applied,Valores aplicados,Abgeleitete Werte aktiv,ใช้ค่าที่คำนวณแล้ว,Valeurs déduites appliquées
+ui.hpspfix.clear,清除,Clear,Borrar,Löschen,ล้าง,Effacer
+ui.hpspfix.title,推算基礎 HP / SP,Derive Base HP / SP,Calcular HP / SP base,Basis-HP / SP ableiten,คำนวณ HP / SP พื้นฐาน,Déduire HP / SP de base
+ui.hpspfix.level,等級,Level,Nivel,Level,เลเวล,Niveau
+ui.hpspfix.step1,遊戲中登出到「選擇角色」畫面，點選這隻角色，記下右側顯示的 HP、SP、純 VIT / INT。,"In game, log out to the character select screen, select this character and note the HP, SP and base VIT / INT shown on the right.","En el juego, sal a la pantalla de selección de personaje, elige este personaje y anota HP, SP y VIT / INT base mostrados a la derecha.","Im Spiel zur Charakterauswahl ausloggen, diesen Charakter wählen und die rechts angezeigten HP, SP und Basis-VIT / INT notieren.","ในเกม ออกไปที่หน้าเลือกตัวละคร เลือกตัวละครนี้ แล้วจด HP, SP และ VIT / INT พื้นฐานที่แสดงทางขวา","En jeu, déconnectez-vous vers l'écran de sélection, choisissez ce personnage et notez HP, SP et VIT / INT de base affichés à droite."
+ui.hpspfix.step2,確認計算機的職業、等級、是否轉生跟遊戲中一致。,"Make sure the job, level and transcendent setting here match the game.","Asegúrate de que la clase, el nivel y el renacimiento coincidan con el juego.","Stelle sicher, dass Klasse, Level und Transzendenz mit dem Spiel übereinstimmen.",ตรวจสอบว่าอาชีพ เลเวล และการจุติ ตรงกับในเกม,"Vérifiez que la classe, le niveau et la transcendance correspondent au jeu."
+ui.hpspfix.step3,填入角色選單的 HP / SP 跟純 VIT / INT（預設帶入計算機目前的純素質）。,Enter the HP / SP and base VIT / INT from the select screen (base stats default to the calculator's current values).,"Introduce HP / SP y VIT / INT base de la pantalla de selección (por defecto, los valores actuales de la calculadora).",HP / SP und Basis-VIT / INT aus der Auswahl eingeben (Basiswerte standardmäßig aus dem Rechner).,ใส่ HP / SP และ VIT / INT พื้นฐานจากหน้าเลือกตัวละคร (ค่าเริ่มต้นคือค่าพื้นฐานปัจจุบันของเครื่องคำนวณ),"Saisissez HP / SP et VIT / INT de base de l'écran de sélection (par défaut, les valeurs actuelles du calculateur)."
+ui.hpspfix.hpplaceholder,選角畫面的 HP,HP on select screen,HP en selección,HP in Auswahl,HP หน้าเลือกตัวละคร,HP à la sélection
+ui.hpspfix.spplaceholder,選角畫面的 SP,SP on select screen,SP en selección,SP in Auswahl,SP หน้าเลือกตัวละคร,SP à la sélection
+ui.hpspfix.purevit,純 VIT,Base VIT,VIT base,Basis-VIT,VIT พื้นฐาน,VIT de base
+ui.hpspfix.pureint,純 INT,Base INT,INT base,Basis-INT,INT พื้นฐาน,INT de base
+ui.hpspfix.basehp,基礎 HP,Base HP,HP base,Basis-HP,HP พื้นฐาน,HP de base
+ui.hpspfix.basesp,基礎 SP,Base SP,SP base,Basis-SP,SP พื้นฐาน,SP de base
+ui.hpspfix.note,HP 或 SP 留空 / 0 表示不推算，改用職業表的基礎值。,Leave HP or SP empty / 0 to use the job table's base value instead.,Deja HP o SP vacío / 0 para usar el valor base de la tabla de clase.,"HP oder SP leer / 0 lassen, um den Basiswert der Klassentabelle zu nutzen.",เว้น HP หรือ SP ว่าง / 0 เพื่อใช้ค่าพื้นฐานจากตารางอาชีพ,Laissez HP ou SP vide / 0 pour utiliser la valeur de base de la table de classe.
+ui.hpspfix.apply,套用,Apply,Aplicar,Übernehmen,ใช้,Appliquer

@@ -2859,6 +2859,40 @@
                     {{ TempAllSet.Name ? t('nav.savecfg', '儲存配置') : t('ui.allset.setnamefirst', '儲存前設定檔名') }}</el-button>
             </span>
         </el-dialog>
+        <el-dialog :visible.sync="UIPanel['HPSPFixDialog']" v-on:close="ClosePanel('HPSPFixDialog')"
+            custom-class="allset-save-dialog hpspfix-dialog" width="min(500px, 94vw)" top="10vh" center append-to-body>
+            <span slot="title">{{ t('ui.hpspfix.title', '推算基礎 HP / SP') }}</span>
+            <div class="hpspfix">
+                <ol class="hpspfix-steps">
+                    <li>{{ t('ui.hpspfix.step1', '遊戲中登出到「選擇角色」畫面，點選這隻角色，記下右側顯示的 HP、SP、純 VIT / INT。') }}</li>
+                    <li>{{ t('ui.hpspfix.step2', '確認計算機的職業、等級、是否轉生跟遊戲中一致。') }}</li>
+                    <li>{{ t('ui.hpspfix.step3', '填入角色選單的 HP / SP 跟純 VIT / INT（預設帶入計算機目前的純素質）。') }}</li>
+                </ol>
+                <div class="hpspfix-grid">
+                    <label>{{ t('ui.hpspfix.level', '等級') }}</label>
+                    <el-input v-model.number="HPSPFixTemp.Level" size="small" type="number" min="1"></el-input>
+                    <label>{{ t('ui.charstats.transcendent', '轉生') }}</label>
+                    <div><el-switch v-model="HPSPFixTemp.Trans" active-color="#13ce66" inactive-color="#8a9799"></el-switch></div>
+                    <label>HP</label>
+                    <el-input v-model.number="HPSPFixTemp.HP" size="small" type="number" min="0" :placeholder="t('ui.hpspfix.hpplaceholder', '選角畫面的 HP')"></el-input>
+                    <label>{{ t('ui.hpspfix.purevit', '純 VIT') }}</label>
+                    <el-input v-model.number="HPSPFixTemp.VIT" size="small" type="number" min="0"></el-input>
+                    <label>SP</label>
+                    <el-input v-model.number="HPSPFixTemp.SP" size="small" type="number" min="0" :placeholder="t('ui.hpspfix.spplaceholder', '選角畫面的 SP')"></el-input>
+                    <label>{{ t('ui.hpspfix.pureint', '純 INT') }}</label>
+                    <el-input v-model.number="HPSPFixTemp.INT" size="small" type="number" min="0"></el-input>
+                </div>
+                <div class="hpspfix-result">
+                    <span>{{ t('ui.hpspfix.basehp', '基礎 HP') }}：<b>{{ hpspFixBase(HPSPFixTemp.HP, HPSPFixTemp.VIT) || '-' }}</b></span>
+                    <span>{{ t('ui.hpspfix.basesp', '基礎 SP') }}：<b>{{ hpspFixBase(HPSPFixTemp.SP, HPSPFixTemp.INT) || '-' }}</b></span>
+                </div>
+                <div class="allset-save-note"><i class="el-icon-info"></i>{{ t('ui.hpspfix.note', 'HP 或 SP 留空 / 0 表示不推算，改用職業表的基礎值。') }}</div>
+            </div>
+            <span slot="footer">
+                <el-button size="small" v-on:click="ClosePanel('HPSPFixDialog')">{{ t('ui.common.cancel', '取消') }}</el-button>
+                <el-button size="small" type="primary" icon="el-icon-check" v-on:click="applyHPSPFix">{{ t('ui.hpspfix.apply', '套用') }}</el-button>
+            </span>
+        </el-dialog>
         <el-dialog :visible.sync="UIPanel['ConsumableDBDialog']" custom-class="Dialogue-container" width="80%"
             top="50px" v-on:close="ClosePanel('ConsumableDBDialog')" center>
             <span slot="title">{{ t('ui.consumable.dialogtitle', '使用消耗品') }}</span>
@@ -3548,20 +3582,13 @@
                                         {{status.SP}} / {{status.MSP}}
                                     </el-col>
                                 </el-row>
-                                <el-row class="statusbox" type="flex" align="middle" style="padding: 0% 5%;">
-                                    <el-col class="textcenter">HP</el-col>
-                                    <el-col>
-                                        <el-input v-model.number="HP_NotFix" v-on:input="onHPNotFixInput"
-                                            placeholder="HP_NotFix">
-                                        </el-input>
-                                    </el-col>
-                                    <el-col class="textcenter">SP</el-col>
-                                    <el-col>
-                                        <el-input v-model.number="SP_NotFix" v-on:input="onSPNotFixInput"
-                                            placeholder="SP_NotFix">
-                                        </el-input>
-                                    </el-col>
-                                </el-row>
+                                <div class="statusbox hpspfix-bar">
+                                    <el-button size="mini" icon="el-icon-s-data" v-on:click="openHPSPFixDialog">{{ t('ui.hpspfix.button', '推算HPSP') }}</el-button>
+                                    <span v-if="HP_NotFix || SP_NotFix" class="hpspfix-state">
+                                        <i class="el-icon-circle-check"></i>{{ t('ui.hpspfix.active', '已套用推算') }}
+                                        <a class="hpspfix-clear" v-on:click="clearHPSPFix">{{ t('ui.hpspfix.clear', '清除') }}</a>
+                                    </span>
+                                </div>
                                 <el-row v-show="status.classid=='RK'|status.classid=='SU'" class="statusbox" type="flex" align="middle" style="padding: 0% 5%;">
                                     <el-col :span="11">
                                         <el-slider v-model="status.HP" :min="0" :max="status.MHP" v-on:input="onOption" :show-tooltip="false"></el-slider>
@@ -8078,7 +8105,7 @@
     <script src="js/share_dict.js?v=2"></script>
     <script src="js/share_compact.js?v=3"></script>
     <script src="js/share_link.js?v=3"></script>
-    <script src="js/build_image.js?v=11"></script>
+    <script src="js/build_image.js?v=13"></script>
     <script src="js/radial_jump.js?v=12"></script>
     <script src="js/lua_table_parser.js?v=2"></script>
     <script src="js/skill_tree_data.js?v=4"></script>
@@ -8262,6 +8289,7 @@
                 ImportedAllSetData: {},
                 StoreDB_AllSet: [],
                 TempAllSet: {},
+                HPSPFixTemp: { HP: '', VIT: 0, SP: '', INT: 0, Level: 1, Trans: false },
                 // 上一步/下一步：只有筆數放 data（給按鈕 disabled 用），快照本體放在非響應式的 historyUndo/historyRedo（見 mounted）
                 historyUndoCount: 0,
                 historyRedoCount: 0,
@@ -9139,6 +9167,7 @@
                     SkillTreeDialog: false,
                     AllSetDBDialog: false,
                     AllSetDBSaveDialog: false,
+                    HPSPFixDialog: false,
                     ConsumableDBDialog: false,
                     SupportSkillDialog: false,
                     EquipTextDialog: false,
@@ -11266,6 +11295,11 @@
                         this.showMatkDetail = prev.matk;
                         this.showCastDetail = prev.cast;
                     }
+                    // 面板上「ASPD:151.00 攻擊間隔：0.98 s」是同一列，配裝圖拆成 ASPD、攻擊間隔 兩行
+                    cast = cast.flatMap(r => {
+                        const mm = /^ASPD\s*[:：]\s*(-?[\d.]+)\s+(.+)$/.exec(r.label);
+                        return mm ? [{ label: 'ASPD', value: mm[1], subs: [] }, Object.assign({}, r, { label: mm[2] })] : [r];
+                    });
                     // 兩邊都有的項目（例：技能後(共)延遲）只留在詠唱&延遲那區
                     // 「減傷率」有 DEF、MDEF 兩個，補上是哪一個
                     const rateLabel = this.t('ui.panel.damagereducerate', '減傷率');
@@ -11277,8 +11311,8 @@
                     // 生存另外一欄，重複的項目只留在生存那欄
                     const castLabels = new Set(cast.concat(survival).map(r => r.label));
                     general = general.filter(r => !castLabels.has(r.label));
-                    if (cast.length) cast.unshift({ header: true, label: this.t('ui.panel.castdelay', '詠唱 & 延遲'), value: '', subs: [] });
-                    return { panel: general.concat(cast), survival };
+                    // 詠唱 & 延遲 自成一張卡，放在右欄生存上面
+                    return { panel: general, cast, survival };
                 },
                 async collectBuildImageData() {
                     const summary = QuickCompare.buildSummary(this);
@@ -11330,10 +11364,12 @@
                         enemy: summary.enemy,
                         damage: m.primary && m.primary.max ? { kindLabel: this.quickCompareKindLabel(m.primary.kind), avg: m.primary.avg, min: m.primary.min, max: m.primary.max, rangeText, extra } : null,
                         stats,
+                        hpsp: (Number(this.HP_NotFix) || Number(this.SP_NotFix)) ? { hp: this.status.MHP, sp: this.status.MSP } : null,
                         buffs: summary.supports,
                         consumables: summary.consumables,
                         equip: this.buildImageEquip(),
                         panel: panelRows.panel,
+                        cast: panelRows.cast,
                         survival: panelRows.survival,
                         labels: {
                             stats: this.t('ui.bimg.stats', '素質'),
@@ -11341,6 +11377,7 @@
                             consumables: this.t('ui.bimg.consumables', '消耗品'),
                             equip: this.t('ui.bimg.equip', '裝備'),
                             panel: this.t('ui.bimg.panel', '面板'),
+                            cast: this.t('ui.panel.castdelay', '詠唱 & 延遲'),
                             survival: this.t('ui.panel.survival', '生存'),
                         },
                     };
@@ -14331,14 +14368,48 @@
                     this.ComputeSizefix(); // 包含onOption
                     this.onOption();
                 },
-                onHPNotFixInput() {
-                    this.HP_NotFix_VIT = this.GetPureStats(this.status.VIT);
-                    this.HP_NotFix_TransMult = (this.status.Level <= 185 && this.status.Transcendent) ? 1.25 : 1;
-                    this.onOption();
+                // 推算HPSP：選角畫面的 HP/SP（只含純 VIT/INT 與轉生加成）反推職業基礎 HP/SP，
+                // 存成 HP_NotFix + 當時的純 VIT + 轉生倍率，之後 onOption 用它取代職業表的基礎值。
+                // 視窗裡的等級/轉生先改暫存，按「套用」才寫回主畫面，避免邊打字邊整個重算傷害
+                hpspFixTransMult() {
+                    var t = this.HPSPFixTemp;
+                    return (Number(t.Level) <= 185 && t.Trans) ? 1.25 : 1;
                 },
-                onSPNotFixInput() {
-                    this.SP_NotFix_INT = this.GetPureStats(this.status.INT);
-                    this.SP_NotFix_TransMult = (this.status.Level <= 185 && this.status.Transcendent) ? 1.25 : 1;
+                hpspFixBase(val, stat) {
+                    val = Number(val) || 0;
+                    if (val <= 0) return 0;
+                    var base = Math.ceil(val / ((100 + (Number(stat) || 0)) / 100));
+                    return Math.ceil(base / this.hpspFixTransMult());
+                },
+                openHPSPFixDialog() {
+                    this.HPSPFixTemp = {
+                        HP: Number(this.HP_NotFix) || '',
+                        VIT: Number(this.HP_NotFix) ? this.HP_NotFix_VIT : this.GetPureStats(this.status.VIT),
+                        SP: Number(this.SP_NotFix) || '',
+                        INT: Number(this.SP_NotFix) ? this.SP_NotFix_INT : this.GetPureStats(this.status.INT),
+                        Level: this.status.Level,
+                        Trans: !!this.status.Transcendent,
+                    };
+                    this.OpenPanel('HPSPFixDialog');
+                },
+                applyHPSPFix() {
+                    var tmp = this.HPSPFixTemp, mult = this.hpspFixTransMult();
+                    this.HP_NotFix = Math.max(0, Number(tmp.HP) || 0);
+                    this.HP_NotFix_VIT = Math.max(0, Number(tmp.VIT) || 0);
+                    this.HP_NotFix_TransMult = mult;
+                    this.SP_NotFix = Math.max(0, Number(tmp.SP) || 0);
+                    this.SP_NotFix_INT = Math.max(0, Number(tmp.INT) || 0);
+                    this.SP_NotFix_TransMult = mult;
+                    var lv = Number(tmp.Level) || 0, levelChanged = lv > 0 && lv !== Number(this.status.Level);
+                    if (levelChanged) this.status.Level = lv;
+                    this.status.Transcendent = !!tmp.Trans;
+                    this.ClosePanel('HPSPFixDialog');
+                    // 等級變了要跟主畫面一樣走 ComputConsumAndOption（消耗品等級需求），否則 onOption 一次就好
+                    if (levelChanged) this.ComputConsumAndOption(); else this.onOption();
+                },
+                clearHPSPFix() {
+                    this.HP_NotFix = 0; this.HP_NotFix_VIT = 0; this.HP_NotFix_TransMult = 1;
+                    this.SP_NotFix = 0; this.SP_NotFix_INT = 0; this.SP_NotFix_TransMult = 1;
                     this.onOption();
                 },
                 onOption() {

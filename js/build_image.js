@@ -199,10 +199,24 @@
         var rows = d.stats;
         var colW = (w - 32) / 2;
         var half = Math.ceil(rows.length / 2);
-        var h = Math.max(50 + half * 30 + 14, minH || 0);
+        // 有推算HPSP時，素質最上面先列一行目前的最大 HP / SP
+        var hpH = d.hpsp ? 30 : 0;
+        var h = Math.max(50 + hpH + half * 30 + 14, minH || 0);
         var cy = card(ctx, draw, x, y, w, h, d.labels.stats);
         if (draw) {
             ctx.textBaseline = 'middle';
+            if (d.hpsp) {
+                [['HP', d.hpsp.hp], ['SP', d.hpsp.sp]].forEach(function (p, i) {
+                    var cx = x + 16 + i * colW, ry = cy + 10;
+                    ctx.font = font(15, true);
+                    ctx.fillStyle = C.blue;
+                    ctx.fillText(p[0], cx, ry);
+                    ctx.font = font(15);
+                    ctx.fillStyle = C.text;
+                    ctx.fillText(Number(p[1] || 0).toLocaleString('en-US'), cx + 46, ry);
+                });
+                cy += hpH;
+            }
             rows.forEach(function (r, i) {
                 var cx = x + 16 + (i < half ? 0 : colW);
                 var ry = cy + (i % half) * 30 + 10;
@@ -448,7 +462,7 @@
         return y + maxH + GAP;
     }
 
-    // 版面：標題 → 傷害 → [素質 | BUFF | 消耗品] → [裝備 | 面板(單欄) | 生存(單欄)] → 頁尾
+    // 版面：標題 → 傷害 → [素質 | BUFF | 消耗品] → [裝備 | 面板(單欄) | 詠唱&延遲+生存(單欄)] → 頁尾
     function layout(ctx, draw, d, opt) {
         var y = PAD - 8;
         y = drawHeader(ctx, draw, d, y);
@@ -463,11 +477,24 @@
         y = row(ctx, draw, r2, y);
 
         var r3 = [];
-        // 三欄：裝備 480、面板（剩下的寬度）、生存 236
+        // 三欄：裝備 480、面板（剩下的寬度）、右欄 236 = 詠唱&延遲 疊在 生存 上面
         var surv = opt.panel && d.survival && d.survival.length;
-        if (opt.equip) r3.push({ w: (opt.panel ? (surv ? 480 : 600) : 0), fn: function (c, dr, x, yy, w, mh) { return drawEquip(c, dr, d, x, yy, w, mh); } });
+        var cast = opt.panel && d.cast && d.cast.length;
+        if (opt.equip) r3.push({ w: (opt.panel ? (surv || cast ? 480 : 600) : 0), fn: function (c, dr, x, yy, w, mh) { return drawEquip(c, dr, d, x, yy, w, mh); } });
         if (opt.panel) r3.push({ fn: function (c, dr, x, yy, w, mh) { return drawPanel(c, dr, d, x, yy, w, opt.equip ? 1 : 3, mh, d.panel, d.labels.panel); } });
-        if (surv) r3.push({ w: 236, fn: function (c, dr, x, yy, w, mh) { return drawPanel(c, dr, d, x, yy, w, 1, mh, d.survival, d.labels.survival); } });
+        if (surv || cast) r3.push({ w: 236, fn: function (c, dr, x, yy, w, mh) {
+            var cards = [];
+            if (cast) cards.push([d.cast, d.labels.cast]);
+            if (surv) cards.push([d.survival, d.labels.survival]);
+            // 上面的卡照內容高度，最後一張拉到跟整列同高
+            var cy = yy;
+            cards.forEach(function (cd, i) {
+                var last = i === cards.length - 1;
+                var end = drawPanel(c, dr, d, x, cy, w, 1, last ? mh - (cy - yy) : 0, cd[0], cd[1]);
+                cy = last ? end : end + GAP;
+            });
+            return cy;
+        } });
         y = row(ctx, draw, r3, y);
 
         return drawFooter(ctx, draw, d, y - GAP + 4);
