@@ -207,12 +207,14 @@
         return nameMatch(x[1], q) || (SEARCH_ALIAS[x[0]] || []).some(a => nameMatch(a, q));
     }
 
-    // 依關鍵字篩選：數字 = 依 id 找（不受部位限制）；文字 = 名稱包含
+    // 依關鍵字篩選：數字 = 依 id 找（不受部位限制），再接名稱含這串數字的（「貝思波核心01」）；文字 = 名稱包含
     function filterItems(all, allowed, query, currentId, allowCostume) {
         const q = (query || '').trim();
         let list;
         if (/^\d+$/.test(q)) {
             list = all.filter(x => !isNameOnly(x) && String(x[0]).startsWith(q) && (allowCostume || !isCostumeItem(x)));
+            const byId = new Set(list.map(x => x[0]));
+            list = list.concat(allowed.filter(x => !isNameOnly(x) && !byId.has(x[0]) && itemMatch(x, q)));
         } else {
             const pool = allowed.filter(x => !isNameOnly(x));
             list = q ? pool.filter(x => itemMatch(x, q)) : pool;
@@ -668,7 +670,13 @@
                 const q = this.query.trim();
                 if (!q) return [];
                 const pool = this.items.filter(x => !isCostumeItem(x) && !isNameOnly(x));
-                const list = /^\d+$/.test(q) ? pool.filter(x => String(x[0]).startsWith(q)) : pool.filter(x => !isLowerDup(x) && itemMatch(x, q));
+                let list = pool.filter(x => !isLowerDup(x) && itemMatch(x, q));
+                // 純數字：id 開頭符合的優先，再接名稱含這串數字的（「貝思波核心01」）
+                if (/^\d+$/.test(q)) {
+                    const ids = pool.filter(x => String(x[0]).startsWith(q));
+                    const seen = new Set(ids);
+                    list = ids.concat(list.filter(x => !seen.has(x)));
+                }
                 return list.slice(0, 80);
             },
         },

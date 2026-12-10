@@ -82,10 +82,10 @@
         JT_OBORO: 70, JT_SHIRANUI: 60,
         JT_GUNSLINGER: 70, JT_REBELLION: 70, JT_NIGHT_WATCH: 60,
         // 跆拳：JT_TAEKWON=50 兩條線共用；拳聖線 JT_STAR=50、JT_STAR_EMPEROR=60；
-        // 悟靈線 JT_LINKER=50、JT_SOUL_ASCETIC=70、JT_SOUL_REAPER=60
+        // 悟靈線 JT_LINKER=50、JT_SOUL_REAPER（契靈士，三轉）=70、JT_SOUL_ASCETIC（獵靈士，四轉）=60
         JT_TAEKWON: 50,
         JT_STAR: 50, JT_STAR_EMPEROR: 60,
-        JT_LINKER: 50, JT_SOUL_ASCETIC: 70, JT_SOUL_REAPER: 60,
+        JT_LINKER: 50, JT_SOUL_REAPER: 70, JT_SOUL_ASCETIC: 60,
         // 召喚師系（魂靈師）：60/60
         JT_DO_SUMMONER: 60, JT_SPIRIT_HANDLER: 60,
         // SuperNovice
@@ -112,7 +112,7 @@
         { finalClass: 'OB', stages: ['JT_NINJA', 'JT_OBORO', 'JT_SHIRANUI'] },
         { finalClass: 'SN', stages: ['JT_SUPERNOVICE', 'JT_SUPERNOVICE2', 'JT_HYPER_NOVICE'] },
         { finalClass: 'SE', stages: ['JT_TAEKWON', 'JT_STAR', 'JT_STAR_EMPEROR'] },
-        { finalClass: 'SL', stages: ['JT_TAEKWON', 'JT_LINKER', 'JT_SOUL_ASCETIC', 'JT_SOUL_REAPER'] },
+        { finalClass: 'SL', stages: ['JT_TAEKWON', 'JT_LINKER', 'JT_SOUL_REAPER', 'JT_SOUL_ASCETIC'] },
         { finalClass: 'SUM', stages: ['JT_DO_SUMMONER', 'JT_SPIRIT_HANDLER'] }
     ];
 
