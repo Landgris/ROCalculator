@@ -877,8 +877,8 @@
                                                         </el-col>
                                                     </el-row>
                                                     <el-row class="skillline" align="middle">
-                                                        <el-col :span="4">{{ item.skill.hitnumber }} HIT</el-col>
-                                                        <el-col v-if="item.skill.ranged" class="skilltag" :span="3">{{ t('ui.skill.tag.ranged', '遠傷') }}
+                                                        <el-col :span="4">{{ skillHitNow(item.skill) }} HIT</el-col>
+                                                        <el-col v-if="skillRangedNow(item.skill)" class="skilltag" :span="3">{{ t('ui.skill.tag.ranged', '遠傷') }}
                                                         </el-col>
                                                         <el-col v-if="item.skill.critical" class="skilltag" :span="3">{{ t('ui.skill.tag.critical', '暴擊') }}
                                                         </el-col>
@@ -944,8 +944,8 @@
                                                         </el-col>
                                                     </el-row>
                                                     <el-row class="skillline" align="middle">
-                                                        <el-col :span="4">{{ item.skill.hitnumber }} HIT</el-col>
-                                                        <el-col v-if="item.skill.ranged" class="skilltag skillline"
+                                                        <el-col :span="4">{{ skillHitNow(item.skill) }} HIT</el-col>
+                                                        <el-col v-if="skillRangedNow(item.skill)" class="skilltag skillline"
                                                             :span="3">{{ t('ui.skill.tag.ranged', '遠傷') }}</el-col>
                                                         <el-col v-if="item.skill.critical" class="skilltag skillline"
                                                             :span="3">{{ t('ui.skill.tag.critical', '暴擊') }}</el-col>
@@ -12427,6 +12427,24 @@
                 inList(value, ...items) {
                     return items.includes(value);
                 },
+                // rangedByWeaponType: ['Spears'] → 目前武器（含 family，如雙手矛屬於 Spears）在清單內才算遠傷
+                isRangedByWeapon(list) {
+                    return list.includes(this.weapon.type.id) ||
+                        (!!this.weapon.type.family && list.includes(this.weapon.type.family));
+                },
+                // 技能清單的「遠傷」標籤：依目前武器判斷，跟 updateSkillRanged() 同一套規則
+                skillRangedNow(s) {
+                    if (!s) return false;
+                    const f = typeof s.rangedFormula === 'string' ? s.rangedFormula : (typeof s.ranged === 'string' ? s.ranged : null);
+                    if (f != null) return !!this.EvalFormula(f);
+                    if (Array.isArray(s.rangedByWeaponType)) return this.isRangedByWeapon(s.rangedByWeaponType);
+                    return !!s.ranged;
+                },
+                // 技能清單的 HIT 數：公式字串（如 WPT(TwoHandedSword)?2:1）依目前武器算出數值
+                skillHitNow(s) {
+                    if (!s || typeof s.hitnumber !== 'string' || s.hitnumber === '' || !isNaN(Number(s.hitnumber))) return s && s.hitnumber;
+                    return this.EvalFormula(s.hitnumber, { SLV: s.level });
+                },
                 updateSkillRanged() {
                     const previous = this.skill.ranged;
                     if (typeof this.skill.rangedFormula === 'string') {
@@ -12442,8 +12460,7 @@
                         }
                     }
                     if (Array.isArray(this.skill.rangedByWeaponType)) {
-                        this.skill.ranged = this.skill.rangedByWeaponType.includes(this.weapon.type.id) ||
-                            (!!this.weapon.type.family && this.skill.rangedByWeaponType.includes(this.weapon.type.family));
+                        this.skill.ranged = this.isRangedByWeapon(this.skill.rangedByWeaponType);
                         if (this.skill.ranged !== previous) {
                             console.log('[skill.ranged]', this.skill.id, '->', this.skill.ranged, 'rangedByWeaponType:', this.skill.rangedByWeaponType, 'weapon:', this.weapon.type.id);
                         }
@@ -14125,6 +14142,7 @@
                         ESIZE: this.enemyattribute.size,
                         EVit: this.enemyattribute.VIT,
                         weaponTypeId: this.weapon.type.id,
+                        weaponTypeFamily: this.weapon.type.family || null,
                     };
                 },
                 // 安全版的公式求值，取代 eval(this.SkillFormulaReplace(f))。contextOverride 用來處理

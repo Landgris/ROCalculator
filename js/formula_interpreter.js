@@ -13,7 +13,8 @@
  *   一元負號 -
  *   括號 ( )
  *   函式呼叫 DOWN(x) UP(x) MUL(a,b) IS_GUN(x)
- *   特殊函式 WPT(WeaponTypeId) —— 參數是「裸識別字」，代表武器類型 id 字面值，不會被當成關鍵字解析
+ *   特殊函式 WPT(WeaponTypeId) —— 參數是「裸識別字」，代表武器類型 id 字面值，不會被當成關鍵字解析；
+ *     也比對武器 family（如 WPT(Spears) 同時符合單手矛/雙手矛），與 isWeaponType() 一致
  *   數字字面值（含小數點）
  *   關鍵字（見 KEYWORDS，對應到 context 裡的數值）
  *
@@ -209,7 +210,8 @@
             if (name === 'WPT') {
                 var argTok = this.expect('ident');
                 this.expect(')');
-                return (this.context.weaponTypeId === argTok.value) ? 1 : 0;
+                return (this.context.weaponTypeId === argTok.value ||
+                        (!!this.context.weaponTypeFamily && this.context.weaponTypeFamily === argTok.value)) ? 1 : 0;
             }
             if (name === 'DOWN') {
                 var arg1 = this.parseTernary();
