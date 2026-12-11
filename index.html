@@ -11850,8 +11850,25 @@
                     // 剛選寵物蛋：親密度預設 1000（非常親密），之後可以改
                     if (val && val.id && this.partGameSlot(pi) === GameEquip.PET_SLOT && !(prev && prev.id)) val = GameEquip.normalizeGameItem({ ...val, intimacy: GameEquip.PET_INTIMACY_MAX });
                     this.$set(part, 'gameItem', val);
+                    // 主手 / 副手：遊戲道具格的精煉跟武器欄位的精煉是同一個值（手動武器也要跟著變）
+                    if (pi === 0 || pi === 1) {
+                        const hand = pi === 0 ? this.weapon : this.subweapon;
+                        const n = val ? Number(val.refine) || 0 : 0;
+                        if ((Number(hand.refinelevel) || 0) !== n) { hand.refinelevel = n; this.onChangeRefineLevel(); }
+                    }
                     this.requestGameEquip();
                     this.scheduleAutoSave();
+                },
+                // 武器欄位的精煉改了 → 同步到主手 / 副手的遊戲道具格（見 watch 'weapon.refinelevel'）
+                syncHandRefineToGameItem(pi, v) {
+                    if (!this.gameItemEnabled) return;
+                    const part = this.equipspartlist[pi];
+                    if (!part) return;
+                    const n = Math.max(0, Math.min(20, Number(v) || 0));
+                    const g = part.gameItem;
+                    if ((g ? Number(g.refine) || 0 : 0) === n) return;
+                    this.$set(part, 'gameItem', GameEquip.normalizeGameItem(Object.assign(GameEquip.emptyGameItem(), g || {}, { refine: n })));
+                    this.requestGameEquip();
                 },
                 onGameAmmoInput(val) {
                     this.gameAmmo = val;
@@ -20186,6 +20203,8 @@
                 }
             },
             watch: {
+                'weapon.refinelevel'(v) { this.syncHandRefineToGameItem(0, v); },
+                'subweapon.refinelevel'(v) { this.syncHandRefineToGameItem(1, v); },
                 // 自訂技能的名稱還是自動取的「技能名 LvN」時，改等級就跟著改名（同一個自訂技能才算，切換技能不算）
                 customSkillLevelWatch(now, prev) {
                     if (!now || !prev || !now[0] || now[0] !== prev[0] || now[1] === prev[1]) return;
