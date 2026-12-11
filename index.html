@@ -2104,7 +2104,7 @@
                                 <el-table-column label="獨延減少(秒)" width="120">
                                     <template slot-scope="scope">
                                         <el-input-number :value="getSkillCdReductionValue(scope.row)" 
-                                            size="small" :min="0" :max="99" :precision="1" :step="0.1"
+                                            size="small" :min="0" :max="99" :precision="2" :step="0.05"
                                             controls-position="right" style="width: 100%;"
                                             @input="setSkillCdReductionValue(scope.row, $event)">
                                         </el-input-number>
@@ -13751,6 +13751,11 @@
                         exp = [kind === 'matk' ? T('exp_magic', '平均傷害 {0}（魔法不會暴擊）', n(M)) : T('exp_avg', '平均傷害 {0}', n(M))];
                         perHit = M;
                         if (this.SkillUsesDoubleAttack() && p > 0) { perHit = M * (1 + p / 100); exp.push(dblLine(perHit)); }
+                        if (this.SkillUsesDoubleAttack()) {
+                            const r = this.SpellFistRate();
+                            perHit = perHit * r / 100;
+                            exp.push(T('exp_spellfist', '魔力拳觸發率 {0}%（不受命中影響）：× {0}% = {1}', r, n(perHit)));
+                        }
                         hps = ca.HitperSec; dps = ca.matkmulti_DPS;
                     } else if (kind === 'dragon' || kind === 'falcon') {
                         perHit = kind === 'dragon' ? ca.DragonBreathDMG : ca.FalconDMG;
@@ -13772,6 +13777,10 @@
                 SkillUsesDoubleAttack() {
                     return this.normalizeSkillId(this.skill && this.skill.id) === 'SO_SPELLFIST';
                 },
+                // 魔力拳：每次普攻有 50% 機率觸發（不受命中影響），DPS 要乘上這個機率
+                SpellFistRate() {
+                    return this.SkillUsesDoubleAttack() ? 50 : 100;
+                },
                 MulOper(value, percent) {
                     var _S = Math.round(value * (Number(percent) * 100));
                     var _L = Math.floor(_S / 100);
@@ -13785,7 +13794,8 @@
                     // 魔力拳：魔法傷害不會暴擊，二刀觸發時 ×2 → 期望 = 平均 × (1 + p)
                     if (this.SkillUsesDoubleAttack()) {
                         _DPS = _DPS * this.ApplyDoubleAttackInfo();
-                        this.computeattribute.matk_double_exp = Math.floor(_DPS * 100) / 100;
+                        this.computeattribute.matk_double_exp = Math.floor(_DPS * 100) / 100; // 觸發時的期望傷害
+                        _DPS = _DPS * this.SpellFistRate() / 100;
                     }
                     _DPS = Math.floor(_DPS * this.computeattribute.HitperSec * 100) / 100;
                     return _DPS;
