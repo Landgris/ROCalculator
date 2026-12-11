@@ -603,13 +603,16 @@
                                     :filter-method="q => skillIdQuery = q" v-on:visible-change="v => { if (v) skillIdQuery = '' }"
                                     :placeholder="t('ui.skill.effectidnone', '未指定（不吃指定技能增傷）')"
                                     popper-append-to-body :popper-options="{ placement: 'auto' }" style="width:100%;">
-                                    <el-option v-for="o in skillIdOptions" :key="o.id" :label="o.label" :value="o.id">
-                                        <span>{{ o.name }}</span><span class="csk-opt-id">{{ o.id }}</span>
-                                    </el-option>
+                                    <el-option-group v-for="g in skillIdOptions" :key="g.key" :label="g.label">
+                                        <el-option v-for="o in g.options" :key="o.id" :label="o.label" :value="o.id">
+                                            <span>{{ o.name }}</span><span class="csk-opt-id">{{ o.id }}</span>
+                                        </el-option>
+                                    </el-option-group>
                                 </el-select>
                             </el-col>
                         </el-row>
                         <div v-if="!skill.id" class="csk-hint csk-hint-warn">{{ t('ui.skill.effectidempty', '沒有技能 ID：吃不到指定這個技能的裝備增傷 / 獨延 / SP 消耗（全技能的仍然有效）') }}</div>
+                        <div v-else-if="skillIdInTreeOnly(skill.id)" class="csk-hint">{{ t('ui.skill.effectidtreeonly', '這是技能樹裡的遊戲技能，計算機沒有內建公式：倍率、次數、延遲要自己填') }}</div>
                         <div v-else-if="!skillIdKnown(skill.id)" class="csk-hint csk-hint-warn">{{ t('ui.skill.effectidmissing', '目前版本的技能清單沒有這個 ID，仍可計算，但可能對不到裝備效果') }}</div>
                         <div v-if="skill.id && skillHasSpecial(skill.id)" class="csk-hint">{{ t('ui.skill.effectidspecial', '這個 ID 有內建特殊處理（例如連動箭矢、輔助技能加成），會一起套用') }}</div>
                         <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
@@ -17362,7 +17365,11 @@
                 skillOptionLabel(skill) {
                     return (this.isCustomSkill(skill) ? '★ ' : '') + this.getSkillDisplayName(skill);
                 },
-                skillIdKnown(id) { return !!id && this.DefaultDB_Skill.some(x => x.skill.id === id); },
+                skillIdKnown(id) { return !!id && (this.DefaultDB_Skill.some(x => x.skill.id === id) || this.skillTreeIdSets.all.has(id)); },
+                // 技能樹（遊戲）有、計算機技能清單沒有的技能
+                skillIdInTreeOnly(id) {
+                    return !!id && this.skillTreeIdSets.all.has(id) && !this.DefaultDB_Skill.some(x => this.normalizeSkillId(x.skill.id) === id);
+                },
                 skillHasSpecial(id) { return CustomSkill.hasSpecial(id); },
                 // 技能清單的標籤（遠傷、暴擊…）
                 skillTagList(s) {
@@ -19953,20 +19960,53 @@
                     }
                 },
                 // 技能 ID 下拉：內建技能的 ID（搜尋名稱或 ID），目前的 ID 不在清單裡也列出來
+                // 技能樹（遊戲）的技能 ID：目前版本整份技能樹 + 目前職業整條轉職線（ShareDict.tree，跟分享連結共用，不用另外載 GRF）
+                skillTreeIdSets() {
+                    const ds = this.isZeroMode ? 'zero' : 'standard';
+                    const pages = (window.ShareDict && ShareDict.tree && ShareDict.tree[ds]) || {};
+                    const ids = p => String(pages[p] || '').split(' ').filter(Boolean);
+                    const all = new Set();
+                    Object.keys(pages).forEach(p => ids(p).forEach(x => all.add(x)));
+                    const line = SkillTreeData.DATASETS[ds].lineage.find(l => l.finalClass === this.status.classid);
+                    const lineIds = [];
+                    (line ? line.stages : []).forEach(p => ids(p).concat(ids(p + '_H')).forEach(x => { if (!lineIds.includes(x)) lineIds.push(x); }));
+                    return { all, lineIds };
+                },
+                // 技能 ID 下拉：計算機技能清單 + 技能樹（遊戲有、計算機沒有公式的技能）。
+                // 沒有搜尋字時兩組都只列目前職業（轉職線）；有搜尋字時找整個版本（技能樹最多 80 筆）
                 skillIdOptions() {
                     const seen = new Set();
-                    const out = [];
                     const q = this.skillIdQuery;
+                    const opt = id => { const name = this.getSkillName(id); return { id, name, label: name + ' (' + id + ')' }; };
+                    const db = [];
+                    const searching = !!String(q || '').trim();
+                    const cls = this.status.classid;
                     this.DefaultDB_Skill.forEach(x => {
                         const id = x.skill.id;
                         if (!id || seen.has(id)) return;
                         seen.add(id);
-                        const name = this.getSkillName(id);
-                        if (!CustomSkill.matchQuery(q, id, name) && id !== this.skill.id) return;
-                        out.push({ id, name, label: name + ' (' + id + ')' });
+                        if (id !== this.skill.id) {
+                            if (searching ? !CustomSkill.matchQuery(q, id, this.getSkillName(id))
+                                : !String(x.skill.class || '').split(',').some(v => v.trim() === cls)) return;
+                        }
+                        db.push(opt(id));
                     });
-                    if (this.skill.id && !seen.has(this.skill.id)) out.unshift({ id: this.skill.id, name: this.getSkillName(this.skill.id), label: this.skill.id });
-                    return out;
+                    const dbBase = new Set([...seen].map(id => this.normalizeSkillId(id)));
+                    const tree = [];
+                    const sets = this.skillTreeIdSets;
+                    const pool = String(q || '').trim() ? [...sets.all] : sets.lineIds;
+                    for (const id of pool) {
+                        if (dbBase.has(id) || seen.has(id)) continue;
+                        if (!CustomSkill.matchQuery(q, id, this.getSkillName(id)) && id !== this.skill.id) continue;
+                        seen.add(id);
+                        tree.push(opt(id));
+                        if (tree.length >= 80) break;
+                    }
+                    if (this.skill.id && !seen.has(this.skill.id)) tree.unshift(opt(this.skill.id));
+                    const groups = [];
+                    if (db.length) groups.push({ key: 'db', label: this.t('ui.skill.idgroup.db', '計算機技能'), options: db });
+                    if (tree.length) groups.push({ key: 'tree', label: this.t('ui.skill.idgroup.tree', '技能樹（沒有內建公式）'), options: tree });
+                    return groups;
                 },
                 skillDBDefaultFiltered() {
                     const q = this.skillDBSearch;
