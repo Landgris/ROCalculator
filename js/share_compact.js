@@ -203,7 +203,8 @@
         if (hasAmmo) c.a = s.GameAmmo.id;
 
         const sk = s.Skill || {};
-        if (dbSkill(vm, sk.id)) {
+        // 自訂技能（★）就算跟內建同 ID 也要存完整內容：等級 / 公式 / 延遲都可能跟內建不同
+        if (!sk.isCustom && dbSkill(vm, sk.id)) {
             const edit = pickSkillEdits(s.SkillEdit);
             c.s = Object.keys(edit).length ? [sk.id, edit] : sk.id;
         } else c.s = sk;

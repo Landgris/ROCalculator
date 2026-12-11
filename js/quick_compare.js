@@ -130,7 +130,7 @@
             ammo: vm.gameAmmo && vm.gameAmmo.id ? vm.gameItemName(vm.gameAmmo.id) : '',
             weapon: { refine: num(w.refinelevel), grade: gradeText(w.grade) },
             subweapon: { refine: num(sw.refinelevel), grade: gradeText(sw.grade) },
-            skill: { id: skill.id || '', name: skill.id && vm.getSkillName ? vm.getSkillName(skill.id) : (skill.name || ''), level: num(skill.level) },
+            skill: { id: skill.id || '', name: vm.getSkillDisplayName ? vm.getSkillDisplayName(skill) : (skill.id && vm.getSkillName ? vm.getSkillName(skill.id) : (skill.name || '')), level: num(skill.level) },
             enemy: enemy.id != null && vm.getEnemyName ? vm.getEnemyName(enemy.id, enemy.name) : (enemy.name || ''),
             // 技能選項、輔助參數以外的其他選項（例如敵方抗性手動調整）不逐項列，只抓有沒有變
             enemySig: hashStr(JSON.stringify(enemy)),

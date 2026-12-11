@@ -2280,3 +2280,59 @@ table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weig
 @media (max-width: 480px) {
     .hpspfix-grid { grid-template-columns: auto 1fr; }
 }
+
+/* ==================== 技能設定對話框 / 自訂技能（csk-*） ==================== */
+.csk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; margin-bottom: 4px;
+    background: var(--panel-accent); border-radius: 4px; flex-wrap: wrap; }
+.csk-head-name { display: flex; align-items: center; gap: 6px; font-weight: bold; font-size: 15px; min-width: 0; }
+.csk-head-actions { display: flex; gap: 4px; }
+.csk-star { color: #e6a23c; }
+.csk-dirty { color: #e6a23c; font-size: 12px; }
+.csk-error { color: #f56c6c; padding: 4px 8px; font-size: 13px; }
+.csk-section { margin: 10px 4px 4px; padding-bottom: 2px; font-weight: bold; font-size: 13px; border-bottom: 1px solid var(--border-color); }
+.csk-section-toggle { cursor: pointer; user-select: none; }
+.csk-hint { font-size: 12px; opacity: .8; padding: 2px 8px 4px; line-height: 1.4; }
+.csk-hint-warn { color: #e6a23c; opacity: 1; }
+.csk-value { font-weight: bold; }
+.csk-opt-id { margin-left: 8px; font-size: 11px; opacity: .6; font-family: Consolas, monospace; }
+.csk-opt-custom { color: #e6a23c; }
+.csk-now { margin-left: 8px; font-size: 13px; color: #8a9799; }
+.csk-now.on { color: #13ce66; }
+.csk-special { display: flex; align-items: center; gap: 4px; padding: 2px 4px; font-size: 12px; }
+.csk-special span { width: 90px; flex: none; font-family: Consolas, monospace; }
+.csk-listbar { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.csk-item { display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin: 2px 4px; border-radius: 4px;
+    background: var(--row-bg); border: 1px solid transparent; }
+.csk-item:nth-child(even) { background: var(--panel-bg); }
+.csk-item.active { border-color: #409eff; }
+.csk-item-main { flex: 1; min-width: 0; text-align: left; }
+.csk-item-title { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.csk-item-lv { font-weight: bold; font-size: 12px; }
+.csk-item-formula { font-size: 12px; opacity: .8; word-break: break-all; margin: 2px 0; }
+.csk-item-tags { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; align-items: center; }
+.csk-item-tags .skilltag, .csk-item-tags .statussavebox { padding: 0 4px; }
+.csk-item-note { font-size: 12px; color: crimson; }
+.csk-item-actions { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.csk-item-actions .el-button + .el-button { margin-left: 0; }
+.csk-empty { padding: 20px; text-align: center; opacity: .7; font-size: 13px; }
+.csk-quicksave { padding: 5px !important; }
+.csk-quicksave:not(.el-button--warning) { color: #e6a23c; }
+/* 技能加成來源（主畫面技能欄） */
+.csk-bonus { margin: 4px 0; border: 1px solid var(--border-color); border-radius: 4px; font-size: 12px; }
+.csk-bonus-head { display: flex; align-items: center; gap: 4px; padding: 4px 6px; cursor: pointer; user-select: none; flex-wrap: wrap; }
+.csk-bonus-head .csk-opt-id { margin-left: 2px; }
+.csk-bonus-sum { margin-left: auto; display: flex; gap: 8px; }
+.csk-bonus-body { padding: 2px 6px 6px; }
+.csk-bonus-group { font-weight: bold; margin-top: 4px; }
+.csk-bonus-row { display: flex; gap: 6px; padding-left: 10px; }
+.csk-bonus-src { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.csk-bonus-target { opacity: .7; white-space: nowrap; }
+.csk-bonus-val { font-weight: bold; white-space: nowrap; }
+.csk-bonus-none { opacity: .5; }
+@media (max-width: 900px) {
+    .skilldb-dialog .el-col-10, .skilldb-dialog .el-col-14 { width: 100%; }
+}
+:root[data-theme="dark"] .skilldb-dialog .el-input-number__decrease,
+:root[data-theme="dark"] .skilldb-dialog .el-input-number__increase {
+    background: var(--panel-accent); color: var(--text-color); border-color: var(--border-color);
+}

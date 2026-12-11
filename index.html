@@ -75,7 +75,7 @@
             });
         }
     </script>
-    <link rel='stylesheet' href='./css/styles.css?v=61' />
+    <link rel='stylesheet' href='./css/styles.css?v=62' />
 </head>
 
 <body>
@@ -561,438 +561,319 @@
                 </el-col>
             </el-row>
         </el-dialog>
-        <el-dialog :visible.sync="UIPanel['SkillDBDialog']" custom-class="Dialogue-container" width="85%" top="50px"
+        <el-dialog :visible.sync="UIPanel['SkillDBDialog']" custom-class="Dialogue-container skilldb-dialog" width="85%" top="50px"
             v-on:close="ClosePanel('SkillDBDialog')" center>
-            <span slot="title">{{ t('ui.skill.tab.default', '技能清單') }}</span>
-            <el-row :gutter="2">
-                <el-col :span="8">
-                    <el-row type="flex" class="titlebox textcenter" align="middle" justify="space-around"
-                        style="height:40px;" :span="8">
-                        <span class="textcenter">{{ t('ui.skill.title', '技能') }}</span>
-                    </el-row>
-                    <div style="padding: 0px 5px;">
-                        <div v-show="option.SkillFormulaError">
-                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle"
-                                justify="end">
-                                <el-col class="textcenter" style="color: red;">
-                                    {{option.SkillFormulaError}}
+            <span slot="title">{{ t('ui.skill.settings', '技能設定') }}</span>
+            <el-row :gutter="8">
+                <!-- 左：編輯目前技能（直接改目前計算用的技能，儲存才寫進自訂清單） -->
+                <el-col :span="10">
+                    <div class="csk-head">
+                        <div class="csk-head-name">
+                            <span v-if="isCustomSkill(skill)" class="csk-star">★</span>
+                            <span>{{ getSkillDisplayName(skill) }}</span>
+                            <el-tag v-if="isCustomSkill(skill)" size="mini" type="warning">{{ t('ui.skill.tab.custom', '自訂') }}</el-tag>
+                            <el-tag v-else size="mini" type="info">{{ t('ui.skill.builtin', '內建') }}</el-tag>
+                            <span v-if="customSkillDirty" class="csk-dirty" :title="t('ui.skill.unsaved', '有未儲存的修改')">●</span>
+                        </div>
+                        <div class="csk-head-actions">
+                            <el-button v-if="customSkillStored" v-on:click="onSaveSkill" type="success" size="mini" :disabled="!customSkillDirty">
+                                {{ t('ui.skill.savechanges', '儲存變更') }}
+                            </el-button>
+                            <el-button v-on:click="onSaveSkillAsNew" type="primary" size="mini" plain>
+                                ★ {{ customSkillStored ? t('ui.skill.saveasnew', '另存新的') : t('ui.skill.savecustom', '儲存自訂技能') }}
+                            </el-button>
+                        </div>
+                    </div>
+                    <div v-show="option.SkillFormulaError" class="csk-error">{{ option.SkillFormulaError }}</div>
+                    <el-scrollbar wrap-class="SkillList-container" :native="false" :noresize="false">
+                        <!-- 基本 -->
+                        <div class="csk-section">{{ t('ui.skill.sec.basic', '基本') }}</div>
+                        <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                            <el-col class="textcenter" :span="8">{{ t('ui.skill.name', '技能名') }}</el-col>
+                            <el-col :span="16">
+                                <el-input v-model="skill.name" size="small" :placeholder="t('ui.skill.name', '技能名')"></el-input>
+                            </el-col>
+                        </el-row>
+                        <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                            <el-tooltip effect="dark" :content="t('ui.skill.effectidtip', '裝備的技能增傷、獨延、SP 消耗依這個 ID 對應；跟內建技能同 ID 時，內建的特殊處理也會一起套用')" placement="bottom-start">
+                                <el-col class="textcenter" :span="8">{{ t('ui.skill.effectid', '技能 ID') }} <i class="el-icon-question"></i></el-col>
+                            </el-tooltip>
+                            <el-col :span="16">
+                                <el-select v-model="skill.id" v-on:change="onSkillEffectIdChange" filterable clearable size="small"
+                                    :filter-method="q => skillIdQuery = q" v-on:visible-change="v => { if (v) skillIdQuery = '' }"
+                                    :placeholder="t('ui.skill.effectidnone', '未指定（不吃指定技能增傷）')"
+                                    popper-append-to-body :popper-options="{ placement: 'auto' }" style="width:100%;">
+                                    <el-option v-for="o in skillIdOptions" :key="o.id" :label="o.label" :value="o.id">
+                                        <span>{{ o.name }}</span><span class="csk-opt-id">{{ o.id }}</span>
+                                    </el-option>
+                                </el-select>
+                            </el-col>
+                        </el-row>
+                        <div v-if="!skill.id" class="csk-hint csk-hint-warn">{{ t('ui.skill.effectidempty', '沒有技能 ID：吃不到指定這個技能的裝備增傷 / 獨延 / SP 消耗（全技能的仍然有效）') }}</div>
+                        <div v-else-if="!skillIdKnown(skill.id)" class="csk-hint csk-hint-warn">{{ t('ui.skill.effectidmissing', '目前版本的技能清單沒有這個 ID，仍可計算，但可能對不到裝備效果') }}</div>
+                        <div v-if="skill.id && skillHasSpecial(skill.id)" class="csk-hint">{{ t('ui.skill.effectidspecial', '這個 ID 有內建特殊處理（例如連動箭矢、輔助技能加成），會一起套用') }}</div>
+                        <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                            <el-tooltip effect="dark" :content="t('ui.skill.classtip', '主畫面技能清單依職業顯示；不選 = 所有職業都顯示')" placement="bottom-start">
+                                <el-col class="textcenter" :span="8">{{ t('ui.skill.class', '適用職業') }} <i class="el-icon-question"></i></el-col>
+                            </el-tooltip>
+                            <el-col :span="16">
+                                <el-select v-model="skillClassList" multiple filterable collapse-tags size="small" style="width:100%;"
+                                    :placeholder="t('ui.skill.classall', '所有職業')" popper-append-to-body :popper-options="{ placement: 'auto' }">
+                                    <el-option v-for="item in classlist" :key="item.id" :label="classLabel(item)" :value="item.id"></el-option>
+                                </el-select>
+                            </el-col>
+                        </el-row>
+                        <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                            <el-col class="textcenter" :span="8">{{ t('ui.skill.level', '技能等級') }}</el-col>
+                            <el-col :span="16">
+                                <el-input-number v-model="skill.level" v-on:change="onSkillPercentChange" :min="1" :max="99" size="small" style="width:100%;"></el-input-number>
+                            </el-col>
+                        </el-row>
+                        <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                            <el-col class="textcenter" :span="8">{{ t('ui.skill.note', '備註') }}</el-col>
+                            <el-col :span="16">
+                                <el-input v-model="skill.Note" size="small" :placeholder="t('ui.skill.note', '備註')"></el-input>
+                            </el-col>
+                        </el-row>
+
+                        <!-- 傷害 -->
+                        <div class="csk-section">{{ t('ui.skill.sec.damage', '傷害') }}</div>
+                        <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                            <el-col class="textcenter" :span="8">{{ t('ui.skill.damagetype', '傷害類型') }}</el-col>
+                            <el-col :span="16">
+                                <el-select value-key="id" v-model="skill.DamageTypeIdx" v-on:change="onSkillPercentChange" size="small" style="width:100%;"
+                                    popper-append-to-body :popper-options="{ placement: 'auto' }">
+                                    <el-option v-for="item in DamageType" :key="item.id" :label="t('damagetype_' + item.id, item.label)" :value="item.id"></el-option>
+                                </el-select>
+                            </el-col>
+                        </el-row>
+                        <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                            <el-col class="textcenter" :span="8">{{ t('ui.skill.attackelement', '攻擊屬性') }}</el-col>
+                            <el-col :span="16">
+                                <el-select value-key="id" v-model="skilloption.AttackElementalIdx" v-on:change="ComputElementalPercent" size="small" style="width:100%;"
+                                    popper-append-to-body :popper-options="{ placement: 'auto' }">
+                                    <el-option v-for="item in elementtypelist" :key="item.id" :label="t('elementtype_' + item.id, item.label)" :value="item.id"></el-option>
+                                </el-select>
+                            </el-col>
+                        </el-row>
+                        <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                            <el-col class="textcenter" :span="8">{{ t('ui.panel.skillmulti', '技能倍率') }}</el-col>
+                            <el-col class="textcenter csk-value" :span="16">
+                                {{ option.SkillPercent }}<template v-if="skill.DamageTypeIdx==6"> / {{ option.SkillPercent2 }}</template> %
+                            </el-col>
+                        </el-row>
+                        <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                            <el-col :span="21">
+                                <el-input v-model="skill.formula" v-on:change="onSkillPercentChange" size="small" placeholder="Skill %"></el-input>
+                            </el-col>
+                            <el-col :span="3" class="textcenter">
+                                <el-popover placement="right-start" :title="t('ui.skill.formulakeyword', '公式關鍵字')" width="350" trigger="click">
+                                    <el-scrollbar wrap-class="DBlist-container" :native="false" :noresize="false">
+                                        <el-table :data="KeywordReplaceList" stripe :empty-text="t('ui.common.nodata', '暫無資料')" style="width: 100%">
+                                            <el-table-column prop="str1" :label="t('ui.skill.keyword', '關鍵字')" width="100"></el-table-column>
+                                            <el-table-column :label="t('ui.skill.function', '功能')" width="220">
+                                                <template slot-scope="scope">{{ t('ui.skillkeyword.' + scope.row.key, scope.row.description) }}</template>
+                                            </el-table-column>
+                                        </el-table>
+                                    </el-scrollbar>
+                                    <el-button slot="reference" circle size="mini" style="width:28px;height:28px;padding:0;">?</el-button>
+                                </el-popover>
+                            </el-col>
+                        </el-row>
+                        <template v-if="skill.DamageTypeIdx==6">
+                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                                <el-col class="textcenter" :span="8">{{ t('ui.skill.dualmagicformula', '魔法倍率公式') }}</el-col>
+                                <el-col :span="16">
+                                    <el-input v-model="skill.formula2" v-on:change="onSkillPercentChange" size="small" placeholder="Magic %"></el-input>
+                                </el-col>
+                            </el-row>
+                            <el-tooltip effect="dark" :content="t('ui.skill.dualmagicratetip', '每次普攻：物理部分一定觸發，魔法部分依這個機率觸發；期望傷害與 DPS 會乘上這個機率')" placement="bottom-start">
+                                <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                                    <el-col class="textcenter" :span="8">{{ t('ui.skill.dualmagicrate', '魔法觸發機率') }}</el-col>
+                                    <el-col :span="13">
+                                        <el-input v-model.number="skill.magicRate" v-on:change="onSkillPercentChange" size="small" placeholder="50"></el-input>
+                                    </el-col>
+                                    <el-col class="textcenter" :span="3">%</el-col>
+                                </el-row>
+                            </el-tooltip>
+                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                                <el-col class="textcenter" :span="8">{{ t('ui.skill.dualmagicelement', '魔法段屬性') }}</el-col>
+                                <el-col :span="16">
+                                    <el-select v-model="skill.magicElement" v-on:change="onSkillPercentChange" size="small" style="width:100%;" popper-append-to-body :popper-options="{ placement: 'auto' }">
+                                        <el-option :key="-1" :label="t('ui.skill.dualmagicelementfollow', '跟隨攻擊屬性')" :value="-1"></el-option>
+                                        <el-option v-for="item in elementtypelist" :key="item.id" :label="t('elementtype_' + item.id, item.label)" :value="item.id"></el-option>
+                                    </el-select>
+                                </el-col>
+                            </el-row>
+                        </template>
+                        <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                            <el-tooltip effect="dark" :content="t('ui.skill.hitnumbertooltip2', '傷害次數，負數時為分段傷害不會增加總傷害；可以填公式，例如 WPT(TwoHandedSword)?2:1')" placement="bottom-start">
+                                <el-col class="textcenter" :span="8">{{ t('ui.skill.hitnumber', '傷害次數') }} <i class="el-icon-question"></i></el-col>
+                            </el-tooltip>
+                            <el-col :span="11">
+                                <el-input v-model.number="skill.hitnumber" v-on:change="onSkillPercentChange" size="small" :placeholder="t('ui.skill.hitnumber', '傷害次數')"></el-input>
+                            </el-col>
+                            <el-col class="textcenter csk-value" :span="5">= {{ skillHitNow(skill) }}</el-col>
+                        </el-row>
+
+                        <!-- 判定：否 / 是 / 依武器 / 公式 -->
+                        <div class="csk-section">{{ t('ui.skill.sec.flags', '判定') }}</div>
+                        <div v-for="f in skillFlagDefs" :key="f.key" class="csk-flag">
+                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                                <el-tooltip effect="dark" :disabled="!f.tip" :content="f.tip || ''" placement="bottom-start">
+                                    <el-col class="textcenter" :span="8">{{ f.label }}</el-col>
+                                </el-tooltip>
+                                <el-col :span="16">
+                                    <el-radio-group :value="skillFlagMode(f.key)" v-on:input="m => setSkillFlagMode(f.key, m)" size="mini">
+                                        <el-radio-button label="no">{{ t('ui.common.no', '否') }}</el-radio-button>
+                                        <el-radio-button label="yes">{{ t('ui.common.yes', '是') }}</el-radio-button>
+                                        <el-radio-button v-if="f.key=='ranged'" label="weapon">{{ t('ui.skill.flag.weapon', '依武器') }}</el-radio-button>
+                                        <el-radio-button label="formula">{{ t('ui.skill.flag.formula', '公式') }}</el-radio-button>
+                                    </el-radio-group>
+                                    <span class="csk-now" :class="{ on: skill[f.key] }">{{ skill[f.key] ? '✓' : '✗' }}</span>
+                                </el-col>
+                            </el-row>
+                            <el-row v-if="skillFlagMode(f.key)=='formula'" class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                                <el-col :span="8"></el-col>
+                                <el-col :span="16">
+                                    <el-input :value="skill[f.key + 'Formula']" v-on:input="v => setSkillFlagFormula(f.key, v)" size="small"
+                                        :placeholder="t('ui.skill.flag.formulaph', '例：WPT(Spears)')"></el-input>
+                                </el-col>
+                            </el-row>
+                            <el-row v-if="f.key=='ranged' && skillFlagMode('ranged')=='weapon'" class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                                <el-col :span="8"></el-col>
+                                <el-col :span="16">
+                                    <el-select :value="skill.rangedByWeaponType || []" v-on:input="v => { $set(skill, 'rangedByWeaponType', v); onOption(); }"
+                                        multiple filterable collapse-tags size="small" style="width:100%;" :placeholder="t('ui.skill.flag.weaponph', '這些武器時為遠傷')"
+                                        popper-append-to-body :popper-options="{ placement: 'auto' }">
+                                        <el-option v-for="item in weapontypelist" :key="item.id" :label="t(item.id, item.label)" :value="item.id"></el-option>
+                                    </el-select>
                                 </el-col>
                             </el-row>
                         </div>
-                        <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle" justify="end">
-                            <el-col v-if="skill.name!=''" class="textcenter">
-                                <el-button v-on:click="onSaveSkill" type="success" size="small">
-                                    {{ t('ui.skill.savecustom', '儲存自訂技能') }} &gt;&gt;&gt;
-                                </el-button>
-                            </el-col>
-                            <el-col v-if="skill.name==''" class="textcenter">
-                                <el-button v-on:click="onSaveSkill" type="danger" disabled size="small">
-                                    {{ t('ui.skill.setnamefirst', '儲存前設定技能名') }}
-                                </el-button>
+                        <el-row v-for="f in skillSwitchDefs" :key="f.key" class="optionbox" :gutter="4" type="flex" align="middle">
+                            <el-tooltip effect="dark" :disabled="!f.tip" :content="f.tip || ''" placement="bottom-start">
+                                <el-col class="textcenter" :span="12"><span>{{ f.label }}</span></el-col>
+                            </el-tooltip>
+                            <el-col class="textcenter" :span="12">
+                                <el-switch v-model="skill[f.key]" active-color="#13ce66" inactive-color="#8a9799" v-on:change="onOption"></el-switch>
                             </el-col>
                         </el-row>
-                        <el-scrollbar wrap-class="SkillList-container" :native="false" :noresize="false">
-                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
-                                <el-col class="textcenter" :span="4">
-                                    {{ t('ui.skill.name', '技能名') }}
-                                </el-col>
-                                <el-col class="textcenter" :span="20">
-                                    <div>
-                                        <el-input v-model="skill.name" :placeholder="t('ui.skill.name', '技能名')">
-                                        </el-input>
-                                    </div>
-                                </el-col>
-                            </el-row>
-                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
-                                <el-col class="textcenter" :span="12">{{ t('ui.panel.skillmulti', '技能倍率') }}</el-col>
-                                <el-col class="textcenter" :span="8">
-                                    {{option.SkillPercent}}<template v-if="skill.DamageTypeIdx==6"> / {{option.SkillPercent2}}</template>
-                                </el-col>
-                                <el-col class="textcenter" :span="4">%</el-col>
-                            </el-row>
-                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex"
-                                align="middle">
-                                <el-col :span="20">
-                                    <el-input v-model="skill.formula" v-on:change="onSkillPercentChange"
-                                        placeholder="Skill %">
-                                    </el-input>
-                                </el-col>
-                                <el-col :span="2">
-                                    <el-popover placement="right-start" :title="t('ui.skill.formulakeyword', '公式關鍵字')" width="350"
-                                        trigger="click">
-                                        <el-scrollbar wrap-class="DBlist-container" :native="false"
-                                            :noresize="false">
-                                            <el-table :data="KeywordReplaceList" stripe :empty-text="t('ui.common.nodata', '暫無資料')" style="width: 100%">
-                                                <el-table-column prop="str1" :label="t('ui.skill.keyword', '關鍵字')" width="100">
-                                                </el-table-column>
-                                                <el-table-column :label="t('ui.skill.function', '功能')" width="220">
-                                                    <template slot-scope="scope">
-                                                        {{ t('ui.skillkeyword.' + scope.row.key, scope.row.description) }}
-                                                    </template>
-                                                </el-table-column>
-                                            </el-table>
-                                        </el-scrollbar>
-                                        <el-button slot="reference" circle size="mini" style="width:28px;height:28px;padding:0;">?</el-button>
-                                    </el-popover>
-                                </el-col>
-                            </el-row>
-                            <template v-if="skill.DamageTypeIdx==6">
-                                <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
-                                    <el-col class="textcenter" :span="12">{{ t('ui.skill.dualmagicformula', '魔法倍率公式') }}</el-col>
-                                    <el-col :span="12">
-                                        <el-input v-model="skill.formula2" v-on:change="onSkillPercentChange" placeholder="Magic %"></el-input>
-                                    </el-col>
-                                </el-row>
-                                <el-tooltip effect="dark" :content="t('ui.skill.dualmagicratetip', '每次普攻：物理部分一定觸發，魔法部分依這個機率觸發；期望傷害與 DPS 會乘上這個機率')" placement="bottom-start">
-                                    <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
-                                        <el-col class="textcenter" :span="12">{{ t('ui.skill.dualmagicrate', '魔法觸發機率') }}</el-col>
-                                        <el-col :span="9">
-                                            <el-input v-model.number="skill.magicRate" v-on:change="onSkillPercentChange" placeholder="50"></el-input>
-                                        </el-col>
-                                        <el-col class="textcenter" :span="3">%</el-col>
-                                    </el-row>
-                                </el-tooltip>
-                                <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
-                                    <el-col class="textcenter" :span="12">{{ t('ui.skill.dualmagicelement', '魔法段屬性') }}</el-col>
-                                    <el-col :span="12">
-                                        <el-select v-model="skill.magicElement" v-on:change="onSkillPercentChange" popper-append-to-body :popper-options="{ placement: 'auto' }">
-                                            <el-option :key="-1" :label="t('ui.skill.dualmagicelementfollow', '跟隨攻擊屬性')" :value="-1"></el-option>
-                                            <el-option v-for="item in elementtypelist" :key="item.id" :label="t('elementtype_' + item.id, item.label)" :value="item.id"></el-option>
-                                        </el-select>
-                                    </el-col>
-                                </el-row>
-                            </template>
-                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex"
-                                align="middle">
-                                <el-col class="textcenter" :span="12">{{ t('ui.skill.level', '技能等級') }}</el-col>
-                                <el-col class="textcenter" :span="12">
-                                    <el-input v-model.number="skill.level"
-                                        v-on:change="onSkillPercentChange" :placeholder="t('ui.skill.level', '技能等級')">
-                                    </el-input>
-                                </el-col>
-                            </el-row>
-                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex"
-                                align="middle">
-                                <el-tooltip class="item" effect="dark" :content="t('ui.skill.hitnumbertooltip', '傷害次數, 負數時為分段傷害不會增加總傷害')"
-                                    placement="bottom-start">
-                                    <el-col class="textcenter" :span="12">{{ t('ui.skill.hitnumber', '傷害次數') }}</el-col>
-                                </el-tooltip>
-                                <el-col class="textcenter" :span="12">
-                                    <el-input v-model.number="skill.hitnumber"
-                                        v-on:change="onSkillPercentChange" :placeholder="t('ui.skill.hitnumber', '傷害次數')">
-                                    </el-input>
-                                </el-col>
-                            </el-row>
-                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex"
-                                align="middle">
-                                <el-col class="textcenter" :span="12">{{ t('ui.skill.fixedcast', '固定詠唱') }}</el-col>
-                                <el-col :span="12">
-                                    <el-input v-model="skill.FCT" v-on:input="onOption" :placeholder="t('ui.skill.time', '時間')">
-                                    </el-input>
-                                </el-col>
-                            </el-row>
-                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex"
-                                align="middle">
-                                <el-col class="textcenter" :span="12">{{ t('ui.skill.variablecast', '變動詠唱') }}</el-col>
-                                <el-col :span="12">
-                                    <el-input v-model="skill.VCT" v-on:input="onOption" :placeholder="t('ui.skill.time', '時間')">
-                                    </el-input>
-                                </el-col>
-                            </el-row>
-                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex"
-                                align="middle">
-                                <el-col class="textcenter" :span="12">{{ t('ui.skill.independentdelay', '獨立延遲') }}</el-col>
-                                <el-col :span="12">
-                                    <el-input v-model="skill.CD" v-on:input="onOption" :placeholder="t('ui.skill.time', '時間')">
-                                    </el-input>
-                                </el-col>
-                            </el-row>
-                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex"
-                                align="middle">
-                                <el-col class="textcenter" :span="12">{{ t('ui.skill.globaldelay', '共通延遲') }}</el-col>
-                                <el-col :span="12">
-                                    <el-input v-model="skill.GCD" v-on:input="onOption" :placeholder="t('ui.skill.time', '時間')">
-                                    </el-input>
-                                </el-col>
-                            </el-row>
-                            <el-row class="optionbox" :gutter="4" type="flex" align="middle" justify="end">
-                                <el-col class="textcenter" :span="12">
-                                    <span>{{ t('ui.skill.ranged', '技能遠傷') }}</span>
-                                </el-col>
-                                <el-col class="textcenter" :span="12">
-                                    <el-switch v-model="skill.ranged" active-color="#13ce66"
-                                        v-on:change="onSkillPercentChange" inactive-color="#8a9799">
-                                    </el-switch>
-                                </el-col>
-                            </el-row>
-                            <el-row class="optionbox" :gutter="4" type="flex" align="middle" justify="end">
-                                <el-col class="textcenter" :span="12">
-                                    <span>{{ t('ui.skill.critical', '技能暴擊') }}</span>
-                                </el-col>
-                                <el-col class="textcenter" :span="12">
-                                    <el-switch v-model="skill.critical" active-color="#13ce66"
-                                        v-on:change="onSkillPercentChange" inactive-color="#8a9799">
-                                    </el-switch>
-                                </el-col>
-                            </el-row>
-                            <el-row class="optionbox" :gutter="4" type="flex" align="middle" justify="end">
-                                <el-col class="textcenter" :span="12">
-                                    <span>{{ t('ui.skill.halfcri', '一半暴率') }}</span>
-                                </el-col>
-                                <el-col class="textcenter" :span="12">
-                                    <el-switch v-model="skill.halfcri" active-color="#13ce66"
-                                        v-on:change="onOption" inactive-color="#8a9799">
-                                    </el-switch>
-                                </el-col>
-                            </el-row>
-                            <el-row class="optionbox" :gutter="4" type="flex" align="middle" justify="end">
-                                <el-col class="textcenter" :span="12">
-                                    <span>{{ t('ui.skill.cannon', '使用加農砲彈') }}</span>
-                                </el-col>
-                                <el-col class="textcenter" :span="12">
-                                    <el-switch v-model="skill.cannon" active-color="#13ce66" v-on:change="onOption"
-                                        inactive-color="#8a9799">
-                                    </el-switch>
-                                </el-col>
-                            </el-row>
-                            <el-row class="optionbox" :gutter="4" type="flex" align="middle" justify="end">
-                                <el-col class="textcenter" :span="12">
-                                    <span>{{ t('ui.skill.cart', '使用手推車') }}</span>
-                                </el-col>
-                                <el-col class="textcenter" :span="12">
-                                    <el-switch v-model="skill.cart" active-color="#13ce66" v-on:change="onOption"
-                                        inactive-color="#8a9799">
-                                    </el-switch>
-                                </el-col>
-                            </el-row>
-                            <el-tooltip class="item" effect="dark" :content="t('ui.skill.halfignoredeftooltip', '將乘算DEF(後DEF)改為減算DEF')"
-                                placement="bottom-start">
-                                <el-row class="optionbox" :gutter="4" type="flex" align="middle" justify="end">
-                                    <el-col class="textcenter" :span="12">
-                                        <span>{{ t('ui.skill.halfignoredef', '半無視DEF') }}</span>
-                                    </el-col>
-                                    <el-col class="textcenter" :span="12">
-                                        <el-switch v-model="skill.transWeaponDEF" active-color="#13ce66"
-                                            v-on:change="onOption" inactive-color="#8a9799">
-                                        </el-switch>
-                                    </el-col>
-                                </el-row>
+
+                        <!-- 詠唱與延遲 -->
+                        <div class="csk-section">{{ t('ui.skill.sec.time', '詠唱與延遲') }}</div>
+                        <el-row v-if="skillDelayData[skill.id]" class="optionbox" :gutter="4" type="flex" align="middle">
+                            <el-tooltip effect="dark" :content="t('ui.skill.officialdelaytip', '依技能等級自動套用官方詠唱與延遲；要自己填數值請關掉')" placement="bottom-start">
+                                <el-col class="textcenter" :span="12"><span>{{ t('ui.skill.officialdelay', '使用官方詠唱 / 延遲') }}</span></el-col>
                             </el-tooltip>
-                            <el-tooltip class="item" effect="dark" :content="t('ui.skill.ignorerestooltip', 'RES，最高為50%')"
-                                placement="bottom-start">
-                                <el-row class="optionbox" :gutter="4" type="flex" align="middle" justify="end">
-                                    <el-col class="textcenter" :span="12">
-                                        <span>{{ t('ui.skill.ignoreres', '無視RES') }}</span>
-                                    </el-col>
-                                    <el-col class="textcenter" :span="12">
-                                        <el-switch v-model="skill.ignoreRES" active-color="#13ce66"
-                                            v-on:change="onOption" inactive-color="#8a9799">
-                                        </el-switch>
-                                    </el-col>
-                                </el-row>
-                            </el-tooltip>
-                            <el-row class="optionbox" :gutter="4" type="flex" align="middle" justify="end">
-                                <el-col class="textcenter" :span="12">
-                                    <span>{{ t('ui.skill.laterranged', '後計算技能遠傷') }}</span>
-                                </el-col>
-                                <el-col class="textcenter" :span="12">
-                                    <el-switch v-model="skill.laterranged" active-color="#13ce66" v-on:change="onOption"
-                                        inactive-color="#8a9799">
-                                    </el-switch>
-                                </el-col>
-                            </el-row>
-                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
-                                <el-col class="textcenter" :span="12">
-                                    <span>{{ t('ui.skill.damagetype', '傷害類型') }}</span>
-                                </el-col>
-                                <el-col :span="12">
-                                    <div class="textcenter">
-                                        <el-select value-key="id" v-model="skill.DamageTypeIdx"
-                                            v-on:change="onSkillPercentChange" :placeholder="t('ui.skill.damagetype', '傷害類型')"
-                                            popper-append-to-body
-                                            :popper-options="{ placement: 'auto' }">
-                                            <el-option v-for="item in DamageType" :key="item.id" :label="t('damagetype_' + item.id, item.label)"
-                                                :value="item.id">
-                                            </el-option>
-                                        </el-select>
+                            <el-col class="textcenter" :span="12">
+                                <el-switch :value="skill.useOfficialDelay !== false" v-on:change="onToggleOfficialDelay" active-color="#13ce66" inactive-color="#8a9799"></el-switch>
+                            </el-col>
+                        </el-row>
+                        <el-row v-for="f in skillTimeDefs" :key="f.key" class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                            <el-col class="textcenter" :span="8">{{ f.label }}</el-col>
+                            <el-col :span="13">
+                                <el-input v-model="skill[f.key]" v-on:input="onOption" size="small" :placeholder="t('ui.skill.time', '時間')"
+                                    :disabled="!!skillDelayData[skill.id] && skill.useOfficialDelay !== false"></el-input>
+                            </el-col>
+                            <el-col class="textcenter" :span="3">s</el-col>
+                        </el-row>
+
+                        <!-- 進階：特殊加值 -->
+                        <div class="csk-section csk-section-toggle" v-on:click="skillAdvancedOpen = !skillAdvancedOpen">
+                            <i :class="skillAdvancedOpen ? 'el-icon-arrow-down' : 'el-icon-arrow-right'"></i>
+                            {{ t('ui.skill.sec.advanced', '進階（特殊加值）') }}
+                        </div>
+                        <div v-show="skillAdvancedOpen">
+                            <div class="csk-hint">{{ t('ui.skill.specialtip', '技能本身附帶的特殊 ATK / MATK 加值，一般不用填') }}</div>
+                            <el-row class="csk-special-grid" :gutter="4">
+                                <el-col v-for="k in skillSpecialKeys" :key="k" :span="12">
+                                    <div class="csk-special">
+                                        <span>{{ k }}</span>
+                                        <el-input v-model.number="skill[k]" v-on:change="onOption" size="mini"></el-input>
                                     </div>
                                 </el-col>
                             </el-row>
-                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
-                                <el-col class="textcenter" :span="12">
-                                    <span>{{ t('ui.skill.attackelement', '攻擊屬性') }}</span>
-                                </el-col>
-                                <el-col :span="12">
-                                    <div class="textcenter">
-                                        <el-select value-key="id" v-model="skilloption.AttackElementalIdx"
-                                            v-on:change="ComputElementalPercent" :placeholder="t('ui.skill.attackelement', '攻擊屬性')"
-                                            popper-append-to-body
-                                            :popper-options="{ placement: 'auto' }">
-                                            <el-option v-for="item in elementtypelist" :key="item.id"
-                                                :label="t('elementtype_' + item.id, item.label)" :value="item.id">
-                                            </el-option>
-                                        </el-select>
-                                    </div>
-                                </el-col>
-                            </el-row>
-                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
-                                <el-col class="textcenter" :span="4">
-                                    {{ t('ui.skill.note', '備註') }}
-                                </el-col>
-                                <el-col class="textcenter" :span="20">
-                                    <div>
-                                        <el-input v-model="skill.Note" :placeholder="t('ui.skill.note', '備註')">
-                                        </el-input>
-                                    </div>
-                                </el-col>
-                            </el-row>
-                        </el-scrollbar>
-                    </div>
+                        </div>
+                    </el-scrollbar>
                 </el-col>
-                <el-col :span="16">
-                    <el-row type="flex" class="titlebox textcenter" align="middle" justify="space-around"
-                        style="height:40px;" :span="16">
-                        <span class="textcenter">{{ t('ui.skill.savedlist', '已儲存清單') }}</span>
-                    </el-row>
-                    <div style="padding: 0px 5px;">
-                        <el-tabs v-model="SkillListTabPage" type="border-card" stretch="true">
-                            <el-tab-pane :label="t('ui.skill.tab.default', '技能清單')" name="Default">
-                                <el-scrollbar wrap-class="SkillList-container" :native="false" :noresize="false">
-                                    <div v-for="(item, index) in DefaultDB_Skill" v-bind:key="item.id">
-                                        <div style="padding: 2px 5px;">
-                                            <el-row class="optionbox effectline" :gutter="4" type="flex" align="middle">
-                                                <el-col class="textcenter" :span="6">
-                                                    <el-row class="skillline skillnametext" type="flex" align="middle">
-                                                        <span class="">{{ getSkillName(item.skill.id) }}</span>
-                                                    </el-row>
-                                                    <el-row class="skillline" type="flex" align="middle"
-                                                        style="font-weight: bold;">
-                                                        <span class="">Lv {{ item.skill.level }}</span>
-                                                    </el-row>
-                                                </el-col>
-                                                <el-col :class="index%2==0?'bg-purple-light':'bg-purple'" :span="14">
-                                                    <el-row class="skillline" :gutter="4" type="flex" align="middle">
-                                                        <el-col style="text-align: left; padding-left: 10px">
-                                                            <span>{{ item.skill.formula }}</span>
-                                                        </el-col>
-                                                    </el-row>
-                                                    <el-row class="skillline" align="middle">
-                                                        <el-col :span="4">{{ skillHitNow(item.skill) }} HIT</el-col>
-                                                        <el-col v-if="skillRangedNow(item.skill)" class="skilltag" :span="3">{{ t('ui.skill.tag.ranged', '遠傷') }}
-                                                        </el-col>
-                                                        <el-col v-if="item.skill.critical" class="skilltag" :span="3">{{ t('ui.skill.tag.critical', '暴擊') }}
-                                                        </el-col>
-                                                        <el-col v-if="item.skill.halfcri" class="skilltag" :span="3">{{ t('ui.skill.halfcri', '一半暴率') }}
-                                                        </el-col>
-                                                        <el-col v-if="item.skill.cannon" class="skilltag" :span="3">{{ t('ui.skill.tag.cannon', '砲彈') }}
-                                                        </el-col>
-                                                        <el-col v-if="item.skill.cart" class="skilltag" :span="3">{{ t('ui.skill.tag.cart', '手推車') }}
-                                                        </el-col>
-                                                        <el-col v-if="item.skill.transWeaponDEF" class="skilltag"
-                                                            :span="5">{{ t('ui.skill.halfignoredef', '半無視DEF') }}</el-col>
-                                                        <el-col v-if="item.skill.ignoreRES" class="skilltag"
-                                                            :span="5">{{ t('ui.skill.ignoreres', '無視RES') }}</el-col>
-                                                        <el-col v-if="item.skill.laterranged" class="skilltag"
-                                                            :span="5">{{ t('ui.skill.laterranged', '後計算技能遠傷') }}</el-col>
-                                                    </el-row>
-                                                    <el-row class="skillline" align="middle">
-                                                        <el-col class="statussavebox" :span="4">{{ t('ui.skill.tag.fct', '固詠') }} {{ item.skill.FCT }}s
-                                                        </el-col>
-                                                        <el-col class="statussavebox" :span="4">{{ t('ui.skill.tag.vct', '變詠') }} {{ item.skill.VCT }}s
-                                                        </el-col>
-                                                        <el-col class="statussavebox" :span="4">{{ t('ui.skill.tag.cd', '獨延') }} {{ item.skill.CD }}s
-                                                        </el-col>
-                                                        <el-col class="statussavebox" :span="4">{{ t('ui.skill.tag.gcd', '共延') }} {{ item.skill.GCD }}s
-                                                        </el-col>
-                                                    </el-row>
-                                                    <el-row v-if="item.skill.Note!=''" class="skillline" align="middle">
-                                                        <el-col
-                                                            style="text-align: left; padding-left: 10px; color:crimson;">
-                                                            <span>{{ t('ui.skill.note', '備註') }}: {{ item.skill.Note }}</span>
-                                                        </el-col>
-                                                    </el-row>
-                                                </el-col>
-                                                <el-col :span="3">
-                                                    <el-button v-on:click="onLoadSkillDefault(index)"
-                                                        icon="el-icon-check" type="success" type="primary" size="small">
-                                                        {{ t('ui.common.load', '載入') }}
-                                                    </el-button>
-                                                </el-col>
-                                            </el-row>
-                                        </div>
-                                    </div>
-                                </el-scrollbar>
-                            </el-tab-pane>
-                            <el-tab-pane :label="t('ui.skill.tab.custom', '自訂')" name="Custom">
-                                <el-scrollbar wrap-class="SkillList-container" :native="false" :noresize="false">
-                                    <div v-for="(item, index) in StoreDB_Skill" v-bind:key="item.uuid">
-                                        <div style="padding: 2px 5px;">
-                                            <el-row class="optionbox effectline" :gutter="4" type="flex" align="middle">
-                                                <el-col class="textcenter" :span="6">
-                                                    <el-row class="skillline skillnametext" type="flex" align="middle">
-                                                        <span class="">{{ getSkillName(item.skill.id) }}</span>
-                                                    </el-row>
-                                                    <el-row class="skillline" type="flex" align="middle"
-                                                        style="font-weight: bold;">
-                                                        <span class="">Lv {{ item.skill.level }}</span>
-                                                    </el-row>
-                                                </el-col>
-                                                <el-col :class="index%2==0?'bg-purple-light':'bg-purple'" :span="12">
-                                                    <el-row class="skillline" :gutter="4" type="flex" align="middle">
-                                                        <el-col style="text-align: left;">
-                                                            <span>{{ item.skill.formula }}</span>
-                                                        </el-col>
-                                                    </el-row>
-                                                    <el-row class="skillline" align="middle">
-                                                        <el-col :span="4">{{ skillHitNow(item.skill) }} HIT</el-col>
-                                                        <el-col v-if="skillRangedNow(item.skill)" class="skilltag skillline"
-                                                            :span="3">{{ t('ui.skill.tag.ranged', '遠傷') }}</el-col>
-                                                        <el-col v-if="item.skill.critical" class="skilltag skillline"
-                                                            :span="3">{{ t('ui.skill.tag.critical', '暴擊') }}</el-col>
-                                                        <el-col v-if="item.skill.halfcri" class="skilltag skillline"
-                                                            :span="3">{{ t('ui.skill.halfcri', '一半暴率') }}</el-col>
-                                                        <el-col v-if="item.skill.cannon" class="skilltag skillline"
-                                                            :span="3">{{ t('ui.skill.tag.cannon', '砲彈') }}</el-col>
-                                                        <el-col v-if="item.skill.cart" class="skilltag skillline"
-                                                            :span="3">{{ t('ui.skill.tag.cart', '手推車') }}</el-col>
-                                                        <el-col v-if="item.skill.transWeaponDEF"
-                                                            class="skilltag skillline" :span="5">{{ t('ui.skill.halfignoredef', '半無視DEF') }}</el-col>
-                                                        <el-col v-if="item.skill.ignoreRES"
-                                                            class="skilltag skillline" :span="5">{{ t('ui.skill.ignoreres', '無視RES') }}</el-col>
-                                                        <el-col v-if="item.skill.laterranged" class="skilltag skillline"
-                                                            :span="5">{{ t('ui.skill.laterranged', '後計算技能遠傷') }}</el-col>
-                                                    </el-row>
-                                                    <el-row class="skillline" align="middle">
-                                                        <el-col :span="4">{{ t('ui.skill.tag.fct', '固詠') }} {{ item.skill.FCT }}s</el-col>
-                                                        <el-col :span="4">{{ t('ui.skill.tag.vct', '變詠') }} {{ item.skill.VCT }}s</el-col>
-                                                        <el-col :span="4">{{ t('ui.skill.tag.cd', '獨延') }} {{ item.skill.CD }}s</el-col>
-                                                        <el-col :span="4">{{ t('ui.skill.tag.gcd', '共延') }} {{ item.skill.GCD }}s</el-col>
-                                                    </el-row>
-                                                    <el-row v-if="item.skill.Note!=''" class="skillline" align="middle">
-                                                        <el-col
-                                                            style="text-align: left; padding-left: 10px; color:crimson;">
-                                                            <span>{{ t('ui.skill.note', '備註') }}: {{ item.skill.Note }}</span>
-                                                        </el-col>
-                                                    </el-row>
-                                                </el-col>
-                                                <el-col :span="2">
-                                                    <el-button v-on:click="onRemoveSkillSave(index)"
-                                                        icon="el-icon-delete" type="danger" size="mini">
-                                                    </el-button>
-                                                </el-col>
-                                                <el-col :span="3">
-                                                    <el-button v-on:click="onLoadSkillSave(index)" icon="el-icon-check"
-                                                        type="success" type="primary" size="small">
-                                                        {{ t('ui.common.load', '載入') }}
-                                                    </el-button>
-                                                </el-col>
-                                            </el-row>
-                                        </div>
-                                    </div>
-                                </el-scrollbar>
-                            </el-tab-pane>
-                        </el-tabs>
+                <!-- 右：內建 / 自訂清單 -->
+                <el-col :span="14">
+                    <div class="csk-listbar">
+                        <el-input v-model="skillDBSearch" size="small" clearable prefix-icon="el-icon-search"
+                            :placeholder="t('ui.skill.search', '搜尋技能名稱或 ID')" style="flex:1;"></el-input>
+                        <el-radio-group v-model="skillDBClassFilter" size="small">
+                            <el-radio-button label="current">{{ t('ui.skill.filter.currentclass', '目前職業') }}</el-radio-button>
+                            <el-radio-button label="all">{{ t('ui.skill.filter.all', '全部') }}</el-radio-button>
+                        </el-radio-group>
                     </div>
+                    <el-tabs v-model="SkillListTabPage" type="border-card" stretch="true">
+                        <el-tab-pane :label="t('ui.skill.tab.default', '技能清單') + ' (' + skillDBDefaultFiltered.length + ')'" name="Default">
+                            <div class="SkillList-container" style="overflow-y:auto; width:100%;">
+                                <div v-for="row in skillDBDefaultFiltered" :key="row.item.skill.id" class="csk-item"
+                                    :class="{ active: !isCustomSkill(skill) && skill.id === row.item.skill.id }">
+                                    <div class="csk-item-main">
+                                        <div class="csk-item-title">
+                                            <span class="skillnametext">{{ getSkillName(row.item.skill.id) }}</span>
+                                            <span class="csk-item-lv">Lv {{ row.item.skill.level }}</span>
+                                            <span class="csk-opt-id">{{ row.item.skill.id }}</span>
+                                        </div>
+                                        <div class="csk-item-formula">{{ row.item.skill.formula }}</div>
+                                        <div class="csk-item-tags">
+                                            <span>{{ skillHitNow(row.item.skill) }} HIT</span>
+                                            <span v-for="tag in skillTagList(row.item.skill)" :key="tag" class="skilltag">{{ tag }}</span>
+                                            <span class="statussavebox">{{ t('ui.skill.tag.fct', '固詠') }} {{ row.item.skill.FCT }}s</span>
+                                            <span class="statussavebox">{{ t('ui.skill.tag.vct', '變詠') }} {{ row.item.skill.VCT }}s</span>
+                                            <span class="statussavebox">{{ t('ui.skill.tag.cd', '獨延') }} {{ row.item.skill.CD }}s</span>
+                                            <span class="statussavebox">{{ t('ui.skill.tag.gcd', '共延') }} {{ row.item.skill.GCD }}s</span>
+                                        </div>
+                                        <div v-if="row.item.skill.Note" class="csk-item-note">{{ t('ui.skill.note', '備註') }}: {{ row.item.skill.Note }}</div>
+                                    </div>
+                                    <div class="csk-item-actions">
+                                        <el-button v-on:click="onLoadSkillDefault(row.index)" icon="el-icon-check" type="primary" size="mini">
+                                            {{ t('ui.common.load', '載入') }}
+                                        </el-button>
+                                        <el-tooltip effect="dark" :content="t('ui.skill.copytocustomtip', '複製成自訂技能，之後可以改等級、公式、延遲')" placement="left">
+                                            <el-button v-on:click="onCopySkillToCustom(row.item.skill)" icon="el-icon-document-copy" size="mini">★</el-button>
+                                        </el-tooltip>
+                                    </div>
+                                </div>
+                                <div v-if="!skillDBDefaultFiltered.length" class="csk-empty">{{ t('ui.common.nodata', '暫無資料') }}</div>
+                            </div>
+                        </el-tab-pane>
+                        <el-tab-pane :label="'★ ' + t('ui.skill.tab.custom', '自訂') + ' (' + skillDBCustomFiltered.length + ')'" name="Custom">
+                            <div class="SkillList-container" style="overflow-y:auto; width:100%;">
+                                <div v-for="row in skillDBCustomFiltered" :key="row.item.uuid" class="csk-item"
+                                    :class="{ active: isCustomSkill(skill) && skill.customUuid === row.item.uuid }">
+                                    <div class="csk-item-main">
+                                        <div class="csk-item-title">
+                                            <span class="csk-star">★</span>
+                                            <span class="skillnametext">{{ getSkillDisplayName(row.item.skill) }}</span>
+                                            <span class="csk-item-lv">Lv {{ row.item.skill.level }}</span>
+                                            <span class="csk-opt-id">{{ row.item.skill.id || t('ui.skill.effectidunset', '未指定 ID') }}</span>
+                                        </div>
+                                        <div class="csk-item-formula">{{ row.item.skill.formula }}</div>
+                                        <div class="csk-item-tags">
+                                            <span>{{ skillHitNow(row.item.skill) }} HIT</span>
+                                            <span v-for="tag in skillTagList(row.item.skill)" :key="tag" class="skilltag">{{ tag }}</span>
+                                            <span class="statussavebox">{{ t('ui.skill.tag.fct', '固詠') }} {{ row.item.skill.FCT }}s</span>
+                                            <span class="statussavebox">{{ t('ui.skill.tag.vct', '變詠') }} {{ row.item.skill.VCT }}s</span>
+                                            <span class="statussavebox">{{ t('ui.skill.tag.cd', '獨延') }} {{ row.item.skill.CD }}s</span>
+                                            <span class="statussavebox">{{ t('ui.skill.tag.gcd', '共延') }} {{ row.item.skill.GCD }}s</span>
+                                        </div>
+                                        <div v-if="row.item.skill.Note" class="csk-item-note">{{ t('ui.skill.note', '備註') }}: {{ row.item.skill.Note }}</div>
+                                    </div>
+                                    <div class="csk-item-actions">
+                                        <el-button v-on:click="onLoadSkillSave(row.index)" icon="el-icon-check" type="primary" size="mini">
+                                            {{ t('ui.common.load', '載入') }}
+                                        </el-button>
+                                        <el-button v-on:click="onConfirmRemoveSkillSave(row.index)" icon="el-icon-delete" type="danger" size="mini"></el-button>
+                                    </div>
+                                </div>
+                                <div v-if="!skillDBCustomFiltered.length" class="csk-empty">{{ t('ui.skill.customempty', '還沒有自訂技能：在技能清單按 ★ 複製一個，或在主畫面改好等級後按 ★ 存起來') }}</div>
+                            </div>
+                        </el-tab-pane>
+                    </el-tabs>
                 </el-col>
             </el-row>
         </el-dialog>
@@ -4338,24 +4219,31 @@
                         <el-row>
                             <div class="boxborder OptionBlock">
                                 <el-row v-if="JobMapedSkillId!=''" class="statusbox bg-purple-light":gutter="4" type="flex" align="middle">
-                                    <el-col :span="12" class="textcenter"><span>{{ t('ui.skill.name', '技能名') }}</span>
+                                    <el-col :span="9" class="textcenter"><span>{{ t('ui.skill.name', '技能名') }}</span>
                                     </el-col>
                                     <el-col :span="12">
                                         <div class="grid-content">
-                                            <el-select v-model="JobMapedSkillId" v-on:change="onLoadJobMapSkill()"
+                                            <el-select v-model="JobMapedSkillId" v-on:change="onLoadJobMapSkill()" filterable
                                                 placeholder="" no-data-text="no skill">
-                                                <el-option v-for="item in StoreDB_JobMapedSkill" :key="item.skill.id"
-                                                    :label="getSkillName(item.skill.id)" :value="item.skill.id">
+                                                <el-option v-for="item in StoreDB_JobMapedSkill" :key="skillKey(item.skill)"
+                                                    :label="skillOptionLabel(item.skill)" :value="skillKey(item.skill)">
+                                                    <span :class="{ 'csk-opt-custom': isCustomSkill(item.skill) }">{{ skillOptionLabel(item.skill) }}</span>
                                                 </el-option>
                                             </el-select>
                                         </div>
+                                    </el-col>
+                                    <el-col :span="3" class="textcenter">
+                                        <el-tooltip effect="dark" :content="customSkillStored ? t('ui.skill.savechangestip', '儲存目前的修改到這個自訂技能') : t('ui.skill.quicksavetip', '把目前的技能（含改過的等級、延遲）存成自訂技能')" placement="top">
+                                            <el-button v-on:click="customSkillStored ? onSaveSkill() : onSaveSkillAsNew()" size="mini" class="csk-quicksave"
+                                                :type="customSkillDirty ? 'warning' : ''" circle>★</el-button>
+                                        </el-tooltip>
                                     </el-col>
                                 </el-row>
                                 <el-row v-else="JobMapedSkillId==''" class="statusbox bg-purple-light" :gutter="4"
                                     type="flex" align="middle">
                                     <el-col class="textcenter" :span="12">{{ t('ui.skill.name', '技能名') }}</el-col>
                                     <el-col class="textcenter" :span="12">
-                                        {{getSkillName(skill.id)}}
+                                        {{ getSkillDisplayName(skill) }}
                                     </el-col>
                                 </el-row>
                                 <el-row class="statusbox" :gutter="4" type="flex" align="middle" justify="space-around" style="color:limegreen; height: 60px; font-size: 30;">
@@ -4593,6 +4481,32 @@
                                         </div>
                                     </div>
                                 </el-collapse-transition>
+
+                                <!-- 技能加成來源：這個技能吃到的裝備 / 輔助技能增傷、獨延、SP 消耗，逐項列來源（驗證技能 ID 有沒有對到） -->
+                                <div class="csk-bonus">
+                                    <div class="csk-bonus-head" v-on:click="TogglePanel('SkillBonusPanel')">
+                                        <i :class="UIPanel['SkillBonusPanel'] ? 'el-icon-arrow-down' : 'el-icon-arrow-right'"></i>
+                                        <span>{{ t('ui.skill.bonus.title', '技能加成來源') }}</span>
+                                        <span class="csk-opt-id">{{ skill.id || t('ui.skill.effectidunset', '未指定 ID') }}</span>
+                                        <span class="csk-bonus-sum">
+                                            <span>{{ t('SkillDamagePercent', '技能增傷') }} {{ option.EquipSkillAddDamage }}%</span>
+                                            <span v-if="attritube['CD']">{{ t('CDTime', '技能獨延') }} {{ attritube['CD'] }}s</span>
+                                            <span v-if="attritube['SkillSPCost']">SP {{ attritube['SkillSPCost'] > 0 ? '+' : '' }}{{ attritube['SkillSPCost'] }}</span>
+                                        </span>
+                                    </div>
+                                    <div v-show="UIPanel['SkillBonusPanel']" class="csk-bonus-body">
+                                        <template v-for="grp in skillBonusSources">
+                                            <div :key="grp.key + '-h'" class="csk-bonus-group">{{ grp.label }}</div>
+                                            <div v-for="row in grp.rows" :key="grp.key + '-' + row.key" class="csk-bonus-row">
+                                                <span class="csk-bonus-src">{{ row.source }}</span>
+                                                <span class="csk-bonus-target">{{ row.target }}</span>
+                                                <span class="csk-bonus-val">{{ row.value > 0 ? '+' : '' }}{{ row.value }}{{ grp.unit }}</span>
+                                            </div>
+                                            <div v-if="!grp.rows.length" :key="grp.key + '-none'" class="csk-bonus-row csk-bonus-none">{{ t('ui.skill.bonus.none', '無') }}</div>
+                                        </template>
+                                        <div v-if="!skill.id" class="csk-hint csk-hint-warn">{{ t('ui.skill.effectidempty', '沒有技能 ID：吃不到指定這個技能的裝備增傷 / 獨延 / SP 消耗（全技能的仍然有效）') }}</div>
+                                    </div>
+                                </div>
 
                                 <div v-show="skill.Note!=''">
                                     <el-row class="optionbox" :gutter="4" type="flex" align="middle" justify="end">
@@ -8097,13 +8011,14 @@
     <script src="js/formula_interpreter.js"></script>
     <script src="js/ai_equip_parser.js?v=32"></script>
     <script src="js/stat_change_flash.js?v=4"></script>
-    <script src="js/quick_compare.js?v=4"></script>
+    <script src="js/quick_compare.js?v=5"></script>
     <script src="js/lua51_bytecode.js?v=1"></script>
     <script src="js/loader_runner_data.js?v=1"></script>
     <script src="js/game_equip.js?v=40"></script>
     <script src="js/char_import.js?v=11"></script>
     <script src="js/share_dict.js?v=2"></script>
-    <script src="js/share_compact.js?v=3"></script>
+    <script src="js/share_compact.js?v=4"></script>
+    <script src="js/custom_skill.js?v=1"></script>
     <script src="js/share_link.js?v=3"></script>
     <script src="js/build_image.js?v=13"></script>
     <script src="js/radial_jump.js?v=12"></script>
@@ -8200,7 +8115,15 @@
                 DefaultDB_Skill: [],
                 StoreDB_Skill: [],
                 StoreDB_JobMapedSkill: [],
-                JobMapedSkillId: '',
+                JobMapedSkillId: '',   // 主畫面技能下拉的 key：內建 = skill.id，自訂 = 'custom:<uuid>'（js/custom_skill.js）
+                // 技能設定對話框
+                skillDBSearch: '',
+                skillDBClassFilter: 'current',
+                skillIdQuery: '',
+                skillAdvancedOpen: false,
+                customSkillBaseline: '',   // 自訂技能載入 / 儲存當下的簽章（skillDirtySig），用來顯示「有未儲存的修改」
+                skillSpecialKeys: ['SpecialATK1', 'SpecialATK2', 'SpecialATK3', 'SpecialATK4', 'SpecialATK5', 'SpecialATK6', 'SpecialATK7', 'SpecialATK8',
+                    'SpecialMATK1', 'SpecialMATK2', 'SpecialMATK3'],
 
                 // 新增：Job加成來源下拉選單選項
                 jobMaxPointTypeList: [
@@ -9180,6 +9103,7 @@
                     EnemyPanel: true,
                     EnemyDetailPanel: false,
                     SkillPanel: false,
+                    SkillBonusPanel: false,
                     SupportSkillPanel: false,
                     ATKPanel: false,
                     MATKPanel: false,
@@ -14197,15 +14121,8 @@
                         "手動選擇");
 
 
-                    this.StoreDB_JobMapedSkill = this.DefaultDB_Skill.filter(post => {
-                        return post.skill.class.split(',').some(v=>
-                        {
-                            return v==this.status.classid
-                        });
-                    });
-
-                    if(this.TestMode == false)
-                    this.StoreDB_JobMapedSkill = this.StoreDB_JobMapedSkill.filter(post => post.skill.intest == null);
+                    // 內建技能 + 適用這個職業的自訂技能（★）
+                    this.StoreDB_JobMapedSkill = this.buildJobMapSkillList();
 
                     // 篩選支援技能
                     this.FilterSupportSkillByJob();
@@ -14228,7 +14145,7 @@
 
                     if( this.StoreDB_JobMapedSkill.length > 0 )
                     {
-                        this.JobMapedSkillId = this.StoreDB_JobMapedSkill[0].skill.id;
+                        this.JobMapedSkillId = this.skillKey(this.StoreDB_JobMapedSkill[0].skill);
                         this.onLoadJobMapSkill();
                     }else{
                         this.JobMapedSkillId = '無技能資料';
@@ -17213,7 +17130,11 @@
                         
                         // 應用數據
                         this.StoreDB_Equip = migratedData.Equip;
-                        if (data.skills) this.StoreDB_Skill = data.skills;
+                        if (Array.isArray(data.skills)) {
+                            this.StoreDB_Skill = data.skills;
+                            CustomSkill.migrateStore(this.StoreDB_Skill, () => this._uuid());
+                            this.SaveSkillDB();
+                        }
                         if (data.allSets) this.StoreDB_AllSet = data.allSets;
                         if (Array.isArray(data.enemies)) {
                             this.StoreDB_Enemy = data.enemies;
@@ -17314,48 +17235,219 @@
                 nextYoutubeVideo() {
                     this.youtubeVideoIndex = (this.youtubeVideoIndex + 1) % this.youtubeVideoIds.length;
                 },
-                onSaveSkill() {
-                    // https://kanboo.github.io/2018/01/27/JS-ShallowCopy-DeepCopy/
-                    // let copy = $.extend(true, {}, obj); //使用 jquery.extend
-                    // JSON.parse(JSON.stringify(this.))
-                    if (this.skill.formula == '') { this.option.SkillFormulaError = "公式為空"; return; }
-                    if (this.skill.name == '') { this.option.SkillFormulaError = "技能名為空"; return; }
+                // ===== 自訂技能（純函式在 js/custom_skill.js） =====
+                // 檢查技能能不能存：有名稱、公式算得出來。錯誤訊息顯示在技能設定對話框
+                validateSkillForSave() {
+                    if (this.skill.formula === '' || this.skill.formula == null) {
+                        this.option.SkillFormulaError = this.t('ui.skill.err.formulaempty', '公式為空'); return false;
+                    }
+                    if (!String(this.skill.name || '').trim()) {
+                        this.option.SkillFormulaError = this.t('ui.skill.err.nameempty', '技能名為空'); return false;
+                    }
+                    try {
+                        this.EvalFormula(this.skill.formula);
+                    } catch (e) {
+                        this.option.SkillFormulaError = this.t('ui.skill.err.formula', '公式錯誤') + ' ' + e; return false;
+                    }
                     if (this.skill.level < 1) this.skill.level = 1;
-                    if (this.skill.hitnumber == '') this.skill.hitnumber = 0;
+                    if (this.skill.hitnumber === '') this.skill.hitnumber = 0;
                     this.skill.elemental = this.skilloption.AttackElementalIdx;
                     this.option.SkillFormulaError = '';
-                    try {
-                        var _valid = this.EvalFormula(this.skill.formula);
-                        this.StoreDB_Skill.unshift({
-                            uuid: this._uuid(),
-                            skill: _.cloneDeep(this.skill)
-                        });
-                        this.SaveSkillDB();
-                    } catch (e) {
-                        this.option.SkillFormulaError = "公式錯誤 " + e;
-                    }
+                    return true;
                 },
-                GetJobMapSkillIdx(skillid){
-                    return this.StoreDB_JobMapedSkill.findIndex(x=>x.skill.id==skillid);
+                // 儲存變更：目前技能是已存的自訂技能 → 覆蓋那一筆；不是 → 等同另存新的
+                onSaveSkill() {
+                    const entry = this.customSkillStored;
+                    if (!entry) return this.onSaveSkillAsNew();
+                    if (!this.validateSkillForSave()) { this.OpenPanel('SkillDBDialog'); return; }
+                    entry.skill = _.cloneDeep(this.skill);
+                    this.SaveSkillDB();
+                    this._skillBase = JSON.parse(JSON.stringify(this.skill));
+                    this.markCustomSkillBaseline();
+                    this.refreshJobMapSkillList();
+                    this.$message.success(this.t('ui.skill.saved', '已儲存自訂技能') + '：' + this.getSkillDisplayName(this.skill));
+                },
+                // 另存新的自訂技能：目前技能（含改過的等級、延遲…）存成一筆新的，並切換成這筆
+                onSaveSkillAsNew() {
+                    // 從內建技能存、名稱沒改過：自動取「技能名 LvN」，方便區分不同等級的版本
+                    if (!this.isCustomSkill(this.skill)) {
+                        const base = this.DefaultDB_Skill.find(x => x.skill.id === this.skill.id);
+                        if (!String(this.skill.name || '').trim() || (base && this.skill.name === base.skill.name)) {
+                            this.$set(this.skill, 'name', this.getSkillName(this.skill.id) + ' Lv' + this.skill.level);
+                        }
+                    }
+                    if (!this.validateSkillForSave()) { this.OpenPanel('SkillDBDialog'); return; }
+                    const entry = CustomSkill.makeEntry(this.skill, this._uuid(), _.cloneDeep);
+                    this.StoreDB_Skill.unshift(entry);
+                    this.SaveSkillDB();
+                    ['isCustom', 'customUuid', 'baseId', 'useOfficialDelay'].forEach(k => this.$set(this.skill, k, entry.skill[k]));
+                    this._skillBase = JSON.parse(JSON.stringify(this.skill));
+                    this.markCustomSkillBaseline();
+                    this.refreshJobMapSkillList();
+                    this.JobMapedSkillId = this.skillKey(this.skill);
+                    this.$message.success(this.t('ui.skill.saved', '已儲存自訂技能') + '：★ ' + this.getSkillDisplayName(this.skill));
+                },
+                // 內建清單的 ★：複製成自訂技能並載入（對話框保持開著，直接在左邊改）
+                onCopySkillToCustom(builtin) {
+                    const s = _.cloneDeep(builtin);
+                    s.name = this.getSkillName(builtin.id) + ' Lv' + builtin.level;
+                    const entry = CustomSkill.makeEntry(s, this._uuid(), _.cloneDeep);
+                    this.StoreDB_Skill.unshift(entry);
+                    this.SaveSkillDB();
+                    this.onLoadSkillSave(0, true);
+                    entry.skill = _.cloneDeep(this.skill);   // 存 LoadSkill 補過預設值的版本
+                    this.SaveSkillDB();
+                    this.SkillListTabPage = 'Custom';
+                    this.$message.success(this.t('ui.skill.copied', '已複製成自訂技能，可以在左邊修改等級等設定'));
+                },
+                // 主畫面下拉 / 清單用的 key、名稱
+                skillKey(skill) { return CustomSkill.keyOf(skill); },
+                // 判斷「有未儲存修改」用的簽章：遠傷 / 暴擊 / 半無視DEF 的布林值是依公式算的，不算修改
+                // 只比可編輯的欄位，先補預設值、數字字串轉數字，舊資料少欄位不會被當成有修改。
+                // 遠傷 / 暴擊 / 半無視DEF 有公式時布林值是算出來的不比；用官方延遲時詠唱 / 延遲是套出來的也不比
+                skillDirtySig(skill, elemental) {
+                    const s = _.cloneDeep(skill || {});
+                    this.fillSkillDefaults(s);
+                    const keys = ['id', 'name', 'level', 'formula', 'formula2', 'hitnumber', 'DamageTypeIdx', 'magicRate', 'magicElement',
+                        'cannon', 'cart', 'halfcri', 'ignoreRES', 'laterranged', 'Note', 'class', 'useOfficialDelay',
+                        'rangedFormula', 'criticalFormula', 'transWeaponDEFFormula', 'rangedByWeaponType', ...this.skillSpecialKeys];
+                    const official = !!this.skillDelayData[s.id] && s.useOfficialDelay !== false;
+                    if (!official) keys.push('FCT', 'VCT', 'CD', 'GCD');
+                    if (typeof s.rangedFormula !== 'string' && !Array.isArray(s.rangedByWeaponType)) keys.push('ranged');
+                    if (typeof s.criticalFormula !== 'string') keys.push('critical');
+                    if (typeof s.transWeaponDEFFormula !== 'string') keys.push('transWeaponDEF');
+                    const norm = v => {
+                        if (v == null || v === false) return '';
+                        if (v === true) return 1;
+                        if (Array.isArray(v)) return v.join(',');
+                        if (typeof v === 'string' && v.trim() !== '' && !isNaN(Number(v))) return Number(v);
+                        return v;
+                    };
+                    return JSON.stringify(keys.map(k => norm(s[k]))) + '|' + Number(elemental);
+                },
+                // 改版前存的配置 / 分享連結：自訂技能沒有 isCustom。
+                //   自訂清單有同 ID、同名稱的那筆 → 接回那筆（沿用 uuid）
+                //   內建清單沒有這個 ID → 一定是自訂技能（以前也是直接用快照內容），標成沒存進清單的自訂技能
+                //   其他（內建有這個 ID、清單沒對到）維持原本「載入內建 + 手改欄位」，避免內建改名後被誤判
+                adoptLegacyCustomSkill(s) {
+                    if (!s || this.isCustomSkill(s) || !s.name) return;
+                    const base = this.DefaultDB_Skill.find(x => x.skill.id === s.id);
+                    if (base && base.skill.name === s.name) return;
+                    const hit = this.StoreDB_Skill.find(x => x && x.skill && x.skill.id === (s.id || '') && x.skill.name === s.name);
+                    if (base && !hit) return;
+                    s.isCustom = true;
+                    s.customUuid = hit ? hit.uuid : this._uuid();
+                    s.baseId = s.id || '';
+                    if (s.useOfficialDelay == null) s.useOfficialDelay = true;
+                },
+                // 快照 / 分享連結帶來的技能可能缺欄位（手寫或舊版），補預設值避免算出 NaN
+                fillSkillDefaults(s) {
+                    const num = { level: 1, hitnumber: 1, elemental: 0, FCT: 0, VCT: 0, CD: 0, GCD: 0, DamageTypeIdx: 0, formula: 0, formula2: 0, magicRate: 50, magicElement: -1 };
+                    this.skillSpecialKeys.forEach(k => { num[k] = 0; });
+                    Object.keys(num).forEach(k => { if (s[k] == null) s[k] = num[k]; });
+                    ['ranged', 'critical', 'cannon', 'cart', 'transWeaponDEF', 'ignoreRES', 'laterranged', 'halfcri'].forEach(k => { if (s[k] == null) s[k] = false; });
+                    if (s.id == null) s.id = '';
+                    if (s.name == null) s.name = '';
+                    if (s.Note == null) s.Note = '';
+                },
+                markCustomSkillBaseline() {
+                    this.customSkillBaseline = this.isCustomSkill(this.skill) ? this.skillDirtySig(this.skill, this.skilloption.AttackElementalIdx) : '';
+                },
+                isCustomSkill(skill) { return CustomSkill.isCustom(skill); },
+                getSkillDisplayName(skill) {
+                    if (!skill) return '';
+                    if (this.isCustomSkill(skill) && String(skill.name || '').trim()) return skill.name;
+                    return this.getSkillName(skill.id);
+                },
+                skillOptionLabel(skill) {
+                    return (this.isCustomSkill(skill) ? '★ ' : '') + this.getSkillDisplayName(skill);
+                },
+                skillIdKnown(id) { return !!id && this.DefaultDB_Skill.some(x => x.skill.id === id); },
+                skillHasSpecial(id) { return CustomSkill.hasSpecial(id); },
+                // 技能清單的標籤（遠傷、暴擊…）
+                skillTagList(s) {
+                    const tags = [];
+                    if (this.skillRangedNow(s)) tags.push(this.t('ui.skill.tag.ranged', '遠傷'));
+                    if (s.critical === true || typeof s.critical === 'string' || typeof s.criticalFormula === 'string') tags.push(this.t('ui.skill.tag.critical', '暴擊'));
+                    if (s.halfcri) tags.push(this.t('ui.skill.halfcri', '一半暴率'));
+                    if (s.cannon) tags.push(this.t('ui.skill.tag.cannon', '砲彈'));
+                    if (s.cart) tags.push(this.t('ui.skill.tag.cart', '手推車'));
+                    if (s.transWeaponDEF === true || typeof s.transWeaponDEF === 'string' || typeof s.transWeaponDEFFormula === 'string') tags.push(this.t('ui.skill.halfignoredef', '半無視DEF'));
+                    if (s.ignoreRES) tags.push(this.t('ui.skill.ignoreres', '無視RES'));
+                    if (s.laterranged) tags.push(this.t('ui.skill.laterranged', '後計算技能遠傷'));
+                    return tags;
+                },
+                // 判定欄位（遠傷 / 暴擊 / 半無視DEF）：否 / 是 / 依武器（只有遠傷）/ 公式
+                skillFlagMode(key) {
+                    const s = this.skill;
+                    if (typeof s[key + 'Formula'] === 'string') return 'formula';
+                    if (key === 'ranged' && Array.isArray(s.rangedByWeaponType)) return 'weapon';
+                    return s[key] ? 'yes' : 'no';
+                },
+                setSkillFlagMode(key, mode) {
+                    const s = this.skill;
+                    // 用 null 明確表示「沒有公式」：LoadSkill 不會再從內建技能補回公式
+                    this.$set(s, key + 'Formula', mode === 'formula' ? (typeof s[key + 'Formula'] === 'string' ? s[key + 'Formula'] : '') : null);
+                    if (key === 'ranged') this.$set(s, 'rangedByWeaponType', mode === 'weapon' ? (Array.isArray(s.rangedByWeaponType) ? s.rangedByWeaponType : []) : null);
+                    if (mode === 'yes') s[key] = true;
+                    if (mode === 'no') s[key] = false;
+                    this.applySkillFlags();
+                },
+                setSkillFlagFormula(key, value) {
+                    this.$set(this.skill, key + 'Formula', value);
+                    this.applySkillFlags();
+                },
+                applySkillFlags() {
+                    this.updateSkillRanged();
+                    this.updateSkillCritical();
+                    this.updateSkillTransWeaponDEF();
+                    this.onOption();
+                },
+                onSkillEffectIdChange(id) {
+                    this.$set(this.skill, 'id', id || '');
+                    if (this.isCustomSkill(this.skill)) this.$set(this.skill, 'baseId', id || '');
+                    this.ApplyOfficialSkillDelay();
+                    this.onSkillPercentChange();
+                },
+                onToggleOfficialDelay(on) {
+                    this.$set(this.skill, 'useOfficialDelay', !!on);
+                    if (on) this.ApplyOfficialSkillDelay();
+                    this.onOption();
+                },
+                // 主畫面技能下拉：目前職業的內建技能 + 適用的自訂技能（★，接在同 ID 的內建版後面）
+                buildJobMapSkillList() {
+                    let builtins = this.DefaultDB_Skill.filter(post => String(post.skill.class || '').split(',').some(v => v == this.status.classid));
+                    if (this.TestMode == false) builtins = builtins.filter(post => post.skill.intest == null);
+                    const customs = this.StoreDB_Skill.filter(x => x && x.skill && CustomSkill.matchesClass(x.skill, this.status.classid));
+                    return CustomSkill.mergeJobList(builtins, customs);
+                },
+                // 自訂技能有增刪改時重建下拉，目前技能不在清單裡（例如別的職業的技能）就補在最前面
+                refreshJobMapSkillList() {
+                    if (!this.status.classid) return;
+                    const list = this.buildJobMapSkillList();
+                    const key = this.skillKey(this.skill);
+                    if (key && !list.some(x => this.skillKey(x.skill) === key)) list.unshift({ skill: _.cloneDeep(this.skill) });
+                    this.StoreDB_JobMapedSkill = list;
+                },
+                GetJobMapSkillIdx(key){
+                    return this.StoreDB_JobMapedSkill.findIndex(x => this.skillKey(x.skill) == key);
                 },
                 onLoadJobMapSkill(){
                     if (!this.status.classid) {
                         console.log("未選擇職業，無法載入技能");
                         return;
                     }
-
                     var _dbidx = this.GetJobMapSkillIdx(this.JobMapedSkillId);
                     if (_dbidx === -1) {
                         console.log("未找到對應的技能");
                         return;
                     }
-                    var _dbidx = this.GetJobMapSkillIdx(this.JobMapedSkillId);
                     this.skill = _.cloneDeep(this.StoreDB_JobMapedSkill[_dbidx].skill);
                     this.LoadSkill();
                 },
                 onLoadSkillDefault(saveid) {
                     this.skill = _.cloneDeep(this.DefaultDB_Skill[saveid].skill);
-                    if( this.StoreDB_JobMapedSkill.findIndex(x=>x.skill.id==this.skill.id) == -1 )
+                    if (this.GetJobMapSkillIdx(this.skill.id) == -1)
                         this.StoreDB_JobMapedSkill.unshift(this.DefaultDB_Skill[saveid]);
                     this.JobMapedSkillId = this.skill.id;
 
@@ -17387,45 +17479,39 @@
                     }
                     this.onLoadSkillDefault(saveid);
                 },
-                onLoadSkillSave(saveid) {
-                    this.skill = _.cloneDeep(this.StoreDB_Skill[saveid].skill);
-                    if( this.StoreDB_JobMapedSkill.findIndex(x=>x.skill.id==this.skill.id) == -1 )
-                        this.StoreDB_JobMapedSkill.unshift(this.StoreDB_Skill[saveid]);
-                    this.JobMapedSkillId = this.skill.id;
+                onLoadSkillSave(saveid, keepOpen) {
+                    const entry = this.StoreDB_Skill[saveid];
+                    if (!entry) return;
+                    this.skill = _.cloneDeep(entry.skill);
+                    const key = this.skillKey(this.skill);
+                    if (this.GetJobMapSkillIdx(key) == -1) this.refreshJobMapSkillList();
+                    this.JobMapedSkillId = key;
                     this.LoadSkill();
-                    this.ClosePanel('SkillDBDialog');
+                    if (!keepOpen) this.ClosePanel('SkillDBDialog');
+                },
+                onConfirmRemoveSkillSave(saveid) {
+                    const entry = this.StoreDB_Skill[saveid];
+                    if (!entry) return;
+                    this.$confirm(this.t('ui.skill.deleteconfirm', '確定刪除這個自訂技能？') + '：★ ' + this.getSkillDisplayName(entry.skill),
+                        this.t('ui.common.confirm', '確認'), { type: 'warning' })
+                        .then(() => this.onRemoveSkillSave(saveid)).catch(() => {});
                 },
                 LoadSkill() {
-                    if (this.skill.rangedFormula == null && typeof this.skill.ranged !== 'string') {
-                        const baseSkill = this.DefaultDB_Skill.find(item => item.skill.id === this.skill.id);
-                        if (baseSkill && typeof baseSkill.skill.ranged === 'string') {
-                            this.skill.rangedFormula = baseSkill.skill.ranged;
+                    // 遠傷 / 暴擊 / 半無視DEF 的條件公式：舊資料把公式直接寫在 ranged 等欄位，搬到 *Formula。
+                    // 內建技能沒帶公式時從 DefaultDB 同 ID 補；自訂技能有這個欄位（null = 明確沒有公式）就不補
+                    const custom = this.isCustomSkill(this.skill);
+                    ['ranged', 'critical', 'transWeaponDEF'].forEach(k => {
+                        const fk = k + 'Formula';
+                        if (this.skill[fk] == null && typeof this.skill[k] !== 'string' && !(custom && fk in this.skill)) {
+                            const baseSkill = this.DefaultDB_Skill.find(item => item.skill.id === this.skill.id);
+                            if (baseSkill && typeof baseSkill.skill[k] === 'string') this.$set(this.skill, fk, baseSkill.skill[k]);
                         }
-                    }
-                    if (typeof this.skill.ranged === 'string') {
-                        this.skill.rangedFormula = this.skill.ranged;
-                        this.skill.ranged = false;
-                    }
-                    if (this.skill.criticalFormula == null && typeof this.skill.critical !== 'string') {
-                        const baseSkill = this.DefaultDB_Skill.find(item => item.skill.id === this.skill.id);
-                        if (baseSkill && typeof baseSkill.skill.critical === 'string') {
-                            this.skill.criticalFormula = baseSkill.skill.critical;
+                        if (typeof this.skill[k] === 'string') {
+                            this.$set(this.skill, fk, this.skill[k]);
+                            this.skill[k] = false;
                         }
-                    }
-                    if (typeof this.skill.critical === 'string') {
-                        this.skill.criticalFormula = this.skill.critical;
-                        this.skill.critical = false;
-                    }
-                    if (this.skill.transWeaponDEFFormula == null && typeof this.skill.transWeaponDEF !== 'string') {
-                        const baseSkill = this.DefaultDB_Skill.find(item => item.skill.id === this.skill.id);
-                        if (baseSkill && typeof baseSkill.skill.transWeaponDEF === 'string') {
-                            this.skill.transWeaponDEFFormula = baseSkill.skill.transWeaponDEF;
-                        }
-                    }
-                    if (typeof this.skill.transWeaponDEF === 'string') {
-                        this.skill.transWeaponDEFFormula = this.skill.transWeaponDEF;
-                        this.skill.transWeaponDEF = false;
-                    }
+                    });
+                    if (custom && this.skill.useOfficialDelay == null) this.$set(this.skill, 'useOfficialDelay', true);
                     if (this.skill.ranged == null) this.skill.ranged = false;
                     if (this.skill.critical == null) this.skill.critical = false;
                     if (this.skill.cannon == null) this.skill.cannon = false;
@@ -17460,6 +17546,7 @@
                     this.updateSkillCritical();
                     this.updateSkillTransWeaponDEF();
                     this._skillBase = JSON.parse(JSON.stringify(this.skill)); // 剛載入的技能，用來判斷哪些欄位被手改過
+                    this.markCustomSkillBaseline();
                     this.ComputElementalPercent();  // -> onOption
                 },
                 // Zero模式：載入/快取 data/grf/zero/skilldelaylist.lua 解析出的官方詠唱延遲資料。
@@ -17471,6 +17558,8 @@
                 // 用官方數值覆蓋 skill.FCT/VCT/CD/GCD，取代 skills_zero.json 手填的值（避免手填漏抓/抓錯）。
                 // 找不到對應資料（標準版、或這個技能沒有延遲紀錄）就維持原本手填的值，不動它。
                 ApplyOfficialSkillDelay() {
+                    // 自訂技能關掉「使用官方詠唱 / 延遲」時，保留自己填的值
+                    if (this.isCustomSkill(this.skill) && this.skill.useOfficialDelay === false) return;
                     const delay = this.skillDelayData[this.skill.id];
                     if (!delay) return;
                     const idx = Number(this.skill.level) - 1;
@@ -17483,6 +17572,7 @@
                     if (saveid > -1) {
                         this.StoreDB_Skill.splice(saveid, 1)
                         this.SaveSkillDB();
+                        this.refreshJobMapSkillList();
                     }
                 },
                 SaveSkillDB() {
@@ -17543,7 +17633,7 @@
                         name: '',
                         changes: prev ? QuickCompare.diffSummary(prev.summary, summary, this.t) : null, // null = 沒有上一筆可比
                         damageType: this.skill.DamageTypeIdx,
-                        skillId: this.skill.id || this.skill.name,
+                        skillId: this.skillKey(this.skill) || this.skill.name,
                         skillName: summary.skill.name || this.skill.name,
                         skillLevel: this.skill.level,
                         enemyName: summary.enemy,
@@ -17623,7 +17713,7 @@
                         SubWeapon: this.subweapon,
                         GameAmmo: this.gameAmmo,
                         Status: this.status,
-                        SkillName: this.skill.name,
+                        SkillName: this.getSkillDisplayName(this.skill),
                         Skill: this.skill,
                         SkillOption: this.skilloption,
                         Option: this.option,
@@ -17814,7 +17904,20 @@
                     console.log(this.status);
                     this.onChangeClass();
                     this.skill = _.cloneDeep(AllsetObject.Skill);
-                    if( this.GetJobMapSkillIdx(this.skill.id) > -1 ){
+                    this.adoptLegacyCustomSkill(this.skill);
+                    if (this.isCustomSkill(this.skill)) {
+                        // 自訂技能：快照裡是完整的技能，直接用（不從清單重新載入，避免清單那筆已被修改或刪除）
+                        this.fillSkillDefaults(this.skill);
+                        this.JobMapedSkillId = this.skillKey(this.skill);
+                        if (this.GetJobMapSkillIdx(this.JobMapedSkillId) == -1) this.StoreDB_JobMapedSkill.unshift({ skill: _.cloneDeep(this.skill) });
+                        this._skillBase = JSON.parse(JSON.stringify(this.skill));
+                        // 「有未儲存修改」跟清單裡那筆比：配置存的版本跟清單目前的版本不同時會顯示 ●
+                        this.$nextTick(() => {
+                            const stored = this.customSkillStored;
+                            if (stored) this.customSkillBaseline = this.skillDirtySig(stored.skill, stored.skill.elemental);
+                            else this.markCustomSkillBaseline();
+                        });
+                    } else if( this.GetJobMapSkillIdx(this.skill.id) > -1 ){
                         this.JobMapedSkillId = this.skill.id;
                         this.onLoadJobMapSkill();
                         // 手改過的技能欄位：上面載入的是預設技能，改過的地方再套回去
@@ -18145,7 +18248,9 @@
                     }
                     if (localStorage.getItem('StoreDB_Skill')) {
                         try {
-                            this.StoreDB_Skill = JSON.parse(localStorage.getItem('StoreDB_Skill'));
+                            this.StoreDB_Skill = JSON.parse(localStorage.getItem('StoreDB_Skill')) || [];
+                            // 舊資料補 isCustom / customUuid（沿用的內建 ID 直接當效果 ID）
+                            if (CustomSkill.migrateStore(this.StoreDB_Skill, () => this._uuid())) this.SaveSkillDB();
                         } catch (e) {
                             console.log("catch e:" + e);
                         }
@@ -19823,6 +19928,130 @@
                 // 飾品左→影子墜子、飾品右→影子耳環、披肩→服飾斗篷、主手→影子手套
                 // 「技能增傷」明細（一般面板）：裝備效果依指定技能分組加總，加上輔助技能給的增傷。
                 // applies = 目前技能吃得到（全技能、指定目前技能或連動技能，例：魔力拳依屬性吃對應的箭矢技能）
+                // ===== 技能設定對話框 / 自訂技能 =====
+                // 目前技能對應到自訂清單裡的哪一筆（沒有 = 內建技能，或已被刪除 / 別人分享來的）
+                customSkillLevelWatch() {
+                    return this.isCustomSkill(this.skill) ? [this.skill.customUuid, this.skill.level] : null;
+                },
+                customSkillStored() {
+                    if (!this.isCustomSkill(this.skill)) return null;
+                    return this.StoreDB_Skill.find(x => x && x.uuid === this.skill.customUuid) || null;
+                },
+                // 目前的自訂技能跟存檔不一樣（有未儲存的修改）
+                // 基準是載入 / 儲存當下的技能（LoadSkill 補過預設值之後），不是清單裡那筆原始資料
+                customSkillDirty() {
+                    if (!this.customSkillStored || !this.customSkillBaseline) return false;
+                    return this.skillDirtySig(this.skill, this.skilloption.AttackElementalIdx) !== this.customSkillBaseline;
+                },
+                // 適用職業（skill.class 是逗號分隔字串）
+                skillClassList: {
+                    get() {
+                        return String(this.skill.class || '').split(',').map(v => v.trim()).filter(Boolean);
+                    },
+                    set(list) {
+                        this.$set(this.skill, 'class', (list || []).join(','));
+                    }
+                },
+                // 技能 ID 下拉：內建技能的 ID（搜尋名稱或 ID），目前的 ID 不在清單裡也列出來
+                skillIdOptions() {
+                    const seen = new Set();
+                    const out = [];
+                    const q = this.skillIdQuery;
+                    this.DefaultDB_Skill.forEach(x => {
+                        const id = x.skill.id;
+                        if (!id || seen.has(id)) return;
+                        seen.add(id);
+                        const name = this.getSkillName(id);
+                        if (!CustomSkill.matchQuery(q, id, name) && id !== this.skill.id) return;
+                        out.push({ id, name, label: name + ' (' + id + ')' });
+                    });
+                    if (this.skill.id && !seen.has(this.skill.id)) out.unshift({ id: this.skill.id, name: this.getSkillName(this.skill.id), label: this.skill.id });
+                    return out;
+                },
+                skillDBDefaultFiltered() {
+                    const q = this.skillDBSearch;
+                    const cls = this.skillDBClassFilter === 'current' ? this.status.classid : '';
+                    const out = [];
+                    this.DefaultDB_Skill.forEach((item, index) => {
+                        const s = item.skill;
+                        if (this.TestMode == false && s.intest != null) return;
+                        if (cls && !String(s.class || '').split(',').some(v => v.trim() === cls)) return;
+                        if (!CustomSkill.matchQuery(q, s.id, this.getSkillName(s.id))) return;
+                        out.push({ item, index });
+                    });
+                    return out;
+                },
+                skillDBCustomFiltered() {
+                    const q = this.skillDBSearch;
+                    const cls = this.skillDBClassFilter === 'current' ? this.status.classid : '';
+                    const out = [];
+                    this.StoreDB_Skill.forEach((item, index) => {
+                        if (!item || !item.skill) return;
+                        if (cls && !CustomSkill.matchesClass(item.skill, cls)) return;
+                        if (!CustomSkill.matchQuery(q, item.skill.id, this.getSkillDisplayName(item.skill))) return;
+                        out.push({ item, index });
+                    });
+                    return out;
+                },
+                skillFlagDefs() {
+                    return [
+                        { key: 'ranged', label: this.t('ui.skill.ranged', '技能遠傷') },
+                        { key: 'critical', label: this.t('ui.skill.critical', '技能暴擊') },
+                        { key: 'transWeaponDEF', label: this.t('ui.skill.halfignoredef', '半無視DEF'), tip: this.t('ui.skill.halfignoredeftooltip', '將乘算DEF(後DEF)改為減算DEF') },
+                    ];
+                },
+                skillSwitchDefs() {
+                    return [
+                        { key: 'halfcri', label: this.t('ui.skill.halfcri', '一半暴率') },
+                        { key: 'ignoreRES', label: this.t('ui.skill.ignoreres', '無視RES'), tip: this.t('ui.skill.ignorerestooltip', 'RES，最高為50%') },
+                        { key: 'laterranged', label: this.t('ui.skill.laterranged', '後計算技能遠傷') },
+                        { key: 'cannon', label: this.t('ui.skill.cannon', '使用加農砲彈') },
+                        { key: 'cart', label: this.t('ui.skill.cart', '使用手推車') },
+                    ];
+                },
+                skillTimeDefs() {
+                    return [
+                        { key: 'FCT', label: this.t('ui.skill.fixedcast', '固定詠唱') },
+                        { key: 'VCT', label: this.t('ui.skill.variablecast', '變動詠唱') },
+                        { key: 'CD', label: this.t('ui.skill.independentdelay', '獨立延遲') },
+                        { key: 'GCD', label: this.t('ui.skill.globaldelay', '共通延遲') },
+                    ];
+                },
+                // 技能加成來源：目前技能吃到的增傷 / 獨延 / SP 消耗，逐項列「來源 · 指定技能 · 數值」。
+                // 比對規則跟計算（EquipSkillAddDamage / attritube.CD / SkillSPCost）一樣：
+                //   增傷：全技能 + 目前技能 ID（含連動 ID，例如魔力拳的箭矢）＋ 輔助技能增傷
+                //   獨延：全技能 + 目前技能 ID；SP 消耗：只有指定目前技能 ID 的
+                skillBonusSources() {
+                    const all = this.t('ui.panel.allskills', '全技能');
+                    const linked = this.currentLinkedSkillIds().filter(Boolean);
+                    const current = this.normalizeSkillId(this.skill && this.skill.id);
+                    const collect = (effectId, ids, withAll) => {
+                        const rows = [];
+                        const push = (items, target) => items.forEach(it => {
+                            if (Number(it.value)) rows.push({ key: it.source + '|' + target, source: it.source, target, value: +Number(it.value).toFixed(2) });
+                        });
+                        if (withAll) push(this.getEquipEffectItems(effectId, null), all);
+                        // 裝備的 targetId 可能帶括號分支（PR_MAGNUS(ex)），計算時會去掉括號比對
+                        const targets = new Set();
+                        this.equipEffectParts().forEach(p => (p.effectlist || []).forEach(e => {
+                            if (e && e.Enable && e.EffectType && e.EffectType.id === effectId && e.targetId && ids.includes(this.normalizeSkillId(e.targetId))) targets.add(e.targetId);
+                        }));
+                        if (this.gameEquipResult) Object.values(this.gameEquipResult.parts || {}).forEach(list => list.forEach(x => {
+                            if (x.id === effectId && x.targetId && ids.includes(this.normalizeSkillId(x.targetId))) targets.add(x.targetId);
+                        }));
+                        targets.forEach(tid => push(this.getEquipEffectItems(effectId, tid), this.getSkillName(tid)));
+                        return rows;
+                    };
+                    const dmg = collect('SkillDamagePercent', linked, true);
+                    (this.supportSkillEffects || []).forEach((e, i) => {
+                        if (e.type === '增傷' && Number(e.value)) dmg.push({ key: 'sp' + i, source: e.source || e.skillName || this.t('ui.common.supportskill', '輔助技能'), target: e.skillName || '', value: Number(e.value) });
+                    });
+                    return [
+                        { key: 'dmg', label: this.t('SkillDamagePercent', '技能增傷'), unit: '%', rows: dmg },
+                        { key: 'cd', label: this.t('CDTime', '技能獨延'), unit: 's', rows: current ? collect('CDTime', [current], true) : collect('CDTime', [], true) },
+                        { key: 'sp', label: this.t('SkillSPCost', '技能SP消耗'), unit: '', rows: current ? collect('SkillSPCost', [current], false) : [] },
+                    ];
+                },
                 skillDamageBreakdown() {
                     const linked = this.currentLinkedSkillIds();
                     const groups = new Map();
@@ -19879,6 +20108,12 @@
                 }
             },
             watch: {
+                // 自訂技能的名稱還是自動取的「技能名 LvN」時，改等級就跟著改名（同一個自訂技能才算，切換技能不算）
+                customSkillLevelWatch(now, prev) {
+                    if (!now || !prev || !now[0] || now[0] !== prev[0] || now[1] === prev[1]) return;
+                    const auto = lv => this.getSkillName(this.skill.id) + ' Lv' + lv;
+                    if (this.skill.name === auto(prev[1])) this.skill.name = auto(now[1]);
+                },
                 // 設定值有任何變動都自動存檔，之後新增設定只要加進 settings 物件即可，不用額外接存檔邏輯
                 settings: {
                     deep: true,
