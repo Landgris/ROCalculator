@@ -95,7 +95,8 @@
         return { id: 0, refine: 0, grade: 0, slots: [0, 0, 0, 0], runeOpen: 0 };
     }
 
-    // 舊存檔/不完整物件 → 完整格式；沒有道具也沒有洞時回傳 null
+    // 舊存檔/不完整物件 → 完整格式；沒有道具、沒有洞、也沒調精煉 / 階級時回傳 null
+    // （沒選道具但調了精煉要留著：其他部位的卡片 / 裝備腳本會查這格的精煉，例如卡片看披肩精煉）
     function normalizeGameItem(g) {
         if (!g || typeof g !== 'object') return null;
         const slots = Array.isArray(g.slots) ? g.slots.slice(0, 4).map(x => Number(x) || 0) : [];
@@ -107,7 +108,7 @@
         // 寵物親密度 0~1000：0 就不放這個欄位，其他部位與舊存檔的內容不變
         const intimacy = Math.max(0, Math.min(PET_INTIMACY_MAX, Math.round(Number(g.intimacy) || 0)));
         if (intimacy) out.intimacy = intimacy;
-        if (!out.id && slots.every(x => !x)) return null;
+        if (!out.id && slots.every(x => !x) && !out.refine && !out.grade) return null;
         return out;
     }
 

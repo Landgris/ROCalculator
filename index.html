@@ -8017,7 +8017,7 @@
     <script src="js/quick_compare.js?v=5"></script>
     <script src="js/lua51_bytecode.js?v=1"></script>
     <script src="js/loader_runner_data.js?v=1"></script>
-    <script src="js/game_equip.js?v=40"></script>
+    <script src="js/game_equip.js?v=41"></script>
     <script src="js/char_import.js?v=11"></script>
     <script src="js/share_dict.js?v=2"></script>
     <script src="js/share_compact.js?v=4"></script>
@@ -11602,11 +11602,24 @@
                         const pi = Number(k);
                         const part = this.equipspartlist[pi];
                         const g = part && part.gameItem;
-                        if (!g || this.offhandIgnoredParts().includes(pi)) return;
+                        if (this.offhandIgnoredParts().includes(pi)) return;
+                        // 主手 / 副手沒選遊戲道具、用手動輸入的武器或盾：帶手動的精煉、階級、武器等級、類型，
+                        // 插在上面的卡片（例如依武器等級、每精煉 N 給效果的）和其他裝備的腳本才讀得到
+                        const manual = (!g || !g.id) ? this.manualHandForGameEquip(pi) : null;
+                        if (manual) {
+                            equips.push(Object.assign({ slot: GameEquip.PART_GAME_SLOT[pi], id: 0, slots: g ? g.slots : [0, 0, 0, 0], manual: true }, manual));
+                            return;
+                        }
+                        if (!g) return;
                         const slot = GameEquip.PART_GAME_SLOT[pi];
                         if (slot === 100) { runeOpen = g.runeOpen || 0; runeRefine = g.refine || 0; }
                         if (slot === GameEquip.PET_SLOT && g.id) petRelation = GameEquip.petRelation(g.intimacy);
-                        if (!g.id && !g.slots.some(x => x)) return;
+                        if (!g.id && !g.slots.some(x => x)) {
+                            // 沒選道具也沒插卡、但有調精煉 / 階級：其他部位的腳本可能會查這格（例如卡片看披肩精煉），一樣送
+                            if ((Number(g.refine) || 0) > 0 || (Number(g.grade) || 0) > 0)
+                                equips.push({ slot, id: 0, refine: g.refine, grade: g.grade, slots: g.slots, manual: true });
+                            return;
+                        }
                         equips.push({ slot, id: g.id, refine: g.refine, grade: g.grade, slots: g.slots });
                     });
                     // 所有部位的手動效果一起送，由 Worker 跟遊戲道具效果合併
@@ -11635,6 +11648,31 @@
                         },
                         equipmentEffects: manual,
                     };
+                },
+                // 手動輸入的主手武器（pi 0）/ 副手武器或盾（pi 1）→ { refine, grade, weaponLv?, weaponType? }；沒有就回 null
+                manualHandForGameEquip(pi) {
+                    const typeNum = id => {
+                        const hit = Object.keys(GameEquip.WEAPON_TYPE_BY_NUM).find(n => GameEquip.WEAPON_TYPE_BY_NUM[n] === id);
+                        return hit == null ? 0 : Number(hit);
+                    };
+                    const base = w => ({ refine: Number(w.refinelevel) || 0, grade: (w.grade && Number(w.grade.id)) || 0 });
+                    // 武器欄位是遊戲道具帶入的（道具剛被換掉、還沒重設，例如自動配裝試算中）就不是手動武器
+                    const hands = this.gameWeaponHands || {};
+                    if ((pi === 0 && hands.right) || (pi === 1 && hands.left)) return null;
+                    if (pi === 0) {
+                        const w = this.weapon;
+                        if (!w || !w.type || !w.type.id || w.type.id === 'Empty') return null;
+                        return Object.assign(base(w), { weaponLv: (w.level && Number(w.level.id)) || 0, weaponType: typeNum(w.type.id) });
+                    }
+                    if (pi === 1) {
+                        const w = this.subweapon;
+                        const kind = w && w.type && Number(w.type.id);
+                        if (kind === 1) return base(w); // 盾
+                        if (kind === 2 && w.weapontype && w.weapontype.id && w.weapontype.id !== 'Empty') {
+                            return Object.assign(base(w), { weaponLv: (w.level && Number(w.level.id)) || 0, weaponType: typeNum(w.weapontype.id) });
+                        }
+                    }
+                    return null;
                 },
                 // 主技能 + 已開啟的輔助/被動技能的等級
                 explicitSkillLevels() {
