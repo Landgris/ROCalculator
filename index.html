@@ -75,7 +75,7 @@
             });
         }
     </script>
-    <link rel='stylesheet' href='./css/styles.css?v=62' />
+    <link rel='stylesheet' href='./css/styles.css?v=64' />
 </head>
 
 <body>
@@ -5374,6 +5374,19 @@
                                         </el-row>
                                         <el-collapse-transition>
                                             <div v-show="UIPanel['ATKCompute']">
+                                                <!-- 新版 Worker 回傳計算過程：可切換 技能 / 技能暴擊 / 普攻 / 普攻暴擊（js/damage_trace_view.js）；舊版沒有 trace 時顯示下面原本的固定欄位 -->
+                                                <template v-if="atkTraces">
+                                                    <div class="dmg-trace-switch">
+                                                        <el-radio-group :value="atkTraceKey" v-on:input="v => atkTraceView = v" size="mini">
+                                                            <el-radio-button label="skill">{{ t('ui.dmgtrace.skill', '技能') }}</el-radio-button>
+                                                            <el-radio-button v-if="skill.critical" label="skillcri">{{ t('ui.dmgtrace.skillcri', '技能暴擊') }}</el-radio-button>
+                                                            <el-radio-button label="na">{{ t('ui.dmgtrace.na', '普攻') }}</el-radio-button>
+                                                            <el-radio-button label="nacri">{{ t('ui.dmgtrace.nacri', '普攻暴擊') }}</el-radio-button>
+                                                        </el-radio-group>
+                                                    </div>
+                                                    <damage-trace-view :trace="atkTraces[atkTraceKey]" :t="t" :sources="k => traceStepSources(k, 'atk')"></damage-trace-view>
+                                                </template>
+                                                <div v-else>
                                                 <el-row class="statusbox" type="flex" align="middle" justify="space-around"
                                                     style="height:40px;">
                                                     <el-col class="bg-purple-light" :span="10" style="text-align: right;">
@@ -5474,6 +5487,7 @@
                                                             {{computeattribute.atkc7_max}}</span>
                                                     </el-col>
                                                 </el-row>
+                                                </div>
                                             </div>
                                         </el-collapse-transition>
 
@@ -5579,6 +5593,9 @@
                                         </el-row>
                                         <el-collapse-transition>
                                             <div v-show="UIPanel['MATKCompute']">
+                                                <!-- 新版 Worker 回傳計算過程：每個乘區一列（js/damage_trace_view.js）；舊版沒有 trace 時顯示下面原本的固定欄位 -->
+                                                <damage-trace-view v-if="matkTrace" :trace="matkTrace" :t="t" :sources="traceStepSources"></damage-trace-view>
+                                                <div v-else>
                                                 <el-row class="statusbox" type="flex" align="middle" justify="space-around"
                                                     style="height:40px;">
                                                     <el-col class="bg-purple-light" :span="10" style="text-align: right;">
@@ -5659,6 +5676,7 @@
                                                             {{computeattribute.matk3_max}}</span>
                                                     </el-col>
                                                 </el-row>
+                                                </div>
                                             </div>
                                         </el-collapse-transition>
                                         <skill-dmg-rows kind="matk"></skill-dmg-rows>
@@ -5913,17 +5931,18 @@
                                             <span class="textcenter">{{ t('ui.panel.general','一般') }}</span>
                                         </el-col>
                                         <el-col class="textcenter panel-mode-btns" :span="10" style="text-align: right;">
-                                            <el-button v-if="skill.DamageTypeIdx==0 || skill.DamageTypeIdx==3 || skill.DamageTypeIdx==4 || skill.DamageTypeIdx==6" type="info" size="mini" v-on:click="ToggleAtkDetail">
+                                            <el-button v-if="skill.DamageTypeIdx==3 || skill.DamageTypeIdx==4" type="info" size="mini" v-on:click="ToggleAtkDetail">
                                                 {{ t('ui.panel.displaymode','顯示模式') }}:{{ getDetailModeValue('atk') + 1 }}
                                             </el-button>
-                                            <el-button v-if="skill.DamageTypeIdx==1 || skill.DamageTypeIdx==4 || skill.DamageTypeIdx==6" type="info" size="mini" v-on:click="ToggleMatkDetail" style="margin-left: 4px;">
+                                            <el-button v-if="skill.DamageTypeIdx==4" type="info" size="mini" v-on:click="ToggleMatkDetail" style="margin-left: 4px;">
                                                 {{ t('ui.panel.displaymode','顯示模式') }}:{{ getDetailModeValue('matk') + 1 }}
                                             </el-button>
                                         </el-col>
                                     </el-row>
                                     <el-collapse-transition>
                                     <div v-show="UIPanel['General']" id="general-panel">
-                                        <div v-if="skill.DamageTypeIdx==0 || skill.DamageTypeIdx==3 || skill.DamageTypeIdx==4 || skill.DamageTypeIdx==6">
+                                        <!-- 陷阱 / 混合傷害還沒改成管線寫法，暫時保留原本的 ATK 各項；物理 / 物理+魔法改用 ATK 計算面板的分段檢視（含來源） -->
+                                        <div v-if="skill.DamageTypeIdx==3 || skill.DamageTypeIdx==4">
                                             <el-row class="statusbox" type="flex" align="middle" justify="space-around"
                                                 style="height:40px;">
                                                 <el-col class="bg-purple-light" :span="10" style="text-align: right;">
@@ -6616,7 +6635,7 @@
                                                 </el-col>
                                                 <el-col class="textcenter" :span="10">
                                                     <span data-better="lower">{{attritube['GCD']}} %</span>
-                                                    <template v-for="row in getDetailRows('GCDPercent','all')" :key="row.key">
+                                                    <template v-for="row in getDetailRows('GCDPercent','all')">
                                                         <span v-if="hasDetailSources(row)" class="detail-summary" v-on:click="ToggleDetailBreakdown(row.key)">
                                                             {{ getDetailSummaryText(row) }}
                                                         </span>
@@ -6638,7 +6657,48 @@
                                                 </el-col>
                                             </el-row>
                                         </div>
-                                        <div v-if="skill.DamageTypeIdx==1 || skill.DamageTypeIdx==4 || skill.DamageTypeIdx==6">
+                                        <!-- 物理 / 物理+魔法：ATK 各項在 ATK 計算面板的分段檢視，這裡只留技能獨延 / 共延 -->
+                                        <div v-if="skill.DamageTypeIdx==0 || skill.DamageTypeIdx==6">
+                                            <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                                style="height:40px;">
+                                                <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                    <span>{{ t('CDTime','技能獨延') }}:</span>
+                                                </el-col>
+                                                <el-col class="textcenter" :span="10">
+                                                    <span data-better="lower">{{attritube['CD']}} s</span>
+                                                </el-col>
+                                            </el-row>
+                                            <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                                style="height:auto;">
+                                                <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                    <span>{{ t('GCDPercent','技能共延') }}:</span>
+                                                </el-col>
+                                                <el-col class="textcenter" :span="10">
+                                                    <span data-better="lower">{{attritube['GCD']}} %</span>
+                                                    <template v-for="row in getDetailRows('GCDPercent','all')">
+                                                        <span v-if="hasDetailSources(row)" class="detail-summary" v-on:click="ToggleDetailBreakdown(row.key)">
+                                                            {{ getDetailSummaryText(row) }}
+                                                        </span>
+                                                        <div v-if="IsDetailBreakdownOpen(row.key)" class="detail-breakdown">
+                                                            <template v-if="row.equipItems && row.equipItems.length">
+                                                                <div v-for="equipItem in row.equipItems" :key="row.key + '-equip-' + equipItem.source" class="detail-breakdown-item">
+                                                                    {{ equipItem.source }} {{ equipItem.value }}%
+                                                                </div>
+                                                                <div v-if="getEquipRemainderValue(row)" class="detail-breakdown-item">
+                                                                    {{ t('ui.common.other','其他') }} {{ getEquipRemainderValue(row) }}%
+                                                                </div>
+                                                            </template>
+                                                            <div v-else-if="row.equipValue" class="detail-breakdown-item">{{ t('ui.common.equip','裝備') }} {{ row.equipValue }}%</div>
+                                                            <div v-for="item in row.supportItems" :key="row.key + '-' + item.source" class="detail-breakdown-item">
+                                                                {{ item.source }} {{ item.value }}%
+                                                            </div>
+                                                        </div>
+                                                    </template>
+                                                </el-col>
+                                            </el-row>
+                                        </div>
+                                        <!-- 混合傷害還沒改成管線寫法，暫時保留原本的 MATK 各項；魔法 / 物理+魔法改用 MATK 計算面板的分段檢視（含來源） -->
+                                        <div v-if="skill.DamageTypeIdx==4">
                                             <el-row class="statusbox" type="flex" align="middle" justify="space-around"
                                                 style="height:40px;">
                                                 <el-col class="bg-purple-light" :span="10" style="text-align: right;">
@@ -7126,7 +7186,47 @@
                                                 </el-col>
                                                 <el-col class="textcenter" :span="10">
                                                     <span data-better="lower">{{attritube['GCD']}} %</span>
-                                                    <template v-for="row in getDetailRows('GCDPercent','all')" :key="row.key">
+                                                    <template v-for="row in getDetailRows('GCDPercent','all')">
+                                                        <span v-if="hasDetailSources(row)" class="detail-summary" v-on:click="ToggleDetailBreakdown(row.key)">
+                                                            {{ getDetailSummaryText(row) }}
+                                                        </span>
+                                                        <div v-if="IsDetailBreakdownOpen(row.key)" class="detail-breakdown">
+                                                            <template v-if="row.equipItems && row.equipItems.length">
+                                                                <div v-for="equipItem in row.equipItems" :key="row.key + '-equip-' + equipItem.source" class="detail-breakdown-item">
+                                                                    {{ equipItem.source }} {{ equipItem.value }}%
+                                                                </div>
+                                                                <div v-if="getEquipRemainderValue(row)" class="detail-breakdown-item">
+                                                                    {{ t('ui.common.other','其他') }} {{ getEquipRemainderValue(row) }}%
+                                                                </div>
+                                                            </template>
+                                                            <div v-else-if="row.equipValue" class="detail-breakdown-item">{{ t('ui.common.equip','裝備') }} {{ row.equipValue }}%</div>
+                                                            <div v-for="item in row.supportItems" :key="row.key + '-' + item.source" class="detail-breakdown-item">
+                                                                {{ item.source }} {{ item.value }}%
+                                                            </div>
+                                                        </div>
+                                                    </template>
+                                                </el-col>
+                                            </el-row>
+                                        </div>
+                                        <!-- 魔法：MATK 各項在 MATK 計算面板的分段檢視，這裡只留技能獨延 / 共延 -->
+                                        <div v-if="skill.DamageTypeIdx==1">
+                                            <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                                style="height:40px;">
+                                                <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                    <span>{{ t('CDTime','技能獨延') }}:</span>
+                                                </el-col>
+                                                <el-col class="textcenter" :span="10">
+                                                    <span data-better="lower">{{attritube['CD']}} s</span>
+                                                </el-col>
+                                            </el-row>
+                                            <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                                style="height:auto;">
+                                                <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                    <span>{{ t('GCDPercent','技能共延') }}:</span>
+                                                </el-col>
+                                                <el-col class="textcenter" :span="10">
+                                                    <span data-better="lower">{{attritube['GCD']}} %</span>
+                                                    <template v-for="row in getDetailRows('GCDPercent','all')">
                                                         <span v-if="hasDetailSources(row)" class="detail-summary" v-on:click="ToggleDetailBreakdown(row.key)">
                                                             {{ getDetailSummaryText(row) }}
                                                         </span>
@@ -7213,7 +7313,7 @@
                                                 </el-col>
                                                 <el-col class="textcenter" :span="10">
                                                     <span data-better="lower">{{attritube['GCD']}} %</span>
-                                                    <template v-for="row in getDetailRows('GCDPercent','all')" :key="row.key">
+                                                    <template v-for="row in getDetailRows('GCDPercent','all')">
                                                         <span v-if="hasDetailSources(row)" class="detail-summary" v-on:click="ToggleDetailBreakdown(row.key)">
                                                             {{ getDetailSummaryText(row) }}
                                                         </span>
@@ -7488,7 +7588,7 @@
                                                 </el-col>
                                                 <el-col class="textcenter" :span="10">
                                                     <span>{{attritube['GCD']}} %</span>
-                                                    <template v-for="row in getDetailRows('GCDPercent','all')" :key="row.key">
+                                                    <template v-for="row in getDetailRows('GCDPercent','all')">
                                                         <span v-if="hasDetailSources(row)" class="detail-summary" v-on:click="ToggleDetailBreakdown(row.key)">
                                                             {{ getDetailSummaryText(row) }}
                                                         </span>
@@ -8022,6 +8122,7 @@
     <script src="js/share_dict.js?v=2"></script>
     <script src="js/share_compact.js?v=4"></script>
     <script src="js/custom_skill.js?v=1"></script>
+    <script src="js/damage_trace_view.js?v=5"></script>
     <script src="js/share_link.js?v=3"></script>
     <script src="js/build_image.js?v=13"></script>
     <script src="js/radial_jump.js?v=12"></script>
@@ -8124,6 +8225,9 @@
                 skillDBClassFilter: 'current',
                 skillIdQuery: '',
                 skillAdvancedOpen: false,
+                matkTrace: null,   // /compute-matk 回傳的計算過程（worker/src/damage-trace.js），MATK 計算面板的分段檢視用
+                atkTraces: null,   // /compute-atk 回傳的 4 組計算過程 { na, nacri, skill, skillcri }
+                atkTraceView: '',  // ATK 分段檢視目前看哪一組；空字串 = 依技能自動（會暴擊的技能看技能暴擊）
                 customSkillBaseline: '',   // 自訂技能載入 / 儲存當下的簽章（skillDirtySig），用來顯示「有未儲存的修改」
                 skillSpecialKeys: ['SpecialATK1', 'SpecialATK2', 'SpecialATK3', 'SpecialATK4', 'SpecialATK5', 'SpecialATK6', 'SpecialATK7', 'SpecialATK8',
                     'SpecialMATK1', 'SpecialMATK2', 'SpecialMATK3'],
@@ -9065,8 +9169,8 @@
                     Survival: true,
                     General: false,
                     CastDelay: false,
-                    ATKCompute: false,
-                    MATKCompute: false,
+                    ATKCompute: true,
+                    MATKCompute: true,
                     DragonBreathCompute: false,
                     MixedCompute: false,
                     SpecialATKPage: false,
@@ -9996,6 +10100,45 @@
                             supportItems: item.supportItems,
                             key: `${effectId}__${targetKind}__${item.targetId}`
                         }));
+                },
+                // 分段檢視的乘區來源：步驟 key → 一般面板同一份明細（全 / 指定目標，各裝備 / 輔助技能給多少）
+                traceStepSources(key, kind) {
+                    if (key === 'skilldamage') {
+                        const g = (this.skillBonusSources || []).find(x => x.key === 'dmg');
+                        if (!g || !g.rows.length) return [];
+                        return [{ key: 'skilldamage', label: this.t('SkillDamagePercent', '技能增傷'), value: this.option.EquipSkillAddDamage, unit: '%',
+                            items: g.rows.map(r => ({ source: r.source + (r.target ? '（' + r.target + '）' : ''), value: r.value })) }];
+                    }
+                    const SPEC = kind === 'atk' ? {
+                        atk: ['Atk', 'all', ''], atkbranch: ['AtkPercent', 'all', '%'], patk: ['PATK', 'all', ''],
+                        race: ['RaceAtkPercent', 'race', '%'], size: ['SizeAtkPercent', 'size', '%'], element: ['ElementalAtkPercent', 'element', '%'],
+                        level: ['LevelAtkPercent', 'level', '%'], weaponranged: ['WeaponRangedDamagePercent', 'all', '%'],
+                        rngdp: ['RangedDamagePercent', 'all', '%'], laterranged: ['RangedDamagePercent', 'all', '%'], meldp: ['MeleeDamagePercent', 'all', '%'],
+                        hitatkdp: ['HitAtkDamagePercent', 'all', '%'], cridp: ['CriDamagePercent', 'all', '%'],
+                        elementresist: ['ElementDamageDealtIncreasedPercent', 'element', '%'],
+                        def: ['BypassDEFPercent', 'all', '%'], deftrans: ['BypassDEFPercent', 'all', '%'], defbypass: ['BypassDEFPercent', 'all', '%'],
+                        res: ['BypassRESPercent', 'all', '%'],
+                    } : {
+                        equipmatk: ['Matk', 'all', ''], matkp: ['MatkPercent', 'all', '%'], smatk: ['SMATK', 'all', '%'],
+                        magicelement: ['ElementalMagicPercent', 'element', '%'], element: ['ElementalMatkPercent', 'element', '%'],
+                        level: ['LevelMatkPercent', 'level', '%'], race: ['RaceMatkPercent', 'race', '%'], size: ['SizeMatkPercent', 'size', '%'],
+                        elementresist: ['ElementDamageDealtIncreasedPercent', 'element', '%'],
+                        mdef: ['BypassMDEFPercent', 'all', '%'], mres: ['BypassMRESPercent', 'all', '%'],
+                    };
+                    const spec = SPEC[key];
+                    if (!spec) return [];
+                    const prefix = { element: 'elementtype_', race: 'racetype_', size: 'sizetype_', level: 'leveltype_' }[spec[1]];
+                    return this.getDetailRows(spec[0], spec[1]).map(row => {
+                        const items = [];
+                        if (row.equipItems && row.equipItems.length) {
+                            row.equipItems.forEach(e => items.push({ source: e.source, value: e.value }));
+                            const rem = this.getEquipRemainderValue(row);
+                            if (rem) items.push({ source: this.t('ui.common.other', '其他'), value: rem });
+                        } else if (row.equipValue) items.push({ source: this.t('ui.common.equip', '裝備'), value: row.equipValue });
+                        (row.supportItems || []).forEach(s => items.push({ source: s.source, value: s.value }));
+                        const label = row.label === '全' ? this.t('ui.equip.alltarget', '全') : (prefix ? this.t(prefix + row.id, row.label) : row.label);
+                        return { key: row.key, label, value: row.value, unit: spec[2], items };
+                    });
                 },
                 getDetailRows(effectId, targetKind) {
                     const rows = [];
@@ -13259,7 +13402,10 @@
                 }, 300),
                 // 把 /compute-atk 結果套用到 computeattribute（ATK 與「物理+魔法」共用）
                 ApplyATKResult(apiResult) {
-                        Object.assign(this.computeattribute, apiResult);
+                        const { traceNA, traceNACri, traceSkill, traceSkillCri, ...atkRest } = apiResult;
+                        Object.assign(this.computeattribute, atkRest);
+                        // 舊版 Worker 沒有 trace → ATK 計算面板顯示原本的固定欄位
+                        this.atkTraces = traceSkill ? { na: traceNA, nacri: traceNACri, skill: traceSkill, skillcri: traceSkillCri } : null;
                         // DPS/平均值是由上面這些欄位算出來的衍生值，套用 API 結果後要一併重算
                         const _dbl = this.ApplyDoubleAttackInfo();
                         this.computeattribute.normalattack_exp = Math.floor(this.NormalAttackExpect(
@@ -13381,7 +13527,9 @@
                                 totalMax += Number(r.Max);
                                 lastResult = r;
                             }
-                            Object.assign(this.computeattribute, lastResult);
+                            const { trace: _lastTrace, ...lastRest } = lastResult;
+                            Object.assign(this.computeattribute, lastRest);
+                            this.matkTrace = null; // 連鎖閃電是 4 次合計，分段檢視只有單次的，用原本的固定欄位
                             this.computeattribute.matk4_min = totalMin;
                             this.computeattribute.matk4_max = totalMax;
                             this.computeattribute.matk4_avg = (totalMin + totalMax) * 0.5;
@@ -13402,7 +13550,9 @@
                 }, 300),
                 // 把單次 /compute-matk 結果套用到 computeattribute（MATK 與「物理+魔法」共用）
                 ApplyMATKResult(r) {
-                    Object.assign(this.computeattribute, r);
+                    const { trace, ...rest } = r;
+                    Object.assign(this.computeattribute, rest);
+                    this.matkTrace = trace || null; // 舊版 Worker 沒有 trace → 面板顯示原本的固定欄位
                     this.computeattribute.matk4_avg = (this.computeattribute.matk4_min + this.computeattribute.matk4_max) * 0.5;
                     this.computeattribute.matkmulti_min = Number(r.Min);
                     this.computeattribute.matkmulti_max = Number(r.Max);
@@ -20002,6 +20152,12 @@
                 // applies = 目前技能吃得到（全技能、指定目前技能或連動技能，例：魔力拳依屬性吃對應的箭矢技能）
                 // ===== 技能設定對話框 / 自訂技能 =====
                 // 目前技能對應到自訂清單裡的哪一筆（沒有 = 內建技能，或已被刪除 / 別人分享來的）
+                // ATK 分段檢視目前顯示哪一組：使用者選過就用選的；否則會暴擊的技能看技能暴擊，其他看技能
+                atkTraceKey() {
+                    const v = this.atkTraceView;
+                    if (v && !(v === 'skillcri' && !this.skill.critical)) return v;
+                    return this.skill.critical ? 'skillcri' : 'skill';
+                },
                 customSkillLevelWatch() {
                     return this.isCustomSkill(this.skill) ? [this.skill.customUuid, this.skill.level] : null;
                 },

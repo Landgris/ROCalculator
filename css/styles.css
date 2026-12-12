@@ -2336,3 +2336,26 @@ table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weig
 :root[data-theme="dark"] .skilldb-dialog .el-input-number__increase {
     background: var(--panel-accent); color: var(--text-color); border-color: var(--border-color);
 }
+
+/* ==================== 計算過程分段檢視（js/damage_trace_view.js） ==================== */
+.dmg-trace { padding: 2px 4px; font-size: 13px; }
+.dmg-trace-sec { margin: 8px 2px 2px; padding: 2px 6px; font-weight: bold; font-size: 12px; background: var(--panel-accent); border-radius: 3px; }
+.dmg-trace-row { display: flex; align-items: baseline; gap: 6px; padding: 3px 6px; border-bottom: 1px solid var(--border-color); }
+.dmg-trace-label { flex: 1; min-width: 0; text-align: right; }
+.dmg-trace-op { width: 90px; flex: none; text-align: center; color: #409eff; font-family: Consolas, monospace; font-size: 12px; }
+.dmg-trace-val { width: 150px; flex: none; text-align: center; font-variant-numeric: tabular-nums; }
+.dmg-trace-noop { opacity: .45; }
+.dmg-trace-total { font-weight: bold; border-top: 2px solid var(--border-color); }
+.dmg-trace-toggle { padding: 4px 6px; font-size: 12px; opacity: .7; cursor: pointer; user-select: none; text-align: center; }
+.dmg-trace-toggle:hover { opacity: 1; }
+.dmg-trace-has-src { cursor: pointer; }
+.dmg-trace-has-src:hover { background: var(--row-bg); }
+.dmg-trace-caret { margin-right: 2px; color: #409eff; }
+.dmg-trace-src { margin: 0 6px 4px 30%; padding: 4px 8px; font-size: 12px; background: var(--row-bg); border-left: 2px solid #409eff; }
+.dmg-trace-src-group + .dmg-trace-src-group { margin-top: 4px; }
+.dmg-trace-src-head { display: flex; justify-content: space-between; font-weight: bold; }
+.dmg-trace-src-item { display: flex; justify-content: space-between; padding-left: 10px; opacity: .85; }
+.dmg-trace-child { font-size: 12px; opacity: .8; }
+.dmg-trace-child .dmg-trace-label { padding-left: 20px; }
+.dmg-trace-switch { text-align: center; padding: 4px 0; }
+.dmg-trace-op { word-break: break-all; }
