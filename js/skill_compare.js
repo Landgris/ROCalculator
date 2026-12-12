@@ -67,7 +67,8 @@
                 clearTimeout(this._timer);
                 if (!this.keys.some(Boolean)) return;
                 this._timer = setTimeout(() => {
-                    if (Object.values(this.app.apiLoading).some(Boolean)) { this.schedule(400); return; }
+                    // 主畫面請求還沒回來、或裝備試算（試穿 / 自動配裝）進行中：畫面上是暫時的狀態，晚點再算
+                    if (Object.values(this.app.apiLoading).some(Boolean) || (window.EquipTrial && EquipTrial.busy)) { this.schedule(400); return; }
                     this.refresh();
                 }, delay == null ? 800 : delay);
             },

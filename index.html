@@ -2025,6 +2025,10 @@
         <radial-jump-menu container=".main-content-row" :inner="radialJumpInner" :outer="radialJumpOuter" :start-steps="1" :detail="radialDetail" :t="t"
             v-on:select="onJumpToEquipPart"></radial-jump-menu>
 
+        <!-- 試穿：先看換上後的傷害差多少，按「穿上」才換（js/equip_try.js） -->
+        <equip-try-dialog v-if="gameItemEnabled" ref="equipTry" :app="$root"></equip-try-dialog>
+        <!-- 裝備貢獻度：各部位拿掉後掉多少（更多 ▸ 裝備貢獻度） -->
+        <equip-contrib-dialog v-if="gameItemEnabled" ref="equipContrib" :app="$root"></equip-contrib-dialog>
         <!-- 裝備查詢：搜尋道具/套裝，「穿上」直接填進對應部位 -->
         <game-item-search-dialog v-if="gameItemEnabled" :visible.sync="gameSearchVisible" :items="gameItemNames" :t="t"
             :version="gameEquipVersion" :api-base-url="apiBaseUrl" :item-name="gameItemName"
@@ -4826,6 +4830,7 @@
                                 <el-dropdown-menu slot="dropdown">
                                     <el-dropdown-item command="aiparse" icon="el-icon-magic-stick">{{ t('ui.equip.aiparse', 'AI解析') }}</el-dropdown-item>
                                     <el-dropdown-item command="equipdb" icon="el-icon-folder-opened">{{ t('ui.equip.dblist', '自訂裝備') }}</el-dropdown-item>
+                                    <el-dropdown-item v-if="gameItemEnabled" command="contrib" icon="el-icon-data-analysis">{{ t('ui.equipcontrib.title', '裝備貢獻度') }}</el-dropdown-item>
                                 </el-dropdown-menu>
                             </el-dropdown>
                         </el-col>
@@ -4844,7 +4849,7 @@
                                 <div class="bg-purple" id="equip-anchor-weaponr" style="padding: 0px 2px;">
                                     <el-row class="effectline" type="flex" align="middle">
                                         <el-col class="textcenter" :span="24">
-                                            <span class="equip-slot-label">{{t(equipspartlist[0].id, equipspartlist[0].label)}}</span>
+                                            <span class="equip-slot-label">{{t(equipspartlist[0].id, equipspartlist[0].label)}}</span><span v-if="gameItemEnabled && partGameSlot(0)" class="equip-try-btn" :title="t('ui.equiptry.tip', '試穿：先看換上後傷害差多少')" v-on:click.stop="openEquipTry(0)"><i class="el-icon-view"></i> {{ t('ui.equiptry.title', '試穿') }}</span>
                                         </el-col>
                                     </el-row>
                                     <el-row v-if="!gameItemEnabled" class="effectline equip-manual-row" :gutter="4" type="flex" align="middle">
@@ -5019,7 +5024,7 @@
                                 <div class="bg-purple" id="equip-anchor-weaponl" :class="{ 'offhand-twohand': isTwoHandOccupied }" :inert="isTwoHandOccupied" :aria-disabled="isTwoHandOccupied ? 'true' : null" style="padding: 0px 2px;">
                                     <el-row class="effectline" type="flex" align="middle">
                                         <el-col class="textcenter" :span="24">
-                                            <span class="equip-slot-label">{{t(equipspartlist[1].id, equipspartlist[1].label)}}</span>
+                                            <span class="equip-slot-label">{{t(equipspartlist[1].id, equipspartlist[1].label)}}</span><span v-if="gameItemEnabled && partGameSlot(1)" class="equip-try-btn" :title="t('ui.equiptry.tip', '試穿：先看換上後傷害差多少')" v-on:click.stop="openEquipTry(1)"><i class="el-icon-view"></i> {{ t('ui.equiptry.title', '試穿') }}</span>
                                             <div v-if="isTwoHandOccupied" class="offhand-twohand-note">{{ t('ui.equip.twohandnote', '主手為雙手武器，副手無法裝備') }}</div>
                                         </el-col>
                                     </el-row>
@@ -5143,7 +5148,7 @@
                                         :class="{ 'part-occupied': occupiedParts[pi] !== undefined }" :inert="occupiedParts[pi] !== undefined" :aria-disabled="occupiedParts[pi] !== undefined ? 'true' : null">
                                         <el-row class="effectline" type="flex" align="middle">
                                             <el-col class="textcenter" :span="24">
-                                                <span class="equip-slot-label">{{t(equipspartlist[pi].id, equipspartlist[pi].label)}}</span>
+                                                <span class="equip-slot-label">{{t(equipspartlist[pi].id, equipspartlist[pi].label)}}</span><span v-if="gameItemEnabled && partGameSlot(pi)" class="equip-try-btn" :title="t('ui.equiptry.tip', '試穿：先看換上後傷害差多少')" v-on:click.stop="openEquipTry(pi)"><i class="el-icon-view"></i> {{ t('ui.equiptry.title', '試穿') }}</span>
                                                 <div v-if="occupiedParts[pi] !== undefined" class="offhand-twohand-note">{{ occupiedNote(pi) }}</div>
                                             </el-col>
                                         </el-row>
@@ -5239,7 +5244,7 @@
                                     <div class="bg-purple-light" :id="'equip-anchor-' + item.id" style="padding: 0px 4px;">
                                         <el-row class="effectline" type="flex" align="middle">
                                             <el-col class="textcenter" :span="24">
-                                                <span class="equip-slot-label">{{t(item.id, item.label)}}</span>
+                                                <span class="equip-slot-label">{{t(item.id, item.label)}}</span><span v-if="gameItemEnabled && partGameSlot(eqindex+28)" class="equip-try-btn" :title="t('ui.equiptry.tip', '試穿：先看換上後傷害差多少')" v-on:click.stop="openEquipTry(eqindex+28)"><i class="el-icon-view"></i> {{ t('ui.equiptry.title', '試穿') }}</span>
                                             </el-col>
                                         </el-row>
                                         <game-item-picker :show-grade="gameShowGrade" v-if="gameItemEnabled && partGameSlot(eqindex+28)" :value="equipspartlist[eqindex+28].gameItem"
@@ -6803,6 +6808,8 @@
     <script src="js/ai_equip_parser.js?v=32"></script>
     <script src="js/stat_change_flash.js?v=4"></script>
     <script src="js/quick_compare.js?v=5"></script>
+    <script src="js/equip_trial.js?v=1"></script>
+    <script src="js/equip_try.js?v=1"></script>
     <script src="js/lua51_bytecode.js?v=1"></script>
     <script src="js/loader_runner_data.js?v=1"></script>
     <script src="js/game_equip.js?v=41"></script>
@@ -10306,6 +10313,7 @@
                 onEquipMoreCommand(cmd) {
                     if (cmd === 'aiparse') this.OpenAiParserFromMain();
                     else if (cmd === 'equipdb') this.onOpenEquipDB();
+                    else if (cmd === 'contrib' && this.$refs.equipContrib) this.$refs.equipContrib.open();
                 },
                 openCharImportPaste() {
                     this.charImport = { visible: true, paste: true, busy: false, preview: null, text: '' };
@@ -10705,6 +10713,9 @@
                     if (prev.left && !now.left) { this.subweapon = _.cloneDeep(this.subweapon_init); changed = true; }
                     if (prev.ammo && !now.ammo) { this.weapon.ArrowATK = 0; this.weapon.BulletATK = 0; changed = true; }
                     return changed;
+                },
+                openEquipTry(pi) {
+                    if (this.$refs.equipTry) this.$refs.equipTry.open(pi);
                 },
                 onGameItemInput(pi, val) {
                     // 多部位頭飾選在下面的部位（例如頭中選了頭上+頭中的道具）：移到最上面的部位，這格清空

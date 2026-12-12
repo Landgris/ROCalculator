@@ -2422,3 +2422,22 @@ table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weig
 .skill-compare-foot { display: flex; align-items: center; gap: 8px; padding: 6px 4px 2px; }
 .skill-compare-note { font-size: 11px; opacity: .6; }
 .skill-compare-err { color: #f56c6c; font-size: 12px; padding: 2px 6px; }
+
+/* 試穿（js/equip_try.js）：部位標題旁的按鈕、對話框 */
+.equip-try-btn { margin-left: 6px; font-size: 11px; color: #409eff; cursor: pointer; opacity: .75; white-space: nowrap; }
+.equip-try-btn:hover { opacity: 1; text-decoration: underline; }
+.equip-try-cur { font-size: 13px; margin-bottom: 6px; opacity: .8; }
+.equip-try-result { margin-top: 10px; min-height: 60px; }
+.equip-try-row { display: flex; align-items: center; }
+.equip-try-row .dmg-trace-label { flex: 1; text-align: right; padding-right: 12px; }
+.equip-try-val { width: 190px; flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.equip-try-pct { width: 80px; flex: none; text-align: right; font-family: Consolas, monospace; font-size: 13px; }
+.equip-try-pct.up { color: #13ce66; }
+.equip-try-pct.down { color: #f56c6c; }
+.equip-try-main .dmg-trace-label, .equip-try-main .equip-try-val, .equip-try-main .equip-try-pct { font-weight: bold; font-size: 15px; }
+.equip-try-note { font-size: 12px; opacity: .7; padding: 8px 4px; text-align: center; }
+.equip-try-note.err { color: #f56c6c; opacity: 1; }
+.equip-contrib-row { cursor: pointer; }
+.equip-contrib-row:hover { background: var(--panel-accent); }
+.equip-contrib-row .dmg-trace-label { text-align: left; padding-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.equip-contrib-item { font-size: 12px; opacity: .75; }
