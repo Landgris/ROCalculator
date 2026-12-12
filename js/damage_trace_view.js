@@ -75,6 +75,7 @@
                         if (s.key === 'splithit') return '÷' + num(a);
                         if (s.key === 'atkp') return '×' + num(a) + '%';
                         if (typeof a === 'string') return a;
+                        if (s.key === 'refine') return pair(v => '+' + num(v));
                         if (RATE_KEYS.has(s.key) || s.key === 'sizefix') return pair(v => pct2(Number(v) * 100) + '%');
                         return '';
                     default: return '';

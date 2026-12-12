@@ -5376,6 +5376,17 @@
                                             <div v-show="UIPanel['ATKCompute']">
                                                 <!-- 新版 Worker 回傳計算過程：可切換 技能 / 技能暴擊 / 普攻 / 普攻暴擊（js/damage_trace_view.js）；舊版沒有 trace 時顯示下面原本的固定欄位 -->
                                                 <template v-if="atkTraces">
+                                                    <!-- 跟遊戲內角色面板同樣寫法：素質ATK + ATK加值（ATK加值 = 裝備ATK + 一般精煉ATK） -->
+                                                    <el-row class="statusbox matk-panel-row" type="flex" align="middle" justify="space-around" style="height:40px;">
+                                                        <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                            <el-tooltip effect="dark" :content="t('ui.panel.atkpaneltip', '跟遊戲內角色面板相同：素質ATK + ATK加值（裝備ATK + 一般精煉ATK）')" placement="top">
+                                                                <span>{{ t('ui.panel.atkpanel', 'ATK（素質 + 加值）') }} <i class="el-icon-question"></i></span>
+                                                            </el-tooltip>
+                                                        </el-col>
+                                                        <el-col class="textcenter" :span="10">
+                                                            <span>{{ atkPanelValue.status }} + {{ atkPanelValue.bonus }}</span>
+                                                        </el-col>
+                                                    </el-row>
                                                     <div class="dmg-trace-switch">
                                                         <el-radio-group :value="atkTraceKey" v-on:input="v => atkTraceView = v" size="mini">
                                                             <el-radio-button label="skill">{{ t('ui.dmgtrace.skill', '技能') }}</el-radio-button>
@@ -5594,6 +5605,17 @@
                                         <el-collapse-transition>
                                             <div v-show="UIPanel['MATKCompute']">
                                                 <!-- 新版 Worker 回傳計算過程：每個乘區一列（js/damage_trace_view.js）；舊版沒有 trace 時顯示下面原本的固定欄位 -->
+                                                <!-- 跟遊戲內角色面板同樣寫法：素質MATK + MATK加值（MATK加值 = 裝備MATK + 一般精煉MATK） -->
+                                                <el-row v-if="matkTrace" class="statusbox matk-panel-row" type="flex" align="middle" justify="space-around" style="height:40px;">
+                                                    <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                        <el-tooltip effect="dark" :content="t('ui.panel.matkpaneltip', '跟遊戲內角色面板相同：素質MATK + MATK加值（裝備MATK + 一般精煉MATK）')" placement="top">
+                                                            <span>{{ t('ui.panel.matkpanel', 'MATK（素質 + 加值）') }} <i class="el-icon-question"></i></span>
+                                                        </el-tooltip>
+                                                    </el-col>
+                                                    <el-col class="textcenter" :span="10">
+                                                        <span>{{ matkPanelValue.status }} + {{ matkPanelValue.bonus }}</span>
+                                                    </el-col>
+                                                </el-row>
                                                 <damage-trace-view v-if="matkTrace" :trace="matkTrace" :t="t" :sources="traceStepSources"></damage-trace-view>
                                                 <div v-else>
                                                 <el-row class="statusbox" type="flex" align="middle" justify="space-around"
@@ -8122,7 +8144,7 @@
     <script src="js/share_dict.js?v=2"></script>
     <script src="js/share_compact.js?v=4"></script>
     <script src="js/custom_skill.js?v=1"></script>
-    <script src="js/damage_trace_view.js?v=5"></script>
+    <script src="js/damage_trace_view.js?v=6"></script>
     <script src="js/share_link.js?v=3"></script>
     <script src="js/build_image.js?v=13"></script>
     <script src="js/radial_jump.js?v=12"></script>
@@ -20153,6 +20175,16 @@
                 // ===== 技能設定對話框 / 自訂技能 =====
                 // 目前技能對應到自訂清單裡的哪一筆（沒有 = 內建技能，或已被刪除 / 別人分享來的）
                 // ATK 分段檢視目前顯示哪一組：使用者選過就用選的；否則會暴擊的技能看技能暴擊，其他看技能
+                // MATK 計算面板最上面那行（同遊戲角色面板）：素質MATK + MATK加值，MATK加值 = 裝備MATK + 一般精煉MATK
+                // ATK 計算面板最上面那行（同遊戲角色面板）：素質ATK + ATK加值，ATK加值 = 裝備ATK + 一般精煉ATK
+                atkPanelValue() {
+                    const n = v => Number(v) || 0;
+                    return { status: n(this.attritube.StatusATK), bonus: n(this.attritube.ATK) + n(this.weapon.refineatk) };
+                },
+                matkPanelValue() {
+                    const n = v => Number(v) || 0;
+                    return { status: n(this.attritube.StatusMATK), bonus: n(this.attritube.MATK) + n(this.weapon.refinematk) };
+                },
                 atkTraceKey() {
                     const v = this.atkTraceView;
                     if (v && !(v === 'skillcri' && !this.skill.critical)) return v;
