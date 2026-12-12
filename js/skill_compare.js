@@ -4,7 +4,8 @@
  * 每招用 app.buildSkillContext(skill)（沙盒試算，見 index.html）組出送 Worker 的輸入，4 招合成一次 /compute-batch。
  * 傷害 / DPS 的算法跟主畫面相同：物理用 NormalAttackExpect / ComputeATKDPS（會暴擊的技能依暴擊率加權），
  * 魔法用平均 × 每秒次數（魔力拳另乘二刀與 50% 觸發率；連鎖閃電 4 次合計，同主畫面）。
- * 第一版只支援物理(0) / 魔法(1)。主畫面重算完（onOption）約 0.8 秒後才更新；請求內容沒變就不重送。
+ * 龍息 / 獵鷹：每下傷害 × 每秒次數；混合：同魔法；陷阱：平均（主畫面陷阱沒有 DPS，這裡也不顯示）。
+ * 支援全部類型，物理+魔法(6) 除外（它是普攻觸發，沒有「技能傷害」）。主畫面重算完（onOption）約 0.8 秒後才更新；請求內容沒變就不重送。
  * 選了哪些招依職業記在 localStorage 'StoreDB_SkillCompare' { classid: [skillKey...] }。
  */
 (function () {
@@ -22,10 +23,10 @@
         computed: {
             t() { return this.app.t; },
             classid() { return this.app.status.classid; },
-            // 可以比較的技能：目前職業清單（含 ★ 自訂）裡的物理 / 魔法技能
+            // 可以比較的技能：目前職業清單（含 ★ 自訂）裡的技能（物理+魔法 6 是普攻觸發，不列）
             options() {
                 return (this.app.StoreDB_JobMapedSkill || [])
-                    .filter(x => x && x.skill && [0, 1].includes(Number(x.skill.DamageTypeIdx)))
+                    .filter(x => x && x.skill && [0, 1, 2, 3, 4, 5].includes(Number(x.skill.DamageTypeIdx)))
                     .map(x => ({ key: this.app.skillKey(x.skill), label: this.app.skillOptionLabel(x.skill) + ' Lv' + x.skill.level, skill: x.skill }));
             },
             rows() {
@@ -84,6 +85,8 @@
                         const chain = app.normalizeSkillId(ctx.skill.id) === 'WL_CHAINLIGHTNING';
                         for (let n = 0; n < (chain ? 4 : 1); n++) items.push({ kind: 'matk', input: Object.assign({}, ctx.matkInput, { mflag: -n * 100 }) });
                         p.count = chain ? 4 : 1;
+                    } else if (ctx.miscInput) {
+                        items.push({ kind: ctx.miscInput.kind, input: ctx.miscInput.input }); p.count = 1;
                     }
                     plan.push(p);
                 }
@@ -122,6 +125,12 @@
                     const dps = app.ComputeATKDPS(r.SkillDamage_min, r.SkillDamage_max, cmin, cmax, null, ctx.hitPerSec, ctx.critRate);
                     return { dmg, dps };
                 }
+                const perSec = v => Math.floor(v * ctx.hitPerSec * 100) / 100;
+                if (ctx.damageType === 2 || ctx.damageType === 5) {
+                    const dmg = Number(ctx.damageType === 2 ? rs[0].DragonBreathDMG : rs[0].FalconDMG);
+                    return { dmg, dps: perSec(dmg) };
+                }
+                if (ctx.damageType === 3) return { dmg: Math.floor((Number(rs[0].TrapDMG_min) + Number(rs[0].TrapDMG_max)) / 2), dps: null };
                 const min = rs.reduce((s, r) => s + Number(r.Min), 0), max = rs.reduce((s, r) => s + Number(r.Max), 0);
                 let per = Math.floor((min + max) / 2);
                 const dmg = per;
@@ -154,7 +163,7 @@
   <div v-if="error" class="skill-compare-err">{{ error }}</div>
   <div class="skill-compare-foot">
     <el-button v-if="keys.length < 4" size="mini" icon="el-icon-plus" @click="addRow">{{ t('ui.skillcmp.add', '加入比較') }}</el-button>
-    <span class="skill-compare-note">{{ t('ui.skillcmp.note', '物理 / 魔法技能，最多 4 招') }}</span>
+    <span class="skill-compare-note">{{ t('ui.skillcmp.note', '最多 4 招') }}</span>
   </div>
 </div>`,
     });
