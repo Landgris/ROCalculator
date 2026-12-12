@@ -2406,3 +2406,6 @@ table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weig
 /* 各乘區整合：逐項 %，不顯示傷害 */
 .dmg-trace-summary .dmg-trace-label { text-align: right; padding-right: 12px; }
 .dmg-trace-sumval { width: 45%; flex: none; text-align: left; color: #409eff; font-family: Consolas, monospace; font-size: 13px; }
+/* 技能加成來源：收合時也顯示的獨延 / SP 消耗；技能卡片減免後的詠唱延遲 */
+.csk-bonus-line { display: flex; justify-content: space-between; padding: 2px 8px 2px 24px; font-size: 12px; border-top: 1px dashed var(--border-color); }
+.skill-time-adj { margin-left: 6px; font-size: 13px; font-weight: normal; color: #13ce66; white-space: nowrap; }

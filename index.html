@@ -75,7 +75,7 @@
             });
         }
     </script>
-    <link rel='stylesheet' href='./css/styles.css?v=71' />
+    <link rel='stylesheet' href='./css/styles.css?v=72' />
 </head>
 
 <body>
@@ -4514,19 +4514,19 @@
                                             <div class="gwc-grid">
                                                 <div class="gwc-stat">
                                                     <div class="gwc-stat-label">{{ t('ui.skill.fixedcast', '固定詠唱') }}</div>
-                                                    <div class="gwc-stat-value">{{ EvalFormula(skill.FCT) }} <small>s</small></div>
+                                                    <div class="gwc-stat-value">{{ EvalFormula(skill.FCT) }} <small>s</small><span v-if="skillTimeAdjust.fct" class="skill-time-adj">{{ skillTimeAdjust.fct }}</span></div>
                                                 </div>
                                                 <div class="gwc-stat">
                                                     <div class="gwc-stat-label">{{ t('ui.skill.variablecast', '變動詠唱') }}</div>
-                                                    <div class="gwc-stat-value">{{ EvalFormula(skill.VCT) }} <small>s</small></div>
+                                                    <div class="gwc-stat-value">{{ EvalFormula(skill.VCT) }} <small>s</small><span v-if="skillTimeAdjust.vct" class="skill-time-adj">{{ skillTimeAdjust.vct }}</span></div>
                                                 </div>
                                                 <div class="gwc-stat">
                                                     <div class="gwc-stat-label">{{ t('ui.skill.independentdelay', '獨立延遲') }}</div>
-                                                    <div class="gwc-stat-value">{{ EvalFormula(skill.CD) }} <small>s</small></div>
+                                                    <div class="gwc-stat-value">{{ EvalFormula(skill.CD) }} <small>s</small><span v-if="skillTimeAdjust.cd" class="skill-time-adj">{{ skillTimeAdjust.cd }}</span></div>
                                                 </div>
                                                 <div class="gwc-stat">
                                                     <div class="gwc-stat-label">{{ t('ui.skill.globaldelay', '共通延遲') }}</div>
-                                                    <div class="gwc-stat-value">{{ EvalFormula(skill.GCD) }} <small>s</small></div>
+                                                    <div class="gwc-stat-value">{{ EvalFormula(skill.GCD) }} <small>s</small><span v-if="skillTimeAdjust.gcd" class="skill-time-adj">{{ skillTimeAdjust.gcd }}</span></div>
                                                 </div>
                                             </div>
                                         </div>
@@ -4541,9 +4541,14 @@
                                         <span class="csk-opt-id">{{ skill.id || t('ui.skill.effectidunset', '未指定 ID') }}</span>
                                         <span class="csk-bonus-sum">
                                             <span>{{ t('SkillDamagePercent', '技能增傷') }} {{ option.EquipSkillAddDamage }}%</span>
-                                            <span v-if="attritube['CD']">{{ t('CDTime', '技能獨延') }} {{ attritube['CD'] }}s</span>
-                                            <span v-if="attritube['SkillSPCost']">SP {{ attritube['SkillSPCost'] > 0 ? '+' : '' }}{{ attritube['SkillSPCost'] }}</span>
                                         </span>
+                                    </div>
+                                    <!-- 減這個技能的獨延 / SP 消耗：收合時也看得到 -->
+                                    <div v-if="attritube['CD']" class="csk-bonus-line">
+                                        <span>{{ t('CDTime', '技能獨延') }}</span><span class="csk-bonus-val">{{ attritube['CD'] }}s</span>
+                                    </div>
+                                    <div v-if="attritube['SkillSPCost']" class="csk-bonus-line">
+                                        <span>{{ t('SkillSPCost', '技能SP消耗') }}</span><span class="csk-bonus-val">{{ attritube['SkillSPCost'] > 0 ? '+' : '' }}{{ attritube['SkillSPCost'] }}</span>
                                     </div>
                                     <div v-show="UIPanel['SkillBonusPanel']" class="csk-bonus-body">
                                         <template v-for="grp in skillBonusSources">
@@ -4586,20 +4591,6 @@
                                         </el-button>
                                     </el-col>
                                 </el-row>
-                                <!-- 目前技能吃得到的效果：正常大小 -->
-                                <div v-for="(skillEffect, index) in skillEffectsSplit.current" :key="'cur-' + index">
-                                    <el-row class="statusbox skill-effect-current" :gutter="4" type="flex" align="middle">
-                                        <el-col class="textcenter" :span="12">
-                                            {{ skillEffect.skillName }} {{ skillEffect.type }}
-                                        </el-col>
-                                        <el-col class="textcenter" :span="6">
-                                            {{ skillEffect.value }}
-                                        </el-col>
-                                        <el-col class="textcenter" :span="6">
-                                            {{ skillEffect.unit }}
-                                        </el-col>
-                                    </el-row>
-                                </div>
                                 <!-- 其他技能的效果：收起來，點開以小字列出 -->
                                 <div v-if="skillEffectsSplit.others.length" class="skill-effect-others">
                                     <div class="seo-toggle" @click="showOtherSkillEffects = !showOtherSkillEffects">
@@ -7952,7 +7943,7 @@
                     <el-col :span="6">
                         <div>
                             <el-input v-model.number="weapon.refinelevel"
-                                v-on:input="onChangeRefineLevel" :placeholder="t('ui.equip.refinelevel', '精鍊等級')">
+                                v-on:input="onWeaponRefineInput(0)" :placeholder="t('ui.equip.refinelevel', '精鍊等級')">
                             </el-input>
                         </div>
                     </el-col>
@@ -8079,7 +8070,7 @@
             </el-col>
             <el-col :span="6">
                 <div class="grid-content">
-                    <el-input v-model.number="subweapon.refinelevel" placeholder="SRL">
+                    <el-input v-model.number="subweapon.refinelevel" v-on:input="syncHandRefineToGameItem(1, subweapon.refinelevel)" placeholder="SRL">
                     </el-input>
                 </div>
             </el-col>
@@ -8127,7 +8118,7 @@
                 <el-col :span="6">
                     <div>
                         <el-input v-model.number="subweapon.refinelevel"
-                            v-on:input="onChangeRefineLevel" :placeholder="t('ui.equip.refinelevel', '精鍊等級')">
+                            v-on:input="onWeaponRefineInput(1)" :placeholder="t('ui.equip.refinelevel', '精鍊等級')">
                         </el-input>
                     </div>
                 </el-col>
@@ -12102,7 +12093,14 @@
                     this.requestGameEquip();
                     this.scheduleAutoSave();
                 },
-                // 武器欄位的精煉改了 → 同步到主手 / 副手的遊戲道具格（見 watch 'weapon.refinelevel'）
+                // 使用者在武器欄位輸入精煉：重算精煉 ATK，並同步到主手 / 副手的遊戲道具格
+                // （只接輸入事件，不用 watch：匯入角色 / 讀取配置時程式會先設道具格精煉、再把武器欄位重設成 0，
+                //   用 watch 會把 0 寫回道具格，精煉被清掉）
+                onWeaponRefineInput(pi) {
+                    this.onChangeRefineLevel();
+                    this.syncHandRefineToGameItem(pi, pi === 0 ? this.weapon.refinelevel : this.subweapon.refinelevel);
+                },
+                // 武器欄位的精煉 → 主手 / 副手的遊戲道具格
                 syncHandRefineToGameItem(pi, v) {
                     if (!this.gameItemEnabled) return;
                     const part = this.equipspartlist[pi];
@@ -20311,6 +20309,32 @@
                     const n = v => Number(v) || 0;
                     return { status: n(this.attritube.StatusATK), bonus: n(this.attritube.ATK) + n(this.weapon.refineatk) };
                 },
+                // 技能卡片「固定詠唱 / 變動詠唱 / 獨立延遲 / 共通延遲」後面顯示裝備減免後的值（不改原本的數值）：
+                //   固詠 / 變詠 / 獨延：秒數減免「−2s = 0s」；共延：%「−20% = 0.8s」。算法同 ComputeCastDelay
+                //   （變詠的秒數減免在 DEX/INT、% 減免之前，這裡只顯示秒數那一步）
+                skillTimeAdjust() {
+                    const r2 = v => Math.round(v * 100) / 100;
+                    const sec = v => (v > 0 ? '+' : '−') + r2(Math.abs(v)) + 's';
+                    const flat = (base, d) => {
+                        d = Number(d) || 0;
+                        if (!d || base <= 0) return ''; // 基礎值本來就是 0 的不顯示
+                        return ' ' + sec(d) + ' = ' + r2(Math.max(0, base + d)) + 's';
+                    };
+                    const ev = k => Number(this.EvalFormula(this.skill[k])) || 0;
+                    const gcdPct = Number(this.attritube['GCD']) || 0;
+                    let gcd = '';
+                    if (gcdPct && ev('GCD') > 0) {
+                        const rate = (1 - (-gcdPct) / 100) * 100;
+                        const after = Math.floor(Math.round(ev('GCD') * rate * 1e6) / 1e6) / 100;
+                        gcd = ' ' + (gcdPct > 0 ? '+' : '−') + r2(Math.abs(gcdPct)) + '% = ' + Math.max(0, after) + 's';
+                    }
+                    return {
+                        fct: flat(ev('FCT'), this.attritube['FCT']),
+                        vct: flat(ev('VCT'), this.attritube['VCTS']),
+                        cd: flat(ev('CD'), this.attritube['CD']),
+                        gcd,
+                    };
+                },
                 matkPanelValue() {
                     const n = v => Number(v) || 0;
                     return { status: n(this.attritube.StatusMATK), bonus: n(this.attritube.MATK) + n(this.weapon.refinematk) };
@@ -20536,8 +20560,6 @@
                 }
             },
             watch: {
-                'weapon.refinelevel'(v) { this.syncHandRefineToGameItem(0, v); },
-                'subweapon.refinelevel'(v) { this.syncHandRefineToGameItem(1, v); },
                 // 自訂技能的名稱還是自動取的「技能名 LvN」時，改等級就跟著改名（同一個自訂技能才算，切換技能不算）
                 customSkillLevelWatch(now, prev) {
                     if (!now || !prev || !now[0] || now[0] !== prev[0] || now[1] === prev[1]) return;
