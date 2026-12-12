@@ -2359,3 +2359,50 @@ table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weig
 .dmg-trace-child .dmg-trace-label { padding-left: 20px; }
 .dmg-trace-switch { text-align: center; padding: 4px 0; }
 .dmg-trace-op { word-break: break-all; }
+
+/* 計算結果卡片：結果列（原本的 statusbox）改成跟分段檢視一樣的樣式 */
+.dmg-result-card { margin-bottom: 6px; }
+.dmg-result-card .el-row.statusbox {
+    height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 4px 6px !important;
+    background: transparent !important; border: none !important; border-bottom: 1px solid var(--border-color) !important;
+    border-radius: 0 !important; box-shadow: none !important; font-size: 15px;
+}
+.dmg-result-card .el-row.statusbox .el-col { padding: 0 !important; }
+.dmg-result-card .el-row.statusbox .el-col:first-child { text-align: right; padding-right: 10px !important; }
+.dmg-result-card .bg-purple-light, .dmg-result-card .bg-purple { background: transparent !important; }
+/* 計算結果比底下的計算過程大一號，一眼分得出來 */
+.dmg-result-card .el-row.statusbox, .dmg-result-card .el-row.statusbox span, .dmg-result-card .el-row.statusbox div { font-size: 15px; }
+.dmg-result-card .el-row.statusbox { padding: 6px 6px !important; }
+.dmg-result-card > .dmg-trace-sec { font-size: 13px; }
+.matk-panel-row { margin-bottom: 4px; }
+.matk-panel-row .dmg-trace-op { width: 0; }
+/* 計算過程對話框：高度依內容；整合卡片下方的按鈕 */
+/* 對話框高度依內容、最多到視窗底（上方 top=40px + 下方留 40px）；內容超過就在框內捲動 */
+.dmg-trace-dialog { height: auto !important; max-height: calc(100vh - 80px) !important; display: flex !important; flex-direction: column; overflow: hidden; }
+.dmg-trace-dialog .el-dialog__header { flex: none; }
+.dmg-trace-dialog .el-dialog__body { flex: 1 1 auto; min-height: 0; overflow-y: auto !important; overflow-x: hidden; }
+.dmg-trace-more { text-align: center; padding: 6px 0 4px; }
+.dmg-trace-count { opacity: .6; margin-left: 2px; }
+
+/* 詠唱 & 延遲卡片（搬到傷害分頁）：行樣式同計算結果卡片，字比結果小一號；標題列改成分段標題樣式 */
+.dmg-card { margin-top: 6px; }
+.dmg-card .el-row.statusbox {
+    height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 4px 6px !important;
+    background: transparent !important; border: none !important; border-bottom: 1px solid var(--border-color) !important;
+    border-radius: 0 !important; box-shadow: none !important;
+}
+.dmg-card .el-row.statusbox, .dmg-card .el-row.statusbox span, .dmg-card .el-row.statusbox div { font-size: 14px; }
+.dmg-card .el-row.statusbox .el-col { padding: 0 !important; }
+.dmg-card .el-row.statusbox .el-col:first-child { text-align: right; padding-right: 10px !important; }
+.dmg-card .bg-purple-light, .dmg-card .bg-purple { background: transparent !important; }
+.dmg-card .el-row.titlebox {
+    height: auto !important; min-height: 0 !important; margin: 8px 2px 2px !important; padding: 2px 6px !important;
+    background: var(--panel-accent) !important; border-radius: 3px; border: none !important;
+}
+.dmg-card .el-row.titlebox span { font-size: 12px; font-weight: bold; }
+.dmg-card .el-row.titlebox .el-col:first-child { display: none; }
+.dmg-card .el-row.titlebox .el-col { text-align: left !important; }
+.dmg-card .el-row.titlebox .panel-mode-btns { text-align: right !important; }
+/* 各乘區整合：逐項 %，不顯示傷害 */
+.dmg-trace-summary .dmg-trace-label { text-align: right; padding-right: 12px; }
+.dmg-trace-sumval { width: 45%; flex: none; text-align: left; color: #409eff; font-family: Consolas, monospace; font-size: 13px; }

@@ -75,7 +75,7 @@
             });
         }
     </script>
-    <link rel='stylesheet' href='./css/styles.css?v=64' />
+    <link rel='stylesheet' href='./css/styles.css?v=71' />
 </head>
 
 <body>
@@ -560,6 +560,54 @@
                     </el-scrollbar>
                 </el-col>
             </el-row>
+        </el-dialog>
+        <!-- 傷害計算過程（每個乘區一列，可點開來源）：ATK / MATK 面板的「查看計算過程」打開 -->
+        <el-dialog :visible.sync="UIPanel['DamageTraceDialog']" v-on:close="ClosePanel('DamageTraceDialog')" custom-class="Dialogue-container dmg-trace-dialog"
+            width="560px" top="40px" :append-to-body="true">
+            <span slot="title">{{ damageTraceKind === 'matk' ? t('ui.panel.matkcalc', 'MATK計算') : t('ui.panel.atkcalc', 'ATK計算') }} · {{ t('ui.dmgtrace.process', '計算過程') }}</span>
+            <div class="dmg-trace-dialog-body">
+                <template v-if="damageTraceKind === 'atk' && atkTraces">
+                    <!-- 跟遊戲內角色面板同樣寫法：素質ATK + ATK加值（ATK加值 = 裝備ATK + 一般精煉ATK） -->
+                    <div class="dmg-trace matk-panel-row">
+                        <div class="dmg-trace-sec">{{ t('ui.dmgtrace.panel', '角色面板') }}</div>
+                        <div class="dmg-trace-row">
+                            <span class="dmg-trace-label">
+                                <el-tooltip effect="dark" :content="t('ui.panel.atkpaneltip', '跟遊戲內角色面板相同：素質ATK + ATK加值（裝備ATK + 一般精煉ATK）')" placement="top">
+                                    <span>{{ t('ui.panel.atkpanel', 'ATK（素質 + 加值）') }} <i class="el-icon-question"></i></span>
+                                </el-tooltip>
+                            </span>
+                            <span class="dmg-trace-op"></span>
+                            <span class="dmg-trace-val">{{ atkPanelValue.status }} + {{ atkPanelValue.bonus }}</span>
+                        </div>
+                    </div>
+                    <div class="dmg-trace-switch">
+                        <el-radio-group :value="atkTraceKey" v-on:input="v => atkTraceView = v" size="mini">
+                            <el-radio-button label="skill">{{ t('ui.dmgtrace.skill', '技能') }}</el-radio-button>
+                            <el-radio-button v-if="skill.critical" label="skillcri">{{ t('ui.dmgtrace.skillcri', '技能暴擊') }}</el-radio-button>
+                            <el-radio-button label="na">{{ t('ui.dmgtrace.na', '普攻') }}</el-radio-button>
+                            <el-radio-button label="nacri">{{ t('ui.dmgtrace.nacri', '普攻暴擊') }}</el-radio-button>
+                        </el-radio-group>
+                    </div>
+                    <damage-trace-view :trace="atkTraces[atkTraceKey]" :t="t" :show-all="true" :sources="k => traceStepSources(k, 'atk')"></damage-trace-view>
+                </template>
+                <template v-else-if="damageTraceKind === 'matk' && matkTrace">
+                    <!-- 跟遊戲內角色面板同樣寫法：素質MATK + MATK加值（MATK加值 = 裝備MATK + 一般精煉MATK） -->
+                    <div class="dmg-trace matk-panel-row">
+                        <div class="dmg-trace-sec">{{ t('ui.dmgtrace.panel', '角色面板') }}</div>
+                        <div class="dmg-trace-row">
+                            <span class="dmg-trace-label">
+                                <el-tooltip effect="dark" :content="t('ui.panel.matkpaneltip', '跟遊戲內角色面板相同：素質MATK + MATK加值（裝備MATK + 一般精煉MATK）')" placement="top">
+                                    <span>{{ t('ui.panel.matkpanel', 'MATK（素質 + 加值）') }} <i class="el-icon-question"></i></span>
+                                </el-tooltip>
+                            </span>
+                            <span class="dmg-trace-op"></span>
+                            <span class="dmg-trace-val">{{ matkPanelValue.status }} + {{ matkPanelValue.bonus }}</span>
+                        </div>
+                    </div>
+                    <damage-trace-view :trace="matkTrace" :t="t" :show-all="true" :sources="traceStepSources"></damage-trace-view>
+                </template>
+                <div v-else class="csk-empty">{{ t('ui.common.nodata', '暫無資料') }}</div>
+            </div>
         </el-dialog>
         <el-dialog :visible.sync="UIPanel['SkillDBDialog']" custom-class="Dialogue-container skilldb-dialog" width="85%" top="50px"
             v-on:close="ClosePanel('SkillDBDialog')" center>
@@ -5268,7 +5316,6 @@
                     <div class="panel-switch-btns">
                         <el-button :type="activePanel==='damage'?'primary':'default'" @click="activePanel='damage'">{{ t('ui.panel.tab.damage','傷害') }}</el-button>
                         <el-button :type="activePanel==='survival'?'primary':'default'" @click="activePanel='survival'">{{ t('ui.panel.survival','生存') }}</el-button>
-                        <el-button :type="activePanel==='cast'?'primary':'default'" @click="activePanel='cast'">{{ t('ui.panel.tab.cast','詠唱&延遲') }}</el-button>
                     </div>
                     <el-scrollbar wrap-class="body2col-container-panel" :native="true" :noresize="false">
                         <el-row>
@@ -5372,30 +5419,101 @@
                                                         class="el-icon-arrow-down"></i></el-button>
                                             </el-col>
                                         </el-row>
+                                        <!-- 計算結果卡片（樣式同分段檢視）：放在計算過程上面 -->
+                                        <div class="dmg-trace dmg-result-card">
+                                            <div class="dmg-trace-sec">{{ t('ui.dmgtrace.result', '計算結果') }}</div>
+
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.normalattackdmg','普攻傷害') }}</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{computeattribute.normalattack_min | currency }} ~
+                                                    {{computeattribute.normalattack_max | currency }}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.normalattackdmgcrit','普攻傷害(暴擊)') }}</span>
+                                            </el-col>
+                                            <!--<el-col v-if="weapon.type.id=='Katars'" class="textcenter" :span="10">
+                                                <span>{{computeattribute.normalcritical | currency }} +
+                                                    {{(Math.floor(computeattribute.normalcritical*0.21)) | currency }}</span>
+                                            </el-col>-->
+                                            <el-col v-if="computeattribute.normalcritical_min==computeattribute.normalcritical_max"
+                                                class="textcenter" :span="10">
+                                                <span>{{computeattribute.normalcritical_max | currency }}</span>
+                                            </el-col>
+                                            <el-col v-else class="textcenter" :span="10">
+                                                <span>{{computeattribute.normalcritical_min | currency }} ~
+                                                    {{computeattribute.normalcritical_max | currency }}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row v-if="computeattribute.DoubleAttackLv > 0" class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.doubleattack','二刀連擊') }}</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <el-tooltip placement="top" :open-delay="200">
+                                                    <div slot="content" style="line-height:1.7;">
+                                                        <div v-for="(b, bi) in DoubleAttackBreakdown('na')" :key="bi">{{ b.label }}：{{ b.prob }}% × {{ b.dmg | currency }}</div>
+                                                    </div>
+                                                    <span style="cursor: help; border-bottom: 1px dotted currentColor;">Lv{{ computeattribute.DoubleAttackLv }}（{{ computeattribute.DoubleAttackRate }}%）· {{ computeattribute.DoubleAttackSource }}</span>
+                                                </el-tooltip>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row v-if="computeattribute.DoubleAttackLv > 0" class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.normalattackexp','普攻期望傷害(含暴擊/二刀)') }}</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{ computeattribute.normalattack_exp | currency }}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.normalattackdps','普攻DPS') }}</span> <el-popover placement="top" trigger="click" width="340" popper-class="dps-explain-pop"><div class="dps-explain"><div v-for="(l, li) in DpsExplain('na')" :key="li">{{ l }}</div></div><i slot="reference" class="el-icon-question dps-help" :title="t('ui.dpsx.title','DPS 計算方式')"></i></el-popover>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{computeattribute.normalattack_DPS | currency }}</span>
+                                            </el-col>
+                                        </el-row>
+
+                                        <skill-dmg-rows kind="atk"></skill-dmg-rows>
+                                        <el-row v-if="attritube['ASPD']!=0 && skill.DamageTypeIdx!=6" class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.skilldps','技能DPS') }}</span> <el-popover placement="top" trigger="click" width="340" popper-class="dps-explain-pop"><div class="dps-explain"><div v-for="(l, li) in DpsExplain('atk')" :key="li">{{ l }}</div></div><i slot="reference" class="el-icon-question dps-help" :title="t('ui.dpsx.title','DPS 計算方式')"></i></el-popover>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{ computeattribute.atkmulti_DPS | currency }}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:auto; min-height:40px;">
+                                            <el-col class="" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.currentaspd','目前ASPD') }}</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{attritube['ASPD'].toFixed(2)}}</span>
+                                                <div class="aspd-cap" :class="{over: aspdOverCap}">{{ aspdCapText }}</div>
+                                            </el-col>
+                                        </el-row>
+                                        </div>
                                         <el-collapse-transition>
                                             <div v-show="UIPanel['ATKCompute']">
                                                 <!-- 新版 Worker 回傳計算過程：可切換 技能 / 技能暴擊 / 普攻 / 普攻暴擊（js/damage_trace_view.js）；舊版沒有 trace 時顯示下面原本的固定欄位 -->
                                                 <template v-if="atkTraces">
-                                                    <!-- 跟遊戲內角色面板同樣寫法：素質ATK + ATK加值（ATK加值 = 裝備ATK + 一般精煉ATK） -->
-                                                    <el-row class="statusbox matk-panel-row" type="flex" align="middle" justify="space-around" style="height:40px;">
-                                                        <el-col class="bg-purple-light" :span="10" style="text-align: right;">
-                                                            <el-tooltip effect="dark" :content="t('ui.panel.atkpaneltip', '跟遊戲內角色面板相同：素質ATK + ATK加值（裝備ATK + 一般精煉ATK）')" placement="top">
-                                                                <span>{{ t('ui.panel.atkpanel', 'ATK（素質 + 加值）') }} <i class="el-icon-question"></i></span>
-                                                            </el-tooltip>
-                                                        </el-col>
-                                                        <el-col class="textcenter" :span="10">
-                                                            <span>{{ atkPanelValue.status }} + {{ atkPanelValue.bonus }}</span>
-                                                        </el-col>
-                                                    </el-row>
-                                                    <div class="dmg-trace-switch">
-                                                        <el-radio-group :value="atkTraceKey" v-on:input="v => atkTraceView = v" size="mini">
-                                                            <el-radio-button label="skill">{{ t('ui.dmgtrace.skill', '技能') }}</el-radio-button>
-                                                            <el-radio-button v-if="skill.critical" label="skillcri">{{ t('ui.dmgtrace.skillcri', '技能暴擊') }}</el-radio-button>
-                                                            <el-radio-button label="na">{{ t('ui.dmgtrace.na', '普攻') }}</el-radio-button>
-                                                            <el-radio-button label="nacri">{{ t('ui.dmgtrace.nacri', '普攻暴擊') }}</el-radio-button>
-                                                        </el-radio-group>
+                                                    <!-- 各乘區整合（每個分段一列）；完整的計算過程在「查看計算過程」對話框 -->
+                                                    <damage-trace-view mode="summary" :trace="atkTraces[atkTraceKey]" :t="t" :title="t('ui.dmgtrace.summary', '各乘區整合') + '（' + atkTraceLabel + '）'"></damage-trace-view>
+                                                    <div class="dmg-trace-more">
+                                                        <el-button size="mini" icon="el-icon-s-data" v-on:click="openDamageTrace('atk')">{{ t('ui.dmgtrace.open', '查看計算過程') }}</el-button>
                                                     </div>
-                                                    <damage-trace-view :trace="atkTraces[atkTraceKey]" :t="t" :sources="k => traceStepSources(k, 'atk')"></damage-trace-view>
                                                 </template>
                                                 <div v-else>
                                                 <el-row class="statusbox" type="flex" align="middle" justify="space-around"
@@ -5501,88 +5619,6 @@
                                                 </div>
                                             </div>
                                         </el-collapse-transition>
-
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="bg-purple-light" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.normalattackdmg','普攻傷害') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{computeattribute.normalattack_min | currency }} ~
-                                                    {{computeattribute.normalattack_max | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="bg-purple-light" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.normalattackdmgcrit','普攻傷害(暴擊)') }}</span>
-                                            </el-col>
-                                            <!--<el-col v-if="weapon.type.id=='Katars'" class="textcenter" :span="10">
-                                                <span>{{computeattribute.normalcritical | currency }} +
-                                                    {{(Math.floor(computeattribute.normalcritical*0.21)) | currency }}</span>
-                                            </el-col>-->
-                                            <el-col v-if="computeattribute.normalcritical_min==computeattribute.normalcritical_max"
-                                                class="textcenter" :span="10">
-                                                <span>{{computeattribute.normalcritical_max | currency }}</span>
-                                            </el-col>
-                                            <el-col v-else class="textcenter" :span="10">
-                                                <span>{{computeattribute.normalcritical_min | currency }} ~
-                                                    {{computeattribute.normalcritical_max | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="computeattribute.DoubleAttackLv > 0" class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.doubleattack','二刀連擊') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <el-tooltip placement="top" :open-delay="200">
-                                                    <div slot="content" style="line-height:1.7;">
-                                                        <div v-for="(b, bi) in DoubleAttackBreakdown('na')" :key="bi">{{ b.label }}：{{ b.prob }}% × {{ b.dmg | currency }}</div>
-                                                    </div>
-                                                    <span style="cursor: help; border-bottom: 1px dotted currentColor;">Lv{{ computeattribute.DoubleAttackLv }}（{{ computeattribute.DoubleAttackRate }}%）· {{ computeattribute.DoubleAttackSource }}</span>
-                                                </el-tooltip>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="computeattribute.DoubleAttackLv > 0" class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.normalattackexp','普攻期望傷害(含暴擊/二刀)') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{ computeattribute.normalattack_exp | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.normalattackdps','普攻DPS') }}</span> <el-popover placement="top" trigger="click" width="340" popper-class="dps-explain-pop"><div class="dps-explain"><div v-for="(l, li) in DpsExplain('na')" :key="li">{{ l }}</div></div><i slot="reference" class="el-icon-question dps-help" :title="t('ui.dpsx.title','DPS 計算方式')"></i></el-popover>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{computeattribute.normalattack_DPS | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-
-                                        <skill-dmg-rows kind="atk"></skill-dmg-rows>
-                                        <el-row v-if="attritube['ASPD']!=0 && skill.DamageTypeIdx!=6" class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilldps','技能DPS') }}</span> <el-popover placement="top" trigger="click" width="340" popper-class="dps-explain-pop"><div class="dps-explain"><div v-for="(l, li) in DpsExplain('atk')" :key="li">{{ l }}</div></div><i slot="reference" class="el-icon-question dps-help" :title="t('ui.dpsx.title','DPS 計算方式')"></i></el-popover>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{ computeattribute.atkmulti_DPS | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:auto; min-height:40px;">
-                                            <el-col class="" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.currentaspd','目前ASPD') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{attritube['ASPD'].toFixed(2)}}</span>
-                                                <div class="aspd-cap" :class="{over: aspdOverCap}">{{ aspdCapText }}</div>
-                                            </el-col>
-                                        </el-row>
                                     </div>
                                     <div v-show="UIPanel['MATKPanel']" v-loading="apiLoading.matk">
                                         <el-alert v-if="apiError.matk" :title="t('ui.panel.apierror','連線失敗，請稍後再試')" type="error" show-icon :closable="false" style="margin-bottom:8px;"></el-alert>
@@ -5602,22 +5638,64 @@
                                                     <i class="el-icon-arrow-down"></i></el-button>
                                             </el-col>
                                         </el-row>
+                                        <!-- 計算結果卡片（樣式同分段檢視）：放在計算過程上面 -->
+                                        <div class="dmg-trace dmg-result-card">
+                                            <div class="dmg-trace-sec">{{ t('ui.dmgtrace.result', '計算結果') }}</div>
+                                        <skill-dmg-rows kind="matk"></skill-dmg-rows>
+                                        <el-row v-if="computeattribute.DoubleAttackLv > 0 && SkillUsesDoubleAttack()" class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.doubleattack','二刀連擊') }}</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <el-tooltip placement="top" :open-delay="200">
+                                                    <div slot="content" style="line-height:1.7;">
+                                                        <div v-for="(b, bi) in DoubleAttackBreakdown('sf')" :key="bi">{{ b.label }}：{{ b.prob }}% × {{ b.dmg | currency }}</div>
+                                                    </div>
+                                                    <span style="cursor: help; border-bottom: 1px dotted currentColor;">Lv{{ computeattribute.DoubleAttackLv }}（{{ computeattribute.DoubleAttackRate }}%）· {{ computeattribute.DoubleAttackSource }}</span>
+                                                </el-tooltip>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row v-if="computeattribute.DoubleAttackLv > 0 && SkillUsesDoubleAttack()" class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.spellfistexp','魔力拳期望傷害(含二刀)') }}</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{ computeattribute.matk_double_exp | currency }}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row v-if="attritube['ASPD']!=0 && skill.DamageTypeIdx!=6" class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.skilldps','技能DPS') }}</span> <el-popover placement="top" trigger="click" width="340" popper-class="dps-explain-pop"><div class="dps-explain"><div v-for="(l, li) in DpsExplain('matk')" :key="li">{{ l }}</div></div><i slot="reference" class="el-icon-question dps-help" :title="t('ui.dpsx.title','DPS 計算方式')"></i></el-popover>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{computeattribute.matkmulti_DPS | currency }}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:auto; min-height:40px;">
+                                            <el-col class="" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.panel.currentaspd','目前ASPD') }}</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{attritube['ASPD'].toFixed(2)}}</span>
+                                                <div class="aspd-cap" :class="{over: aspdOverCap}">{{ aspdCapText }}</div>
+                                            </el-col>
+                                        </el-row>
+                                        </div>
                                         <el-collapse-transition>
                                             <div v-show="UIPanel['MATKCompute']">
                                                 <!-- 新版 Worker 回傳計算過程：每個乘區一列（js/damage_trace_view.js）；舊版沒有 trace 時顯示下面原本的固定欄位 -->
-                                                <!-- 跟遊戲內角色面板同樣寫法：素質MATK + MATK加值（MATK加值 = 裝備MATK + 一般精煉MATK） -->
-                                                <el-row v-if="matkTrace" class="statusbox matk-panel-row" type="flex" align="middle" justify="space-around" style="height:40px;">
-                                                    <el-col class="bg-purple-light" :span="10" style="text-align: right;">
-                                                        <el-tooltip effect="dark" :content="t('ui.panel.matkpaneltip', '跟遊戲內角色面板相同：素質MATK + MATK加值（裝備MATK + 一般精煉MATK）')" placement="top">
-                                                            <span>{{ t('ui.panel.matkpanel', 'MATK（素質 + 加值）') }} <i class="el-icon-question"></i></span>
-                                                        </el-tooltip>
-                                                    </el-col>
-                                                    <el-col class="textcenter" :span="10">
-                                                        <span>{{ matkPanelValue.status }} + {{ matkPanelValue.bonus }}</span>
-                                                    </el-col>
-                                                </el-row>
-                                                <damage-trace-view v-if="matkTrace" :trace="matkTrace" :t="t" :sources="traceStepSources"></damage-trace-view>
-                                                <div v-else>
+                                                <template v-if="matkTrace">
+                                                    <!-- 各乘區整合（每個分段一列）；完整的計算過程在「查看計算過程」對話框 -->
+                                                    <damage-trace-view mode="summary" :trace="matkTrace" :t="t"></damage-trace-view>
+                                                    <div class="dmg-trace-more">
+                                                        <el-button size="mini" icon="el-icon-s-data" v-on:click="openDamageTrace('matk')">{{ t('ui.dmgtrace.open', '查看計算過程') }}</el-button>
+                                                    </div>
+                                                </template>
+                                                <div v-if="!matkTrace">
                                                 <el-row class="statusbox" type="flex" align="middle" justify="space-around"
                                                     style="height:40px;">
                                                     <el-col class="bg-purple-light" :span="10" style="text-align: right;">
@@ -5701,49 +5779,6 @@
                                                 </div>
                                             </div>
                                         </el-collapse-transition>
-                                        <skill-dmg-rows kind="matk"></skill-dmg-rows>
-                                        <el-row v-if="computeattribute.DoubleAttackLv > 0 && SkillUsesDoubleAttack()" class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.doubleattack','二刀連擊') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <el-tooltip placement="top" :open-delay="200">
-                                                    <div slot="content" style="line-height:1.7;">
-                                                        <div v-for="(b, bi) in DoubleAttackBreakdown('sf')" :key="bi">{{ b.label }}：{{ b.prob }}% × {{ b.dmg | currency }}</div>
-                                                    </div>
-                                                    <span style="cursor: help; border-bottom: 1px dotted currentColor;">Lv{{ computeattribute.DoubleAttackLv }}（{{ computeattribute.DoubleAttackRate }}%）· {{ computeattribute.DoubleAttackSource }}</span>
-                                                </el-tooltip>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="computeattribute.DoubleAttackLv > 0 && SkillUsesDoubleAttack()" class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.spellfistexp','魔力拳期望傷害(含二刀)') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{ computeattribute.matk_double_exp | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="attritube['ASPD']!=0 && skill.DamageTypeIdx!=6" class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.skilldps','技能DPS') }}</span> <el-popover placement="top" trigger="click" width="340" popper-class="dps-explain-pop"><div class="dps-explain"><div v-for="(l, li) in DpsExplain('matk')" :key="li">{{ l }}</div></div><i slot="reference" class="el-icon-question dps-help" :title="t('ui.dpsx.title','DPS 計算方式')"></i></el-popover>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{computeattribute.matkmulti_DPS | currency }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="attritube['ASPD']!=0" class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:auto; min-height:40px;">
-                                            <el-col class="" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.panel.currentaspd','目前ASPD') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{attritube['ASPD'].toFixed(2)}}</span>
-                                                <div class="aspd-cap" :class="{over: aspdOverCap}">{{ aspdCapText }}</div>
-                                            </el-col>
-                                        </el-row>
                                     </div>
                                     <div v-show="UIPanel['DragonBreathPanel']" v-loading="apiLoading.dragonbreath">
                                         <el-alert v-if="apiError.dragonbreath" :title="t('ui.panel.apierror','連線失敗，請稍後再試')" type="error" show-icon :closable="false" style="margin-bottom:8px;"></el-alert>
@@ -5946,6 +5981,9 @@
                                     </div>
                                     <!-- 一般狀態面板 -->
                                     </el-collapse-transition>
+                                    <!-- 一般面板：物理 / 魔法 / 物理+魔法的各項已改到 ATK / MATK 面板（計算結果、各乘區整合、計算過程）；
+                                         龍息 / 陷阱 / 混合傷害還沒改成管線寫法，暫時保留 -->
+                                    <template v-if="[2, 3, 4].includes(Number(skill.DamageTypeIdx))">
                                     <el-row class="titlebox" type="flex" align="middle" justify="end"
                                         style="height:40px; padding: 0px 5px;">
                                         <el-col class="textcenter" :span="2"></el-col>
@@ -7359,171 +7397,9 @@
                                         </div>
                                     </div>
                                     </el-collapse-transition>
-                                </template>
-                                <template v-if="activePanel==='survival'">
-                                    <!-- 生存面板 -->
-                                    <el-row class="titlebox" type="flex" align="middle" justify="center"
-                                        style="height:40px; padding: 0px 5px;">
-                                        <el-col class="textcenter" :span="24">
-                                            <span class="textcenter">{{ t('ui.panel.survival','生存') }}</span>
-                                        </el-col>
-                                    </el-row>
-                                    <el-collapse-transition>
-                                    <div v-show="UIPanel['Survival']" id="survival-panel">
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
-                                                <span>HP%:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="4">
-                                                <span>{{attritube['HPP']}} %</span>
-                                            </el-col>
-                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
-                                                <span>HP:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="4">
-                                                <span>{{attritube['HP']}}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
-                                                <span>SP%:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="4">
-                                                <span>{{attritube['SPP']}} %</span>
-                                            </el-col>
-                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
-                                                <span>SP:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="4">
-                                                <span>{{attritube['SP']}}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="bg-purple-light" :span="6" style="text-align: right;">
-                                                <span>DEF:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="6">
-                                                <span>{{attritube['SoftDEF']}}+{{attritube['HardDEF']}}</span>
-                                            </el-col>
-                                            <el-col class="bg-purple-light" :span="6" style="text-align: right;">
-                                                <span>{{ t('ui.panel.damagereducerate','減傷率') }}:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="6">
-                                                <span>{{Math.floor((100 - ((4000 + attritube['HardDEF']) / (4000 + attritube['HardDEF'] * 10)) * 100) * 100) / 100}}%</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="bg-purple-light" :span="6" style="text-align: right;">
-                                                <span>MDEF:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="6">
-                                                <span>{{attritube['SoftMDEF']}}+{{attritube['HardMDEF']}}</span>
-                                            </el-col>
-                                            <el-col class="bg-purple-light" :span="6" style="text-align: right;">
-                                                <span>{{ t('ui.panel.damagereducerate','減傷率') }}:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="6">
-                                                <span>{{Math.floor((100 - ((1000 + attritube['HardMDEF']) / (1000 + attritube['HardMDEF'] * 10)) * 100) * 100) / 100}}%</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
-                                                <span>FLEE:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="4">
-                                                <span>{{attritube['FLEE']}}</span>
-                                            </el-col>
-                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
-                                                <span>{{ t('PerfectFlee','完全迴避') }}:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="4">
-                                                <span>{{attritube['PerfectFlee']}}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="bg-purple-light" :span="6" style="text-align: right;">
-                                                <span>{{ t('HPRegenPercent','HP恢復') }}:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="6">
-                                                <span>{{attritube['HPRegenPercent']}} %</span>
-                                            </el-col>
-                                            <el-col class="bg-purple-light" :span="6" style="text-align: right;">
-                                                <span>{{ t('SPRegenPercent','SP恢復') }}:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="6">
-                                                <span>{{attritube['SPRegenPercent']}} %</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="bg-purple-light" :span="10" style="text-align: right;">
-                                                <span>{{ t('SPConsume','SP消耗量') }}:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{attritube['SPConsume']}} %</span>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row v-if="attritube['SkillSPCost']" class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="bg-purple-light" :span="10" style="text-align: right;">
-                                                <span>{{ t('ui.general.skillspcost', '目前技能SP消耗') }}:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="10">
-                                                <span>{{ attritube['SkillSPCost'] > 0 ? '+' : '' }}{{ attritube['SkillSPCost'] }}</span>
-                                            </el-col>
-                                        </el-row>
-                                        <!-- HP自然恢復合併顯示 -->
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around" style="height:48px;">
-                                            <el-col class="bg-purple-light" :span="8" style="text-align: right; padding-right: 16px;">
-                                                <span>{{ t('ui.panel.hpnaturalregen','HP自然恢復') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="16" style="text-align: left; padding-left: 8px;">
-                                                <template v-if="attritube['HPRegen60s']">
-                                                    <span>{{ t('ui.panel.every6s','每6秒回') }}{{attritube['HPRegen']}}{{ t('ui.panel.every60s','，每60秒回') }}{{attritube['HPRegen60s']}}<br>{{ t('ui.panel.avgpersec','平均每秒回') }}{{attritube['HPRegenPerSec']}}</span>
-                                                </template>
-                                                <template v-else>
-                                                    <span>{{ t('ui.panel.every6s','每6秒回') }}{{attritube['HPRegen']}}<br>{{ t('ui.panel.avgpersec','平均每秒回') }}{{attritube['HPRegenPerSec']}}</span>
-                                                </template>
-                                            </el-col>
-                                        </el-row>
-                                        <!-- SP自然恢復合併顯示 -->
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around" style="height:48px;">
-                                            <el-col class="bg-purple-light" :span="8" style="text-align: right; padding-right: 16px;">
-                                                <span>{{ t('ui.panel.spnaturalregen','SP自然恢復') }}</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="16" style="text-align: left; padding-left: 8px;">
-                                                <template v-if="attritube['SPRegen80s']">
-                                                    <span>{{ t('ui.panel.every8s','每8秒回') }}{{attritube['SPRegen']}}{{ t('ui.panel.every80s','，每80秒回') }}{{attritube['SPRegen80s']}}<br>{{ t('ui.panel.avgpersec','平均每秒回') }}{{attritube['SPRegenPerSec']}}</span>
-                                                </template>
-                                                <template v-else>
-                                                    <span>{{ t('ui.panel.every8s','每8秒回') }}{{attritube['SPRegen']}}<br>{{ t('ui.panel.avgpersec','平均每秒回') }}{{attritube['SPRegenPerSec']}}</span>
-                                                </template>
-                                            </el-col>
-                                        </el-row>
-                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
-                                            style="height:40px;">
-                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
-                                                <span>{{ t('ui.panel.hppotionrate','HP藥水恢復率') }}:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="4">
-                                                <span>{{Math.floor(attritube['HPPotionRate'] * 10000) / 100}}%</span>
-                                            </el-col>
-                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
-                                                <span>{{ t('ui.panel.sppotionrate','SP藥水恢復率') }}:</span>
-                                            </el-col>
-                                            <el-col class="textcenter" :span="4">
-                                                <span>{{Math.floor(attritube['SPPotionRate'] * 10000) / 100}}%</span>
-                                            </el-col>
-                                        </el-row>
-                                    </div>
-                                </template>
-                                <template v-if="activePanel==='cast'">
+                                    </template>
+                                    <!-- 詠唱 & 延遲（原本獨立分頁，搬到傷害分頁最下面，卡片風格同計算結果） -->
+                                    <div class="dmg-trace dmg-card">
                                 <div id="cast-panel">
                                     <el-row class="titlebox" type="flex" align="middle" justify="end"
                                         style="height:40px; padding: 0px 5px;">
@@ -7780,6 +7656,170 @@
                                         </el-col>
                                     </el-row>
                                 </div>
+                                    </div>
+                                </template>
+                                <template v-if="activePanel==='survival'">
+                                    <!-- 生存面板 -->
+                                    <el-row class="titlebox" type="flex" align="middle" justify="center"
+                                        style="height:40px; padding: 0px 5px;">
+                                        <el-col class="textcenter" :span="24">
+                                            <span class="textcenter">{{ t('ui.panel.survival','生存') }}</span>
+                                        </el-col>
+                                    </el-row>
+                                    <el-collapse-transition>
+                                    <div v-show="UIPanel['Survival']" id="survival-panel">
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
+                                                <span>HP%:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="4">
+                                                <span>{{attritube['HPP']}} %</span>
+                                            </el-col>
+                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
+                                                <span>HP:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="4">
+                                                <span>{{attritube['HP']}}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
+                                                <span>SP%:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="4">
+                                                <span>{{attritube['SPP']}} %</span>
+                                            </el-col>
+                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
+                                                <span>SP:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="4">
+                                                <span>{{attritube['SP']}}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="6" style="text-align: right;">
+                                                <span>DEF:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="6">
+                                                <span>{{attritube['SoftDEF']}}+{{attritube['HardDEF']}}</span>
+                                            </el-col>
+                                            <el-col class="bg-purple-light" :span="6" style="text-align: right;">
+                                                <span>{{ t('ui.panel.damagereducerate','減傷率') }}:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="6">
+                                                <span>{{Math.floor((100 - ((4000 + attritube['HardDEF']) / (4000 + attritube['HardDEF'] * 10)) * 100) * 100) / 100}}%</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="6" style="text-align: right;">
+                                                <span>MDEF:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="6">
+                                                <span>{{attritube['SoftMDEF']}}+{{attritube['HardMDEF']}}</span>
+                                            </el-col>
+                                            <el-col class="bg-purple-light" :span="6" style="text-align: right;">
+                                                <span>{{ t('ui.panel.damagereducerate','減傷率') }}:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="6">
+                                                <span>{{Math.floor((100 - ((1000 + attritube['HardMDEF']) / (1000 + attritube['HardMDEF'] * 10)) * 100) * 100) / 100}}%</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
+                                                <span>FLEE:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="4">
+                                                <span>{{attritube['FLEE']}}</span>
+                                            </el-col>
+                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
+                                                <span>{{ t('PerfectFlee','完全迴避') }}:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="4">
+                                                <span>{{attritube['PerfectFlee']}}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="6" style="text-align: right;">
+                                                <span>{{ t('HPRegenPercent','HP恢復') }}:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="6">
+                                                <span>{{attritube['HPRegenPercent']}} %</span>
+                                            </el-col>
+                                            <el-col class="bg-purple-light" :span="6" style="text-align: right;">
+                                                <span>{{ t('SPRegenPercent','SP恢復') }}:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="6">
+                                                <span>{{attritube['SPRegenPercent']}} %</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                <span>{{ t('SPConsume','SP消耗量') }}:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{attritube['SPConsume']}} %</span>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row v-if="attritube['SkillSPCost']" class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="10" style="text-align: right;">
+                                                <span>{{ t('ui.general.skillspcost', '目前技能SP消耗') }}:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="10">
+                                                <span>{{ attritube['SkillSPCost'] > 0 ? '+' : '' }}{{ attritube['SkillSPCost'] }}</span>
+                                            </el-col>
+                                        </el-row>
+                                        <!-- HP自然恢復合併顯示 -->
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around" style="height:48px;">
+                                            <el-col class="bg-purple-light" :span="8" style="text-align: right; padding-right: 16px;">
+                                                <span>{{ t('ui.panel.hpnaturalregen','HP自然恢復') }}</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="16" style="text-align: left; padding-left: 8px;">
+                                                <template v-if="attritube['HPRegen60s']">
+                                                    <span>{{ t('ui.panel.every6s','每6秒回') }}{{attritube['HPRegen']}}{{ t('ui.panel.every60s','，每60秒回') }}{{attritube['HPRegen60s']}}<br>{{ t('ui.panel.avgpersec','平均每秒回') }}{{attritube['HPRegenPerSec']}}</span>
+                                                </template>
+                                                <template v-else>
+                                                    <span>{{ t('ui.panel.every6s','每6秒回') }}{{attritube['HPRegen']}}<br>{{ t('ui.panel.avgpersec','平均每秒回') }}{{attritube['HPRegenPerSec']}}</span>
+                                                </template>
+                                            </el-col>
+                                        </el-row>
+                                        <!-- SP自然恢復合併顯示 -->
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around" style="height:48px;">
+                                            <el-col class="bg-purple-light" :span="8" style="text-align: right; padding-right: 16px;">
+                                                <span>{{ t('ui.panel.spnaturalregen','SP自然恢復') }}</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="16" style="text-align: left; padding-left: 8px;">
+                                                <template v-if="attritube['SPRegen80s']">
+                                                    <span>{{ t('ui.panel.every8s','每8秒回') }}{{attritube['SPRegen']}}{{ t('ui.panel.every80s','，每80秒回') }}{{attritube['SPRegen80s']}}<br>{{ t('ui.panel.avgpersec','平均每秒回') }}{{attritube['SPRegenPerSec']}}</span>
+                                                </template>
+                                                <template v-else>
+                                                    <span>{{ t('ui.panel.every8s','每8秒回') }}{{attritube['SPRegen']}}<br>{{ t('ui.panel.avgpersec','平均每秒回') }}{{attritube['SPRegenPerSec']}}</span>
+                                                </template>
+                                            </el-col>
+                                        </el-row>
+                                        <el-row class="statusbox" type="flex" align="middle" justify="space-around"
+                                            style="height:40px;">
+                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
+                                                <span>{{ t('ui.panel.hppotionrate','HP藥水恢復率') }}:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="4">
+                                                <span>{{Math.floor(attritube['HPPotionRate'] * 10000) / 100}}%</span>
+                                            </el-col>
+                                            <el-col class="bg-purple-light" :span="8" style="text-align: right;">
+                                                <span>{{ t('ui.panel.sppotionrate','SP藥水恢復率') }}:</span>
+                                            </el-col>
+                                            <el-col class="textcenter" :span="4">
+                                                <span>{{Math.floor(attritube['SPPotionRate'] * 10000) / 100}}%</span>
+                                            </el-col>
+                                        </el-row>
+                                    </div>
                                 </template>
                             </div>
                         </el-row>
@@ -8144,7 +8184,7 @@
     <script src="js/share_dict.js?v=2"></script>
     <script src="js/share_compact.js?v=4"></script>
     <script src="js/custom_skill.js?v=1"></script>
-    <script src="js/damage_trace_view.js?v=6"></script>
+    <script src="js/damage_trace_view.js?v=9"></script>
     <script src="js/share_link.js?v=3"></script>
     <script src="js/build_image.js?v=13"></script>
     <script src="js/radial_jump.js?v=12"></script>
@@ -8249,7 +8289,8 @@
                 skillAdvancedOpen: false,
                 matkTrace: null,   // /compute-matk 回傳的計算過程（worker/src/damage-trace.js），MATK 計算面板的分段檢視用
                 atkTraces: null,   // /compute-atk 回傳的 4 組計算過程 { na, nacri, skill, skillcri }
-                atkTraceView: '',  // ATK 分段檢視目前看哪一組；空字串 = 依技能自動（會暴擊的技能看技能暴擊）
+                atkTraceView: '',
+                damageTraceKind: 'atk', // 計算過程對話框目前看 ATK 還是 MATK  // ATK 分段檢視目前看哪一組；空字串 = 依技能自動（會暴擊的技能看技能暴擊）
                 customSkillBaseline: '',   // 自訂技能載入 / 儲存當下的簽章（skillDirtySig），用來顯示「有未儲存的修改」
                 skillSpecialKeys: ['SpecialATK1', 'SpecialATK2', 'SpecialATK3', 'SpecialATK4', 'SpecialATK5', 'SpecialATK6', 'SpecialATK7', 'SpecialATK8',
                     'SpecialMATK1', 'SpecialMATK2', 'SpecialMATK3'],
@@ -9233,6 +9274,7 @@
                     EnemyDetailPanel: false,
                     SkillPanel: false,
                     SkillBonusPanel: false,
+                    DamageTraceDialog: false,
                     SupportSkillPanel: false,
                     ATKPanel: false,
                     MATKPanel: false,
@@ -10124,6 +10166,42 @@
                         }));
                 },
                 // 分段檢視的乘區來源：步驟 key → 一般面板同一份明細（全 / 指定目標，各裝備 / 輔助技能給多少）
+                // 配裝圖「面板」欄（物理 / 魔法 / 物理+魔法）：跟以前一般面板同樣的內容——各項增傷的總值，指定目標的分項列在底下
+                buildImagePanelRowsFromData() {
+                    const type = Number(this.skill.DamageTypeIdx);
+                    const specs = [].concat(type === 0 || type === 6 ? this.getDetailEffectSpecs('atk') : [],
+                        type === 1 || type === 6 ? this.getDetailEffectSpecs('matk') : [])
+                        .filter(s => s.effectId !== 'GCDPercent'); // 共延在詠唱 & 延遲那區
+                    const FLAT = ['Atk', 'Matk', 'PATK', 'SMATK'];
+                    const PREFIX = { element: 'elementtype_', race: 'racetype_', size: 'sizetype_', level: 'leveltype_' };
+                    const rows = [];
+                    const byId = new Map();
+                    specs.forEach(spec => {
+                        const unit = FLAT.includes(spec.effectId) ? '' : '%';
+                        const detail = this.getDetailRows(spec.effectId, spec.targetKind) || [];
+                        if (!detail.length) return;
+                        let row = byId.get(spec.effectId);
+                        if (!row) {
+                            const et = this.effecttypelist.find(x => x.id === spec.effectId);
+                            const label = spec.effectId === 'Atk' ? this.t('ui.panel.atkbonus', 'ATK加值') : spec.effectId === 'Matk' ? this.t('ui.panel.matkbonus', 'MATK加值')
+                                : this.t(spec.effectId, et ? et.label : spec.effectId);
+                            row = { label, value: '', subs: [] };
+                            byId.set(spec.effectId, row);
+                            rows.push(row);
+                        }
+                        detail.forEach(d => {
+                            if (!Number(d.value)) return;
+                            if (d.label === '全') { if (!row.value) row.value = d.value + unit; return; }
+                            const prefix = PREFIX[spec.targetKind];
+                            row.subs.push((prefix ? this.t(prefix + d.id, d.label) : d.label) + ' ' + d.value + unit);
+                        });
+                    });
+                    return rows.filter(r => r.value || r.subs.length);
+                },
+                openDamageTrace(kind) {
+                    this.damageTraceKind = kind;
+                    this.OpenPanel('DamageTraceDialog');
+                },
                 traceStepSources(key, kind) {
                     if (key === 'skilldamage') {
                         const g = (this.skillBonusSources || []).find(x => x.key === 'dmg');
@@ -11377,9 +11455,7 @@
                         this.activePanel = 'damage';
                         await this.$nextTick();
                         general = scrape(document.getElementById('general-panel'));
-                        this.activePanel = 'cast';
-                        await this.$nextTick();
-                        cast = scrape(document.getElementById('cast-panel'));
+                        cast = scrape(document.getElementById('cast-panel')); // 詠唱 & 延遲已搬到傷害分頁
                         this.activePanel = 'survival';
                         await this.$nextTick();
                         survival = scrape(document.getElementById('survival-panel'));
@@ -11403,6 +11479,8 @@
                         else if (r.label === rateLabel && lastDef) r.label = lastDef + ' ' + rateLabel;
                     });
                     // 生存另外一欄，重複的項目只留在生存那欄
+                    // 物理 / 魔法 / 物理+魔法：一般面板已不顯示各項增傷（改在 ATK / MATK 面板的計算過程），配裝圖改從資料產生
+                    if ([0, 1, 6].includes(Number(this.skill.DamageTypeIdx))) general = this.buildImagePanelRowsFromData();
                     const castLabels = new Set(cast.concat(survival).map(r => r.label));
                     general = general.filter(r => !castLabels.has(r.label));
                     // 詠唱 & 延遲 自成一張卡，放在右欄生存上面
@@ -14240,6 +14318,7 @@
                     }
                     this.ApplyOfficialSkillDelay(); // 技能等級可能變了，延遲陣列要重新對應等級
                     this.ComputeCastDelay();
+                    if (this.__skillDryRun) return; // 試算模式：數值都準備好了，不開關面板、不送 Worker
                     // 只關閉「不是目前傷害類型」的面板，目標面板直接打開並維持打開（不要先關再開），
                     // 這樣切換素質/裝備/技能時畫面會停留在舊資料上（蓋著 loading 遮罩），等新資料
                     // 回來直接換新值，不會讓整個區塊閃一下。
@@ -14590,10 +14669,13 @@
                     this.onOption();
                 },
                 onOption() {
-                    // 所有設定變動最後都會走到這裡重算，順便排一次自動暫存（有 debounce，連續變動只會存一次）
-                    this.scheduleAutoSave();
-                    // 遊戲道具效果依角色狀態（能力值/等級/職業/技能）重算；請求內容沒變就不會重送
-                    this.requestGameEquip();
+                    // 試算模式（buildSkillContext）：只算數值，不自動暫存、不重算遊戲道具、不送 Worker
+                    if (!this.__skillDryRun) {
+                        // 所有設定變動最後都會走到這裡重算，順便排一次自動暫存（有 debounce，連續變動只會存一次）
+                        this.scheduleAutoSave();
+                        // 遊戲道具效果依角色狀態（能力值/等級/職業/技能）重算；請求內容沒變就不會重送
+                        this.requestGameEquip();
+                    }
                     if (!this.status.classid) {
                         console.log("未選擇職業，跳過計算");
                         return;
@@ -16658,7 +16740,7 @@
                             aspdPercentTotal: _skillAspdPercent + _potionAspdPercentForTotal + _equipAspdPercent,
                             flatAspdBonus: _equipAspdFlat + _runeAspdFlat,
                         };
-                        this.FetchAndApplyASPD('paradise', _aspdInput);
+                        if (!this.__skillDryRun) this.FetchAndApplyASPD('paradise', _aspdInput);
                     } else {
                         // 四轉服(官方 pre-renewal)公式：ASPD = 195-(195-(200-(200-R)x(1-A-B)+C))x(1-D)+E
                         // 四轉算式本身不變；若在Zero模式下手動切成這個公式，Potion/Skill Modifier固定值仍併入 E，避免直接消失。
@@ -16676,7 +16758,7 @@
                             equipAspdPercent: _equipAspdPercent,
                             flatAspdBonus: _equipAspdFlat + _skillAspdFlat + _zeroSkillAspdFlat + _potionAspdFlatZero,
                         };
-                        this.FetchAndApplyASPD('official', _aspdInput);
+                        if (!this.__skillDryRun) this.FetchAndApplyASPD('official', _aspdInput);
                     }
                     // 注意：this.attritube['ASPD'] 現在改由 FetchAndApplyASPD() 拿到 API 結果後才非同步設值
                     // （見 worker/src/aspd-formula.js），不再是這裡同步賦值；HitperSec 等下游值會在那之後跟著重算。
@@ -17741,6 +17823,13 @@
                         .then(() => this.onRemoveSkillSave(saveid)).catch(() => {});
                 },
                 LoadSkill() {
+                    this.normalizeSkillForCalc();
+                    this._skillBase = JSON.parse(JSON.stringify(this.skill)); // 剛載入的技能，用來判斷哪些欄位被手改過
+                    this.markCustomSkillBaseline();
+                    this.ComputElementalPercent();  // -> onOption
+                },
+                // 載入技能時的正規化（補欄位、條件公式、官方延遲、攻擊屬性）；LoadSkill 與試算（buildSkillContext）共用
+                normalizeSkillForCalc() {
                     // 遠傷 / 暴擊 / 半無視DEF 的條件公式：舊資料把公式直接寫在 ranged 等欄位，搬到 *Formula。
                     // 內建技能沒帶公式時從 DefaultDB 同 ID 補；自訂技能有這個欄位（null = 明確沒有公式）就不補
                     const custom = this.isCustomSkill(this.skill);
@@ -17789,9 +17878,50 @@
                     this.updateSkillRanged();
                     this.updateSkillCritical();
                     this.updateSkillTransWeaponDEF();
-                    this._skillBase = JSON.parse(JSON.stringify(this.skill)); // 剛載入的技能，用來判斷哪些欄位被手改過
-                    this.markCustomSkillBaseline();
-                    this.ComputElementalPercent();  // -> onOption
+                },
+                // ===== 技能試算（技能比較用）=====
+                // 在「沙盒」裡算另一招：存下目前跟計算有關的狀態 → 暫時把主技能換成 skill，用試算模式跑一次
+                // 正常的計算鏈（normalizeSkillForCalc → ComputElementalPercent → onOption → ComputStatus → onSkillPercentChange，
+                // 試算模式不自動暫存、不重算遊戲道具、不送 Worker）→ 收集這招的結果 → 狀態原封不動還原。
+                // onOption 本身不用拆，裡面依技能判斷的條件（輔助技能加成、強制屬性…）全部照常生效。
+                // 整段同步執行，畫面在下一次更新前就已還原，不會閃。對照測試：tools/golden/skill_context.mjs
+                buildSkillContext(skill) {
+                    const refs = ['skill', 'attritube', 'status_add', 'status_job', 'supportSkillEffects', 'supportEffectDetails', 'ClassInfo'];
+                    const inPlace = ['option', 'skilloption', 'computeattribute', 'status', 'status_total'];
+                    const savedRefs = {};
+                    refs.forEach(k => { savedRefs[k] = this[k]; });
+                    const savedVals = {};
+                    inPlace.forEach(k => { savedVals[k] = _.cloneDeep(this[k]); });
+                    this.__skillDryRun = true;
+                    try {
+                        this.skill = _.cloneDeep(skill);
+                        this.normalizeSkillForCalc();
+                        this.ComputElementalPercent(); // → onOption → ComputStatus → onSkillPercentChange（試算模式在送 Worker 前停）
+                        const dt = Number(this.skill.DamageTypeIdx);
+                        const ca = this.computeattribute;
+                        return {
+                            skill: _.cloneDeep(this.skill),
+                            damageType: dt,
+                            option: _.cloneDeep(this.option),
+                            skilloption: _.cloneDeep(this.skilloption),
+                            attritube: _.cloneDeep(this.attritube),
+                            supportSkillEffects: _.cloneDeep(this.supportSkillEffects),
+                            critRate: this.SkillCritRate(),
+                            hits: this.EvalFormula(this.skill.hitnumber),
+                            castTime: ca.CastTime, delayTime: ca.DelayTime, hitPerSec: ca.HitperSec,
+                            computeattribute: _.cloneDeep(ca),
+                            atkInput: [0, 3, 4, 6].includes(dt) ? _.cloneDeep(this.BuildComputeATKInput()) : null,
+                            matkInput: [1, 4, 6].includes(dt) ? _.cloneDeep(this.BuildComputeMATKInput()) : null,
+                        };
+                    } finally {
+                        this.__skillDryRun = false;
+                        refs.forEach(k => { this[k] = savedRefs[k]; });
+                        inPlace.forEach(k => {
+                            const cur = this[k], keep = savedVals[k];
+                            Object.keys(cur).forEach(key => { if (!(key in keep)) this.$delete(cur, key); });
+                            Object.keys(keep).forEach(key => { cur[key] = keep[key]; });
+                        });
+                    }
                 },
                 // Zero模式：載入/快取 data/grf/zero/skilldelaylist.lua 解析出的官方詠唱延遲資料。
                 // 只在進 Zero 模式時載入一次；標準版沒有這份資料，skillDelayData 維持空物件即可。
@@ -20184,6 +20314,11 @@
                 matkPanelValue() {
                     const n = v => Number(v) || 0;
                     return { status: n(this.attritube.StatusMATK), bonus: n(this.attritube.MATK) + n(this.weapon.refinematk) };
+                },
+                atkTraceLabel() {
+                    const k = this.atkTraceKey;
+                    return k === 'skillcri' ? this.t('ui.dmgtrace.skillcri', '技能暴擊') : k === 'na' ? this.t('ui.dmgtrace.na', '普攻')
+                        : k === 'nacri' ? this.t('ui.dmgtrace.nacri', '普攻暴擊') : this.t('ui.dmgtrace.skill', '技能');
                 },
                 atkTraceKey() {
                     const v = this.atkTraceView;

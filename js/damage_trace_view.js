@@ -31,9 +31,34 @@
             t: { type: Function, required: true },
             // 乘區來源：key → [{ key, label, value, unit, items: [{ source, value }] }]（裝備 / 輔助技能各給多少）
             sources: { type: Function, default: null },
+            // 'full'：每個乘區一列、含每一步的傷害（計算過程對話框）；'summary'：逐項列出有作用的 % 加成，不顯示傷害（面板上）
+            mode: { type: String, default: 'full' },
+            title: { type: String, default: '' },
+            // true：一開始就展開數值為 0 的乘區（計算過程對話框用）
+            showAll: { type: Boolean, default: false },
         },
-        data() { return { showNoop: false, open: {} }; },
+        data() { return { showNoop: this.showAll, open: {} }; },
         computed: {
+            // 整合模式：逐項列出有作用的 % 加成（種族、階級、爆傷、遠近傷、技傷、技能倍率…），不顯示傷害數值。
+            // 武器ATK、素質ATK、軟DEF 這類固定加減值不列；後ATK% 分支顯示成「ATK% +15%」
+            summaryRows() {
+                const rows = [];
+                this.steps.forEach((s, i) => {
+                    if (this.isNoop(s)) return;
+                    let value = '';
+                    if (s.op === 'merge') {
+                        const c = (s.children || []).find(x => x.key === 'atkp');
+                        if (!c || !Number(c.arg)) return;
+                        rows.push({ key: 'm' + i, label: this.stepLabel(c), value: '+' + num(c.arg) + '%' });
+                        return;
+                    }
+                    if (s.op === 'pct' || s.op === 'mul' || s.op === 'floorMul') value = this.opText(s);
+                    else if (s.op === 'custom' && (s.key === 'sizefix' || RATE_KEYS.has(s.key))) value = this.opText(s);
+                    else return; // set / add / sub / 分段傷害
+                    rows.push({ key: 's' + i, label: this.stepLabel(s), value });
+                });
+                return rows;
+            },
             steps() { return (this.trace && this.trace.steps) || []; },
             noopCount() { return this.steps.filter(this.isNoop).length; },
             // [{ section, label, rows: [step] }]
@@ -87,7 +112,15 @@
             },
         },
         template: `
-<div class="dmg-trace">
+<div v-if="mode === 'summary'" class="dmg-trace dmg-trace-summary">
+  <div class="dmg-trace-sec">{{ title || t('ui.dmgtrace.summary', '各乘區整合') }}</div>
+  <div v-for="r in summaryRows" :key="r.key" class="dmg-trace-row">
+    <span class="dmg-trace-label">{{ r.label }}</span>
+    <span class="dmg-trace-sumval">{{ r.value }}</span>
+  </div>
+  <div v-if="!summaryRows.length" class="dmg-trace-row dmg-trace-noop"><span class="dmg-trace-label">{{ t('ui.skill.bonus.none', '無') }}</span></div>
+</div>
+<div v-else class="dmg-trace">
   <template v-for="g in groups">
     <div class="dmg-trace-sec" :key="'s' + g.section + g.rows[0].idx">{{ sectionLabel(g.section) }}</div>
     <template v-for="s in g.rows">

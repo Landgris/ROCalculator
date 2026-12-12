@@ -18,3 +18,7 @@ yarn-error.log*
 
 # 影片稿（只留在本機，不上傳到公開的 gh-pages）
 /docs/video/
+
+# 對照測試產生的基準檔（tools/golden/skill_context.mjs）
+tools/golden/out/
+index_golden_base.html
