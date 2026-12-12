@@ -75,7 +75,7 @@
             });
         }
     </script>
-    <link rel='stylesheet' href='./css/styles.css?v=72' />
+    <link rel='stylesheet' href='./css/styles.css?v=73' />
 </head>
 
 <body>
@@ -4564,6 +4564,9 @@
                                     </div>
                                 </div>
 
+                                <!-- 技能比較：同一套配置下最多 4 招（js/skill_compare.js） -->
+                                <skill-compare ref="skillCompare" :app="$root"></skill-compare>
+
                                 <div v-show="skill.Note!=''">
                                     <el-row class="optionbox" :gutter="4" type="flex" align="middle" justify="end">
                                         <el-col class="textcenter" style="color:rgb(29, 149, 170);">
@@ -8176,6 +8179,7 @@
     <script src="js/share_compact.js?v=4"></script>
     <script src="js/custom_skill.js?v=1"></script>
     <script src="js/damage_trace_view.js?v=9"></script>
+    <script src="js/skill_compare.js?v=2"></script>
     <script src="js/share_link.js?v=3"></script>
     <script src="js/build_image.js?v=13"></script>
     <script src="js/radial_jump.js?v=12"></script>
@@ -14669,6 +14673,8 @@
                 onOption() {
                     // 試算模式（buildSkillContext）：只算數值，不自動暫存、不重算遊戲道具、不送 Worker
                     if (!this.__skillDryRun) {
+                        // 技能比較：主畫面穩定後再重算（元件自己 debounce）
+                        if (this.$refs.skillCompare) this.$refs.skillCompare.schedule();
                         // 所有設定變動最後都會走到這裡重算，順便排一次自動暫存（有 debounce，連續變動只會存一次）
                         this.scheduleAutoSave();
                         // 遊戲道具效果依角色狀態（能力值/等級/職業/技能）重算；請求內容沒變就不會重送

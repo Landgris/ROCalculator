@@ -2409,3 +2409,16 @@ table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weig
 /* 技能加成來源：收合時也顯示的獨延 / SP 消耗；技能卡片減免後的詠唱延遲 */
 .csk-bonus-line { display: flex; justify-content: space-between; padding: 2px 8px 2px 24px; font-size: 12px; border-top: 1px dashed var(--border-color); }
 .skill-time-adj { margin-left: 6px; font-size: 13px; font-weight: normal; color: #13ce66; white-space: nowrap; }
+
+/* 技能比較（js/skill_compare.js） */
+.skill-compare { margin: 6px 0; }
+.skill-compare-head { display: flex; justify-content: space-between; align-items: center; }
+.skill-compare-row { display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-bottom: 1px solid var(--border-color); font-size: 13px; }
+.skill-compare-cols { font-size: 11px; opacity: .7; border-bottom: none; padding-bottom: 0; }
+.skill-compare .sc-name { flex: 1; min-width: 0; }
+.skill-compare .sc-val { width: 80px; flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.skill-compare .sc-x { width: 18px; flex: none; text-align: center; cursor: pointer; opacity: .6; }
+.skill-compare .sc-x:hover { opacity: 1; color: #f56c6c; }
+.skill-compare-foot { display: flex; align-items: center; gap: 8px; padding: 6px 4px 2px; }
+.skill-compare-note { font-size: 11px; opacity: .6; }
+.skill-compare-err { color: #f56c6c; font-size: 12px; padding: 2px 6px; }
