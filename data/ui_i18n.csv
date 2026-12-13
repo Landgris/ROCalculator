@@ -1146,3 +1146,4 @@ ui.equipcontrib.note,各部位拿掉後的變化（{0}），掉越多代表這�
 ui.equipcontrib.unsupported,目前只支援物理 / 魔法技能,Physical / magic skills only for now,,,,
 ui.equipcontrib.empty,沒有穿任何遊戲道具,No game items equipped,,,,
 ui.equipcontrib.refresh,重新計算,Recalculate,,,,
+ui.equip.skilltreeonly,技能樹,Skill tree,Árbol,Skillbaum,ต้นไม้สกิล,Arbre

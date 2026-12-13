@@ -2146,7 +2146,11 @@
                                 </el-table-column>
                                 <el-table-column prop="skill.id" label="技能ID" width="180">
                                 </el-table-column>
-                                <el-table-column prop="skill.class" label="職業" width="80">
+                                <el-table-column label="職業" width="80">
+                                    <template slot-scope="scope">
+                                        <span v-if="scope.row.treeOnly" class="csk-opt-id">{{ t('ui.equip.skilltreeonly', '技能樹') }}</span>
+                                        <span v-else>{{ scope.row.skill.class }}</span>
+                                    </template>
                                 </el-table-column>
                                 <el-table-column label="技能增傷 %" width="120">
                                     <template slot-scope="scope">
@@ -18681,7 +18685,7 @@
                                    this.getSkillName(item.skill.id).toLowerCase().includes(searchLower) ||
                                    item.skill.id.toLowerCase().includes(searchLower);
                         });
-                        return baseSkills;
+                        return baseSkills.concat(this.treeOnlySkillRows(true));
                     }
                     // 按职业过滤（無搜尋時才套用）
                     if (this.filterCurrentClassOnly && this.status.classid) {
@@ -18690,7 +18694,25 @@
                             return item.skill.class.split(',').some(v => v.trim() === this.status.classid);
                         });
                     }
-                    return baseSkills;
+                    return baseSkills.concat(this.treeOnlySkillRows(false));
+                },
+                // 「指定技能」對話框的技能樹列：遊戲有、計算機沒有公式的技能（自訂技能可用這些 ID 當效果 ID）。
+                // 有搜尋字時找整個版本，沒有時只列目前職業的轉職線（跟自訂技能的技能 ID 下拉同一份來源）
+                treeOnlySkillRows(searching) {
+                    const known = new Set(this.skillsList.map(x => this.normalizeSkillId(x.skill && x.skill.id)));
+                    const sets = this.skillTreeIdSets;
+                    const pool = searching ? [...sets.all]
+                        : (this.filterCurrentClassOnly && this.status.classid ? sets.lineIds : [...sets.all]);
+                    const q = String(this.skillSearchText || '').trim();
+                    const rows = [];
+                    for (const id of pool) {
+                        if (known.has(id)) continue;
+                        const name = this.getSkillName(id);
+                        if (searching && !CustomSkill.matchQuery(q, id, name)) continue;
+                        known.add(id);
+                        rows.push({ skill: { id, name, class: '' }, baseSkillId: id, treeOnly: true });
+                    }
+                    return rows;
                 },
                 pagedSkillsList() {
                     const start = (this.skillPage - 1) * this.skillPageSize;
