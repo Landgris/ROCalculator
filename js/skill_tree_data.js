@@ -64,7 +64,7 @@
     // 召喚師系（魂靈師）只有 60/60。二轉一律當進階二轉：_H 頁的技能在載入時併進二轉頁
     // （頁面 key 仍是 JT_KNIGHT 等，舊配點不受影響；Zero 官方檔本來就合在同一頁）。
     // 太極系（使用者確認）：JT_TAEKWON=50，之後不管選拳聖線還是悟靈線，第二頁都是50
-    // （JT_STAR=50、JT_LINKER=50），之後拳聖線的 JT_STAR_EMPEROR 沿用60（沒有第三頁可用70）。
+    // （JT_STAR=50、JT_LINKER=50），三轉 70、四轉 60（拳皇/契靈士=70，天帝/獵靈士=60）。
     // 實際可花的技能點 = 最高等級 - 1（Lv1 不用花點），由下面 levelToPoints() 統一轉換。
     var STANDARD_MAX_LEVEL = {
         // 六大職業：1轉 50，進階二轉 70，3轉 70，4轉 60
@@ -81,10 +81,10 @@
         JT_NINJA: 70, JT_KAGEROU: 70, JT_SHINKIRO: 60,
         JT_OBORO: 70, JT_SHIRANUI: 60,
         JT_GUNSLINGER: 70, JT_REBELLION: 70, JT_NIGHT_WATCH: 60,
-        // 跆拳：JT_TAEKWON=50 兩條線共用；拳聖線 JT_STAR=50、JT_STAR_EMPEROR=60；
+        // 跆拳：JT_TAEKWON=50 兩條線共用；拳聖線 JT_STAR=50、JT_STAR_EMPEROR（拳皇，三轉）=70、JT_SKY_EMPEROR（天帝，四轉）=60；
         // 悟靈線 JT_LINKER=50、JT_SOUL_REAPER（契靈士，三轉）=70、JT_SOUL_ASCETIC（獵靈士，四轉）=60
         JT_TAEKWON: 50,
-        JT_STAR: 50, JT_STAR_EMPEROR: 60,
+        JT_STAR: 50, JT_STAR_EMPEROR: 70, JT_SKY_EMPEROR: 60,
         JT_LINKER: 50, JT_SOUL_REAPER: 70, JT_SOUL_ASCETIC: 60,
         // 召喚師系（魂靈師）：60/60
         JT_DO_SUMMONER: 60, JT_SPIRIT_HANDLER: 60,
@@ -111,7 +111,7 @@
         { finalClass: 'KO', stages: ['JT_NINJA', 'JT_KAGEROU', 'JT_SHINKIRO'] },
         { finalClass: 'OB', stages: ['JT_NINJA', 'JT_OBORO', 'JT_SHIRANUI'] },
         { finalClass: 'SN', stages: ['JT_SUPERNOVICE', 'JT_SUPERNOVICE2', 'JT_HYPER_NOVICE'] },
-        { finalClass: 'SE', stages: ['JT_TAEKWON', 'JT_STAR', 'JT_STAR_EMPEROR'] },
+        { finalClass: 'SE', stages: ['JT_TAEKWON', 'JT_STAR', 'JT_STAR_EMPEROR', 'JT_SKY_EMPEROR'] },
         { finalClass: 'SL', stages: ['JT_TAEKWON', 'JT_LINKER', 'JT_SOUL_REAPER', 'JT_SOUL_ASCETIC'] },
         { finalClass: 'SUM', stages: ['JT_DO_SUMMONER', 'JT_SPIRIT_HANDLER'] }
     ];

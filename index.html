@@ -10738,7 +10738,7 @@
                     if (val && val.grade && !GameEquip.itemHasGrade(this.gameItemNames, val.id)) val = Object.assign({}, val, { grade: 0 });
                     // 自訂備註不再自動帶入道具名稱（道具名稱已顯示在選單上）；
                     // 舊版自動帶入、使用者沒改過的名稱，換裝或清空時順便清掉
-                    if (prev && prev.id && part.equipname && [this.gameItemName(prev.id), this.gameItemName(prev.id).replace(/\[\d\]$/, '')].includes(part.equipname) && (!val || val.id !== prev.id)) {
+                    if (prev && prev.id && part.equipname && [this.gameItemName(prev.id), this.gameItemName(prev.id).replace(/\[\d\]$/, ''), String(prev.id), '#' + prev.id].includes(part.equipname) && (!val || val.id !== prev.id)) {
                         part.equipname = '';
                     }
                     // 剛選寵物蛋：親密度預設 1000（非常親密），之後可以改
@@ -16920,6 +16920,13 @@
                     this.onLoadAllSetSave(this.StoreDB_AllSet[_dbidx].AllSet);
                 },
                 // fromAutoSave：開頁面時從自動暫存還原，不算使用者「載入存檔」，不送 GA 統計
+                // 舊版選遊戲道具時會把道具名稱自動填進備註；名稱清單還沒載入時填進去的是道具 ID（或 #ID），
+                // 存進自動暫存 / 配置後每次載入都會出現。備註只是這件道具的 ID 時當成沒填。
+                cleanAutoEquipName(part) {
+                    const name = (part && part.equipname) || '';
+                    const id = part && part.gameItem && Number(part.gameItem.id);
+                    return id && [String(id), '#' + id].includes(name.trim()) ? '' : name;
+                },
                 onLoadAllSetSave(AllsetObject, fromAutoSave = false) {
                     this.skill.name = AllsetObject.SkillName;
                     for (eqi = 0; eqi < this.equipspartlist.length; ++eqi) {
@@ -16929,7 +16936,7 @@
                             {
                                 id: this.equipspartlist[eqi].id,
                                 label: this.equipspartlist[eqi].label,
-                                equipname: cardnull? '':AllsetObject.Equip[eqi].equipname,
+                                equipname: cardnull? '':this.cleanAutoEquipName(AllsetObject.Equip[eqi]),
                                 effectlist: _.cloneDeep(cardnull?[]:AllsetObject.Equip[eqi].effectlist),
                                 gameItem: cardnull ? null : GameEquip.normalizeGameItem(AllsetObject.Equip[eqi].gameItem),
                             })

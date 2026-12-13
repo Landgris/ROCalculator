@@ -255,7 +255,11 @@
             const it = r[1] || [];
             if (it.length) p.gameItem = GameEquip.normalizeGameItem({ id: it[0], refine: it[1], grade: it[2], slots: it.slice(3, 7), runeOpen: it[7], intimacy: it[8] });
             p.effectlist = unpackEffects(vm, r[2] || []);
-            if (r[3] === 1 && p.gameItem) p.equipname = vm.gameItemName(p.gameItem.id);
+            if (r[3] === 1 && p.gameItem) {
+                // 名稱清單還沒載入時 gameItemName 只會回 ID，不要把 ID 寫死成備註
+                const nm = vm.gameItemName(p.gameItem.id);
+                if (nm !== String(p.gameItem.id)) p.equipname = nm;
+            }
             else if (typeof r[3] === 'string') p.equipname = r[3];
         });
 
