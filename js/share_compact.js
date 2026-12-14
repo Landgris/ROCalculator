@@ -173,7 +173,7 @@
         (s.Equip || []).forEach((p, pi) => {
             if (!p) return;
             const g = GameEquip.normalizeGameItem(p.gameItem);
-            const item = g ? trim([g.id, g.refine, g.grade, ...g.slots, g.runeOpen, g.intimacy || 0]) : [];
+            const item = g ? trim([g.id, g.refine, g.grade, ...g.slots, g.runeOpen, g.intimacy || 0, g.runeMask || 0]) : [];
             const eff = packEffects(p.effectlist);
             const name = !p.equipname ? 0 : (g && p.equipname === vm.gameItemName(g.id) ? 1 : p.equipname);
             if (!g && !name && !eff.length) return;
@@ -253,7 +253,7 @@
             const p = s.Equip[r[0]];
             if (!p) return;
             const it = r[1] || [];
-            if (it.length) p.gameItem = GameEquip.normalizeGameItem({ id: it[0], refine: it[1], grade: it[2], slots: it.slice(3, 7), runeOpen: it[7], intimacy: it[8] });
+            if (it.length) p.gameItem = GameEquip.normalizeGameItem({ id: it[0], refine: it[1], grade: it[2], slots: it.slice(3, 7), runeOpen: it[7], intimacy: it[8], runeMask: it[9] });
             p.effectlist = unpackEffects(vm, r[2] || []);
             if (r[3] === 1 && p.gameItem) {
                 // 名稱清單還沒載入時 gameItemName 只會回 ID，不要把 ID 寫死成備註

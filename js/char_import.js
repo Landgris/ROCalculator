@@ -337,7 +337,9 @@
             return { pi, part, id, unknown: true, title: it ? it[1] : '#' + id };
         }
         if (key === 'rune') {
+            // runes = 這個分頁擁有的符文 id（2026-12-14 起，可能沒有）：套用時對照成勾選（要載石碑資料，所以放在 apply）
             return { pi, part, id, item: GameEquip.normalizeGameItem({ id, refine: v.ref, runeOpen: v.open }),
+                runes: Array.isArray(v.runes) ? v.runes.map(Number).filter(Boolean) : null,
                 title: itemTitle(vm, id, Number(v.ref) || 0),
                 detail: vm.t('ui.charimport.runeopen', '{n} 件套').replace('{n}', Number(v.open) || 0) };
         }
@@ -492,12 +494,18 @@
                 vm.$set(part, 'gameItem', null);
                 part.effectlist.splice(0);
             };
-            pv.companions.filter(c => !c.unknown).forEach(c => {
+            for (const c of pv.companions.filter(x => !x.unknown)) {
                 const part = vm.equipspartlist[c.pi];
+                let item = c.item;
+                if (item && c.runes && window.RuneTablet) {
+                    const mask = await RuneTablet.maskFromOwned(vm, vm.gameEquipVersion, item.id, c.runes, item.runeOpen)
+                        .catch(e => { console.warn('[char-import] 石碑符文對照失敗:', e); return 0; });
+                    if (mask) item = GameEquip.normalizeGameItem({ ...item, runeMask: mask });
+                }
                 clearPart(part);
-                if (c.item) vm.$set(part, 'gameItem', c.item);
+                if (item) vm.$set(part, 'gameItem', item);
                 summary.push(c.part);
-            });
+            }
 
             // 只有石碑 / 寵物的資料：其他裝備和 Buff 都不動
             const replaceAll = !!(pv.stats || pv.equips || pv.buffs);

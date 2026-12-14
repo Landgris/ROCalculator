@@ -2441,3 +2441,85 @@ table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weig
 .equip-contrib-row:hover { background: var(--panel-accent); }
 .equip-contrib-row .dmg-trace-label { text-align: left; padding-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .equip-contrib-item { font-size: 12px; opacity: .75; }
+
+/* ===== 符文石碑：部位上的按鈕 + 選擇視窗（js/rune_tablet.js） ===== */
+.rune-pick-btn {
+    display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; padding: 0 8px; box-sizing: border-box;
+    border: 1px solid var(--border-color); border-radius: 4px; background: var(--input-bg); color: var(--input-text);
+    cursor: pointer; font-size: 13px; overflow: hidden;
+}
+.rune-pick-btn:hover, .rune-pick-btn:focus { border-color: #409eff; outline: none; }
+.rune-pick-btn .rune-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a8abb2; }
+.rune-pick-btn.game-has-value .rune-pick-name { color: var(--game-value-color); }
+.rune-pick-btn .rune-pick-open { flex: none; font-size: 12px; opacity: 0.8; }
+.rune-pick-btn .el-icon-arrow-right { flex: none; opacity: 0.6; }
+
+.rune-dialog .el-dialog__body { padding: 12px 16px; }
+.rune-msg { padding: 24px; text-align: center; opacity: 0.7; }
+.rune-top { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.rune-tabs { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+.rune-tab {
+    position: relative; padding: 4px 14px; border: 1px solid var(--border-color); border-radius: 14px; cursor: pointer;
+    user-select: none; background: var(--row-bg);
+}
+.rune-tab:hover { border-color: #409eff; }
+.rune-tab.on { background: #409eff; border-color: #409eff; color: #fff; }
+.rune-tab.worn::after { content: ''; position: absolute; top: 2px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--game-value-color); }
+.rune-search { width: 200px; flex: none; }
+.rune-body { display: flex; gap: 12px; align-items: stretch; }
+.rune-sets {
+    flex: 1; min-width: 0; max-height: 460px; overflow-y: auto; align-content: start;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; padding-right: 4px;
+}
+.rune-card {
+    border: 1px solid var(--border-color); border-radius: 6px; padding: 6px 8px; cursor: pointer; background: var(--row-bg);
+}
+.rune-card:hover { border-color: #409eff; }
+.rune-card.sel { border-color: #409eff; box-shadow: 0 0 0 1px #409eff inset; }
+.rune-card.worn .rune-card-name { color: var(--game-value-color); }
+.rune-card.off { opacity: 0.55; }
+.rune-card-name { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rune-card-sub { display: flex; flex-wrap: wrap; gap: 4px; font-size: 11px; opacity: 0.85; margin-top: 2px; }
+.rune-card-tab { padding: 0 4px; border-radius: 3px; background: var(--panel-accent); }
+.rune-card-worn { color: var(--game-value-color); }
+.rune-card-na { color: #e6a23c; }
+.rune-detail {
+    width: 330px; flex: none; max-height: 460px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 6px; padding: 10px;
+    box-sizing: border-box; background: var(--panel-bg);
+}
+.rune-detail-title { font-size: 15px; font-weight: bold; margin-bottom: 6px; }
+.rune-detail-id { font-size: 11px; font-weight: normal; opacity: 0.6; }
+.rune-na-note { color: #e6a23c; font-size: 12px; margin-bottom: 6px; }
+.rune-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.rune-slot {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 54px; padding: 4px;
+    border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer; text-align: center; font-size: 12px; line-height: 1.25;
+    background: var(--input-bg); user-select: none;
+}
+.rune-slot i { font-size: 16px; opacity: 0.45; }
+.rune-slot:hover { border-color: #409eff; }
+.rune-slot.on { border-color: #67c23a; background: rgba(103, 194, 58, 0.12); }
+.rune-slot.on i { color: #67c23a; opacity: 1; }
+.rune-slot.empty { border-style: dashed; cursor: default; background: transparent; opacity: 0.4; }
+.rune-ctrl { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.rune-ctrl .el-button + .el-button { margin-left: 0; }
+.rune-count { font-weight: bold; margin-right: auto; }
+.rune-refine-label { font-weight: bold; }
+.rune-refine-max { opacity: 0.6; font-size: 12px; }
+.rune-refine { width: 72px; }
+.rune-tier { border-left: 3px solid var(--border-color); padding: 2px 8px; margin-bottom: 6px; opacity: 0.55; }
+.rune-tier.on { border-left-color: #67c23a; opacity: 1; }
+.rune-tier-head { font-weight: bold; font-size: 12px; }
+.rune-tier-line { font-size: 12px; }
+.rune-footer { display: flex; align-items: center; gap: 6px; }
+.rune-footer .el-button + .el-button { margin-left: 0; }
+.rune-footer-space { flex: 1; }
+:root[data-theme="dark"] .rune-slot.on { background: rgba(103, 194, 58, 0.18); }
+@media (max-width: 900px) {
+    .rune-dialog { width: 96% !important; }
+    .rune-top { flex-wrap: wrap; }
+    .rune-search { width: 100%; }
+    .rune-body { flex-direction: column; }
+    .rune-sets { max-height: 220px; }
+    .rune-detail { width: 100%; max-height: none; }
+}

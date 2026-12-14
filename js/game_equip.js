@@ -91,6 +91,12 @@
         return trans ? row[1] : row[0]; // 2nd / 2nd_extend / 未設定
     }
 
+    function runeMaskCount(mask) {
+        let n = 0;
+        for (let m = Number(mask) || 0; m; m >>= 1) n += m & 1;
+        return n;
+    }
+
     function emptyGameItem() {
         return { id: 0, refine: 0, grade: 0, slots: [0, 0, 0, 0], runeOpen: 0 };
     }
@@ -108,6 +114,10 @@
         // 寵物親密度 0~1000：0 就不放這個欄位，其他部位與舊存檔的內容不變
         const intimacy = Math.max(0, Math.min(PET_INTIMACY_MAX, Math.round(Number(g.intimacy) || 0)));
         if (intimacy) out.intimacy = intimacy;
+        // 石碑勾了哪幾格符文（bit i = 第 i+1 格，選擇視窗用）：有勾選時開啟數一律 = 勾選數；
+        // 沒有這個欄位（舊存檔、角色匯入只知道數量）就照 runeOpen，視窗顯示成前 N 格
+        const runeMask = (Number(g.runeMask) || 0) & 63;
+        if (runeMask) { out.runeMask = runeMask; out.runeOpen = runeMaskCount(runeMask); }
         if (!out.id && slots.every(x => !x) && !out.refine && !out.grade) return null;
         return out;
     }
@@ -294,6 +304,7 @@
             allowedMain() { return this.items.filter(x => !isLowerDup(x) && x[2].includes(this.gameSlot) && (this.isCostumeSlot || !isCostumeItem(x))); },
             mainOptions() { return filterItems(this.items, this.allowedMain, this.mainQuery, this.g.id, this.isCostumeSlot); },
             nonCostume() { return this.items.filter(x => !isCostumeItem(x)); },
+            itemName() { const it = this.g.id && this.items.find(x => x[0] === this.g.id); return it ? it[1] : (this.g.id ? String(this.g.id) : ''); },
         },
         methods: {
             // 洞：卡片與附魔在資料中沒有區分，所以不預設清單、不限分類，輸入名稱或 ID 才搜尋全部道具
@@ -304,7 +315,6 @@
             setMainQuery(q) { this.mainQuery = q; },
             onMainVisible(open) { if (!open) this.mainQuery = ''; },
             onMainChange(v) { this.emit({ id: Number(v) || 0 }); },
-            onRuneOpen(v) { this.emit({ runeOpen: v || 0 }); },
             onIntimacy(v) { this.emit({ intimacy: v || 0 }); },
             onRefine(v) { this.emit({ refine: v || 0 }); },
             onGrade(v) { this.emit({ grade: v }); },
@@ -322,10 +332,16 @@
         template: `
 <div class="game-item-picker">
   <el-row :gutter="4" type="flex" align="middle" class="effectline game-item-main">
-    <el-col :span="isRune || isPet ? 12 : 17" class="game-item-with-btn">
+    <el-col :span="isPet ? 12 : 17" class="game-item-with-btn">
       <el-button class="game-item-desc-btn" size="mini" icon="el-icon-document" :disabled="!g.id"
           :title="t('ui.gameitem.desc', '裝備說明')" @click="$emit('desc', { key: descKey + ':main', id: g.id, x: $event.clientX, y: $event.clientY })"></el-button>
-      <el-select :class="{ 'game-has-value': g.id }" :value="g.id || null" filterable clearable size="small" style="width:100%"
+      <div v-if="isRune" class="rune-pick-btn" :class="{ 'game-has-value': g.id }" role="button" tabindex="0"
+          :title="t('ui.rune.picktip', '依遊戲分頁選擇符文石碑與符文')" @click="$emit('rune')" @keydown.enter="$emit('rune')">
+        <span class="rune-pick-name">{{ g.id ? itemName : t('ui.rune.pick', '選擇符文石碑') }}</span>
+        <span v-if="g.id" class="rune-pick-open">{{ t('ui.rune.opencount', '{n} 符文').replace('{n}', g.runeOpen || 0) }}</span>
+        <i class="el-icon-arrow-right"></i>
+      </div>
+      <el-select v-else :class="{ 'game-has-value': g.id }" :value="g.id || null" filterable clearable size="small" style="width:100%"
           :filter-method="setMainQuery" @visible-change="onMainVisible"
           :placeholder="t('ui.gameitem.search', '遊戲道具（輸入名稱或 ID）')"
           @change="onMainChange">
@@ -334,10 +350,6 @@
         </el-option>
       </el-select>
     </el-col>
-    <el-col v-if="isRune" :span="6">
-      <refine-input :class="{ 'game-has-value': g.runeOpen > 0 }" :value="g.runeOpen" :min="0" :max="Math.max(6, g.runeOpen)" prefix=""
-          :title="t('ui.gameitem.runeopen', '開啟格數')" @change="onRuneOpen"></refine-input>
-    </el-col>
     <template v-if="isPet">
       <el-col :span="7">
         <refine-input :class="{ 'game-has-value': g.intimacy > 0 }" :value="g.intimacy || 0" :min="0" :max="1000" :step-by="10" prefix=""
@@ -345,8 +357,8 @@
       </el-col>
       <el-col :span="5" class="game-item-pet-stage" :title="t('ui.gameitem.intimacy', '親密度')">{{ g.id ? petStage : '' }}</el-col>
     </template>
-    <el-col v-else :span="isRune ? 6 : 7">
-      <refine-input :class="{ 'game-has-value': g.refine > 0 }" :value="g.refine" :min="0" :max="20"
+    <el-col v-else :span="7">
+      <refine-input :class="{ 'game-has-value': g.refine > 0 }" :value="g.refine" :min="0" :max="isRune ? Math.max(15, g.refine) : 20"
           :title="isRune ? t('ui.gameitem.runerefine', '石碑精煉') : t('ui.gameitem.refine', '精煉')"
           @change="onRefine"></refine-input>
     </el-col>
@@ -804,7 +816,7 @@
 
     window.GameEquip = {
         GAME_ITEM_VERSIONS, USER_ITEMINFO_VERSIONS, userItemInfo, ALL_VERSIONS, PART_GAME_SLOT, PET_SLOT, PET_INTIMACY_MAX, petRelation, petRelationText, WEAPON_TYPE_BY_NUM, JOB_IDS,
-        jobIdOf, emptyGameItem, normalizeGameItem, fetchJsonWithProgress, isCostumeItem, itemHasGrade,
+        jobIdOf, emptyGameItem, normalizeGameItem, runeMaskCount, fetchJsonWithProgress, isCostumeItem, itemHasGrade,
         applyNameSuffix,
         occupySlots,
         cardParts,

@@ -2029,6 +2029,8 @@
         <equip-try-dialog v-if="gameItemEnabled" ref="equipTry" :app="$root"></equip-try-dialog>
         <!-- 裝備貢獻度：各部位拿掉後掉多少（更多 ▸ 裝備貢獻度） -->
         <equip-contrib-dialog v-if="gameItemEnabled" ref="equipContrib" :app="$root"></equip-contrib-dialog>
+        <!-- 符文石碑：照遊戲分頁選石碑、勾符文（js/rune_tablet.js） -->
+        <rune-tablet-dialog v-if="gameItemEnabled" ref="runeTablet" :app="$root"></rune-tablet-dialog>
         <!-- 裝備查詢：搜尋道具/套裝，「穿上」直接填進對應部位 -->
         <game-item-search-dialog v-if="gameItemEnabled" :visible.sync="gameSearchVisible" :items="gameItemNames" :t="t"
             :version="gameEquipVersion" :api-base-url="apiBaseUrl" :item-name="gameItemName"
@@ -5253,7 +5255,7 @@
                                         </el-row>
                                         <game-item-picker :show-grade="gameShowGrade" v-if="gameItemEnabled && partGameSlot(eqindex+28)" :value="equipspartlist[eqindex+28].gameItem"
                                             :game-slot="partGameSlot(eqindex+28)" :items="gameItemNames" :t="t"
-                                            :desc-key="String(eqindex+28)" v-on:desc="toggleGameDesc"
+                                            :desc-key="String(eqindex+28)" v-on:desc="toggleGameDesc" v-on:rune="$refs.runeTablet.open(eqindex+28)"
                                             v-on:input="onGameItemInput(eqindex+28, $event)"></game-item-picker>
                                         <game-item-effects v-on:skill-click="openSkillTreeAt" v-if="gameItemEnabled && partGameSlot(eqindex+28)" :rows="gameEquipPartRows(eqindex+28)" v-on:set-click="jumpToGameSet"></game-item-effects>
                                         <!-- 手動輸入列：跟其他部位一樣放在遊戲道具效果下面 -->
@@ -6816,10 +6818,11 @@
     <script src="js/equip_try.js?v=1"></script>
     <script src="js/lua51_bytecode.js?v=1"></script>
     <script src="js/loader_runner_data.js?v=1"></script>
-    <script src="js/game_equip.js?v=41"></script>
-    <script src="js/char_import.js?v=11"></script>
+    <script src="js/game_equip.js?v=42"></script>
+    <script src="js/rune_tablet.js?v=2"></script>
+    <script src="js/char_import.js?v=12"></script>
     <script src="js/share_dict.js?v=2"></script>
-    <script src="js/share_compact.js?v=4"></script>
+    <script src="js/share_compact.js?v=5"></script>
     <script src="js/custom_skill.js?v=1"></script>
     <script src="js/damage_trace_view.js?v=10"></script>
     <script src="js/skill_compare.js?v=3"></script>
