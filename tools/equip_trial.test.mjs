@@ -26,6 +26,7 @@ function setup(handler) {
         AspdCap: () => 193, CombineEquipsAttribute() {}, ChangeWeapon() {},
         weapon: {}, subweapon: {}, gameItemNames: [],
     };
+    const score = Trial.prototype.score;
     Trial.prototype.runOne = function (c, eq) {
         assert.equal(eq.id, c[5].id);
         return { aspd: { id: eq.id }, atk: { id: eq.id }, matk: { id: eq.id }, state: { skill: app.skill } };
@@ -34,7 +35,7 @@ function setup(handler) {
         assert.ok(rows.every(x => x.id === r.aspd.id));
         return { primary: { avg: r.aspd.id } };
     };
-    return { ...ctx.window, app, trial: new Trial(app), ctx };
+    return { ...ctx.window, app, trial: new Trial(app), ctx, score };
 }
 
 const combos = n => Array.from({ length: n }, (_, i) => ({ 5: { id: i + 1 } }));
@@ -229,7 +230,7 @@ test('四個服飾本體與詞條固定，含空本體仍可搜石，單獨鎖�
 });
 
 // 模擬 191 封頂。A 解放攻速換增傷，B 的補速裝在單件排名墊底。
-async function speedCase(options = {}, penalty = 0) {
+async function speedCase(options = {}, penalty = 0, custom = null) {
     const { app, ctx, AutoEquip, trial } = setup((url, body) => {
         if (url === '/slot-pool') return { pool: { cards: {}, items: {}, costume: {} } };
         if (url === '/equip-sets') return { sets: [] };
@@ -244,12 +245,13 @@ async function speedCase(options = {}, penalty = 0) {
     function metrics(x, y) {
         const aspd = 188 + (x === 1 ? 3 : 0) + (y === 17 ? 3 : 0);
         const avg = 100 + (x === 2 ? 20 : 0) - (y === 17 ? 8 : y - 10) - (x === 2 && y === 17 ? penalty : 0);
+        if (custom) return custom(x, y, avg);
         return { primary: { avg }, aspd, dps: avg * 50 / (200 - Math.min(191, aspd)) };
     }
     trial.constructor.prototype.runOne = c => ({ aspd: {}, atk: {}, m: metrics(c[5].id, c[6].id) });
     trial.constructor.prototype.score = r => r.m;
     const out = await AutoEquip.search(app, { target: 'dps', lockItem: { 0: true }, ...options });
-    const optimum = Math.max(...a.flatMap(x => b.map(y => metrics(x, y).dps)));
+    const optimum = Math.max(...a.flatMap(x => b.map(y => metrics(x, y)).filter(m => !options.minStats?.cri || m.cri >= options.minStats.cri).map(m => m.dps)));
     return { out, optimum };
 }
 
@@ -292,4 +294,63 @@ test('跨部位交換與預篩保留鎖定卡片，仍能搜尋另一洞', async
     const out = await AutoEquip.search(app, { debug: true, target: 'dps', lockItem: { 5: true }, lockHole: { 5: [true] } });
     assert.ok(out.debug.all.every(r => r.state[5].slots[0] === 91));
     assert.equal(out.results[0].state[5].slots[1], 92);
+});
+
+// 同一組 2×8 的候選，B 的補償裝單換墊底，合併後才是最佳解。
+for (const axis of ['vctReduction', 'gcdReduction', 'fixedReduction', 'fixedPercent', 'castStat', 'skillCrit', 'cri']) {
+    test('門檻交換符合窮舉：' + axis, async t => {
+        const options = axis === 'cri' ? { minStats: { cri: 100 } } : {};
+        const { out, optimum } = await speedCase(options, 0, (x, y, damage) => {
+            const reserve = (x === 1 ? 1 : 0) + (y === 17 ? 1 : 0);
+            const m = { aspd: 191, castTime: 0, delayTime: 0.2, primary: { avg: damage } };
+            if (axis === 'skillCrit') {
+                m.skillCrit = reserve * 100;
+                m.critPremium = damage / 2;
+                m.primary.avg = reserve ? damage : damage / 2;
+            } else if (axis === 'cri') {
+                m.cri = reserve * 100;
+            } else {
+                m[axis] = reserve * (axis === 'castStat' ? 530 : 100);
+                if (axis === 'gcdReduction') m.delayTime = reserve ? 0.2 : 0.5;
+                else m.castTime = reserve ? 0 : 0.3;
+            }
+            m.dps = m.primary.avg / (m.castTime + m.delayTime);
+            return m;
+        });
+        t.diagnostic(JSON.stringify({ axis, evaluated: out.evaluated, dps: out.results[0].metrics.dps, optimum }));
+        assert.equal(out.results[0].metrics.dps, optimum);
+        assert.equal(out.results[0].state[6].id, 17);
+    });
+}
+
+test('試算引擎保留未截斷的詠唱、共延、面板 CRI 與技能暴擊率', () => {
+    const { app, trial, score } = setup(() => {});
+    Object.assign(app, {
+        ApplyATKResult() {}, ComputeCastDelay() {}, SkillCritRateRaw: () => 110,
+        currentDamageMetrics: () => ({ primary: { kind: 'critexp', avg: 160 }, dps: 800 }),
+    });
+    const state = {
+        skill: app.skill, attritube: { EQVCTP: -115, FCT: -0.5, FCTP: -25, GCD: -85, CRI: 90 },
+        computeattribute: { CastDEXINT: 560, CastTime: 0, DelayTime: 0.2,
+            SkillDamage_min: 90, SkillDamage_max: 110, SkillDamageCRI_min: 150, SkillDamageCRI_max: 170 },
+    };
+    const m = score.call(trial, { state }, [{ finalAspd: 194 }, {}]);
+    assert.deepEqual([m.castStat, m.vctReduction, m.fixedReduction, m.fixedPercent, m.gcdReduction], [560, 115, 0.5, 25, 85]);
+    assert.deepEqual([m.cri, m.skillCrit, m.critPremium, m.primary.avg, m.dps], [90, 110, 60, 160, 800]);
+    app.currentDamageMetrics = () => ({ primary: { kind: 'single', avg: 100 } });
+    assert.equal(score.call(trial, { state }, [{ finalAspd: 194 }, {}]).skillCrit, undefined);
+});
+
+test('多個門檻同時生效時只算一次，仍由實際 DPS 排名', async () => {
+    const { out, optimum } = await speedCase({ minStats: { cri: 100, aspd: 191 } }, 0, (x, y, damage) => {
+        const reserve = (x === 1 ? 1 : 0) + (y === 17 ? 1 : 0);
+        const castTime = reserve ? 0 : 0.1;
+        const delayTime = reserve ? 0.2 : 0.4;
+        return { aspd: 188 + 3 * reserve, cri: 95 + 5 * reserve, skillCrit: 95 + 5 * reserve,
+            vctReduction: 95 + 5 * reserve, gcdReduction: 60 + 20 * reserve, castTime, delayTime,
+            primary: { avg: damage }, dps: damage / (castTime + delayTime) };
+    });
+    assert.equal(out.results[0].score, optimum);
+    assert.equal(out.results[0].ok, true);
+    assert.equal(out.evaluated, 12);
 });

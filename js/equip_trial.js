@@ -293,9 +293,20 @@
                 vm.computeattribute.matkmulti_DPS = vm.ComputeMATKDPS(vm.computeattribute.matkmulti_min, vm.computeattribute.matkmulti_max);
             }
             const m = vm.currentDamageMetrics();
+            const ca = vm.computeattribute, attr = vm.attritube;
+            const critical = m.primary && m.primary.kind === 'critexp';
+            const normalAvg = Number(ca.SkillDamage_max) > 0
+                ? (Number(ca.SkillDamage_min) + Number(ca.SkillDamage_max)) / 2
+                : (Number(ca.atkc9_min) + Number(ca.atkc9_max)) / 2;
             return {
                 primary: m.primary, dps: m.dps, aspd: aspd.finalAspd,
                 castTime: vm.computeattribute.CastTime, delayTime: vm.computeattribute.DelayTime, hitPerSec: vm.computeattribute.HitperSec,
+                // 只供搜尋挑候選。保留尚未被零詠唱、獨延或暴擊率上限遮住的面板數值。
+                castStat: Number(ca.CastDEXINT) || 0, vctReduction: -Number(attr.EQVCTP || 0),
+                fixedReduction: -Number(attr.FCT || 0), fixedPercent: -Number(attr.FCTP || 0),
+                gcdReduction: -Number(attr.GCD || 0),
+                skillCrit: critical ? vm.SkillCritRateRaw() : undefined,
+                critPremium: critical ? (Number(ca.SkillDamageCRI_min) + Number(ca.SkillDamageCRI_max)) / 2 - normalAvg : 0,
                 // 條件用：HP 上限、FLEE、HIT、CRI（面板值，已扣敵人 LUK）
                 hp: st.mhp, flee: Number(st.attritube.FLEE) || 0, hit: Number(st.attritube.HIT) || 0, cri: Number(st.attritube.CRI) || 0,
             };

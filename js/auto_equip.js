@@ -327,27 +327,42 @@
         const sameScore = (a, b) => Math.abs(a - b) <= Math.abs(b) * 1e-9;
         const better = (a, b) => (sameScore(a.score, b.score) ? changeCount(a.state) - changeCount(b.state) : b.score - a.score);
 
-        // 最後從已算過的單部位變化找攻速交換。保留未封頂 ASPD，避免補速裝在封頂時被當成零提升。
-        // 僅用近似值安排試算順序，套裝、取整、技能循環與最低條件一律由 evalStates 實算。
-        async function tradeSpeed() {
-            const minAspd = Number((o.minStats || {}).aspd) || 0;
-            if (stop() || (o.target !== 'dps' && !minAspd) || !Number.isFinite(aspdCap)) return;
+        // 各門檻分別建 Pareto 前緣，輪流取候選。估算僅決定試算順序，最終仍以原公式計分。
+        async function tradeStats() {
+            if (stop()) return;
+            const limits = o.minStats || {}, dps = o.target === 'dps';
             let best;
             for (const row of cache.values()) {
                 if (row.metrics && (!best || better(row, best) < 0) && !hasExcluded(row.state)) best = row;
             }
             if (!best) return;
-            const speed = Number(best.metrics.aspd), damage = avgOf(best);
-            const goal = minAspd || Math.min(speed, aspdCap);
-            if (!(speed > 0 && damage > 0)) return;
+            const m = best.metrics;
+            const axes = [];
+            const add = (key, goal, timeKey = null, sign = 1) => {
+                const baseValue = sign * Number(m[key]);
+                if (Number.isFinite(baseValue)) axes.push({ key, sign, timeKey, baseValue, goal: goal ?? baseValue });
+            };
+            if ((dps || limits.aspd) && Number.isFinite(aspdCap) && m.aspd > 0) {
+                add('aspd', Number(limits.aspd) || Math.min(m.aspd, aspdCap));
+            }
+            if (limits.cri) add('cri', Number(limits.cri));
+            if (Number.isFinite(m.skillCrit)) add('skillCrit', Math.min(100, m.skillCrit));
+            if (dps && Number.isFinite(aspdCap)) {
+                // 秒數已歸零或被獨延蓋住時，原始減免仍能補回另一件損失的速度。
+                add('castTime', null, 'castTime', -1);
+                add('delayTime', null, 'delayTime', -1);
+                add('castStat', Math.min(530, m.castStat), 'castTime');
+                add('vctReduction', Math.min(100, m.vctReduction), 'castTime');
+                add('fixedReduction', null, 'castTime');
+                add('fixedPercent', Math.min(100, m.fixedPercent), 'castTime');
+                add('gcdReduction', Math.min(100, m.gcdReduction), 'delayTime');
+            }
+            if (!axes.length || !(avgOf(best) > 0)) return;
 
-            // 只比較同一基準下、恰好變更一個部位的結果。包含精修掃過但未入圍的裝備與附魔。
-            const losses = new Map(), gains = new Map();
+            // 同一基準下只變更一個部位，包含未進入前幾名的精修候選。
+            const changes = [];
             for (const r of cache.values()) {
                 if (!r.metrics || r === best) continue;
-                const delta = Number(r.metrics.aspd) - speed;
-                const losing = delta < 0 && avgOf(r) > damage;
-                if (!losing && !(delta > 0)) continue;
                 let part = null;
                 for (const pi of SEARCH_PARTS) {
                     const x = r.state[pi], y = best.state[pi];
@@ -356,12 +371,8 @@
                     if (part !== null) { part = null; break; }
                     part = pi;
                 }
-                if (part === null || hasExcluded(r.state)) continue;
-                const groups = losing ? losses : gains;
-                if (!groups.has(part)) groups.set(part, []);
-                groups.get(part).push({ part, item: r.state[part], delta, avg: avgOf(r) });
+                if (part !== null && !hasExcluded(r.state)) changes.push({ part, item: r.state[part], r });
             }
-            // 每部位的二維 Pareto 前緣。以速度由高到低掃描，只有傷害創新高才值得加入。
             function frontier(rows) {
                 let high = -Infinity;
                 return rows.sort((a, b) => b.delta - a.delta || b.avg - a.avg).filter(x => {
@@ -370,37 +381,66 @@
                     return true;
                 });
             }
-            const sources = Array.from(gains.values(), frontier);
-            const plans = [];
-            for (const group of losses.values()) for (const a of frontier(group)) {
-                for (const list of sources) {
-                    if (list[0].part === a.part) continue;
-                    // 前緣上越慢傷害越高。二分找剛好補足的最佳傷害及相鄰選項，容許取整誤差。
-                    let lo = 0, hi = list.length;
-                    while (lo < hi) {
-                        const mid = (lo + hi) >> 1;
-                        if (speed + a.delta + list[mid].delta >= goal) lo = mid + 1;
-                        else hi = mid;
+            const critChance = v => Math.max(0, Math.min(100, v)) / 100;
+            function plansFor({ key, sign, timeKey, baseValue, goal }) {
+                const losses = new Map(), gains = new Map();
+                for (const { part, item, r } of changes) {
+                    const delta = sign * Number(r.metrics[key]) - baseValue;
+                    if (!Number.isFinite(delta) || !delta) continue;
+                    let avg = avgOf(r);
+                    // 用相同暴擊率比較傷害潛力，避免單換失去暴擊時先被淘汰。
+                    if (key === 'skillCrit') {
+                        avg += (critChance(baseValue) - critChance(r.metrics.skillCrit)) * (r.metrics.critPremium || 0);
                     }
-                    for (let j = Math.max(0, lo - 2); j <= Math.min(lo, list.length - 1); j++) {
-                        const b = list[j], estimate = speed + a.delta + b.delta;
-                        const ratio = o.target === 'dps' ? (200 - Math.min(speed, aspdCap)) / (200 - Math.min(estimate, aspdCap)) : 1;
-                        plans.push({ a, b, meets: estimate >= goal, merit: a.avg * b.avg * ratio });
+                    if (delta < 0 && (avg <= avgOf(best) || (timeKey && r.metrics[timeKey] <= m[timeKey]))) continue;
+                    const groups = delta < 0 ? losses : gains;
+                    if (!groups.has(part)) groups.set(part, []);
+                    groups.get(part).push({ part, item, delta, avg });
+                }
+                if (!losses.size || !gains.size) return [];
+                const sources = Array.from(gains.values(), frontier);
+                const plans = [];
+                for (const group of losses.values()) for (const a of frontier(group)) {
+                    for (const list of sources) {
+                        if (list[0].part === a.part) continue;
+                        // 找剛好補足門檻的換法與相鄰候選，容許取整與非線性效果。
+                        let lo = 0, hi = list.length;
+                        while (lo < hi) {
+                            const mid = (lo + hi) >> 1;
+                            if (baseValue + a.delta + list[mid].delta >= goal) lo = mid + 1;
+                            else hi = mid;
+                        }
+                        for (let j = Math.max(0, lo - 2); j <= Math.min(lo, list.length - 1); j++) {
+                            const b = list[j], estimate = baseValue + a.delta + b.delta;
+                            const ratio = key === 'aspd' && dps
+                                ? (200 - Math.min(baseValue, aspdCap)) / (200 - Math.min(estimate, aspdCap)) : 1;
+                            plans.push({ a, b, meets: estimate >= goal, merit: a.avg * b.avg * ratio });
+                        }
                     }
                 }
+                return plans.sort((a, b) => Number(b.meets) - Number(a.meets) || b.merit - a.merit);
             }
-            plans.sort((a, b) => Number(b.meets) - Number(a.meets) || b.merit - a.merit);
-            const todo = [], seen = new Set();
-            for (const { a, b } of plans) {
-                const state = normalize({ ...best.state, [a.part]: a.item, [b.part]: b.item });
-                if (state[a.part] !== a.item || state[b.part] !== b.item) continue;
-                const key = sigOf(state);
-                if (cache.has(key) || seen.has(key)) continue;
-                seen.add(key);
-                todo.push(state);
-                if (todo.length >= (o.deep ? 72 : 24)) break;
-            }
-            if (todo.length) await evalStates(todo, '攻速與增傷互換');
+            const queues = axes.map(axis => plansFor(axis).values());
+            const todo = [], seen = new Set(), budget = o.deep ? 72 : 24;
+            let added;
+            do {
+                added = false;
+                for (const queue of queues) {
+                    for (let entry = queue.next(); !entry.done; entry = queue.next()) {
+                        const { a, b } = entry.value;
+                        const state = normalize({ ...best.state, [a.part]: a.item, [b.part]: b.item });
+                        if (state[a.part] !== a.item || state[b.part] !== b.item) continue;
+                        const key = sigOf(state);
+                        if (cache.has(key) || seen.has(key)) continue;
+                        seen.add(key);
+                        todo.push(state);
+                        added = true;
+                        break;
+                    }
+                    if (todo.length >= budget) break;
+                }
+            } while (added && todo.length < budget);
+            if (todo.length) await evalStates(todo, '攻速、詠唱、延遲與暴擊互換');
         }
 
         // 只差一兩個地方、分數又比較低的，是前面某組的小變化（換一張卡、一條詞條…），不列出來，
@@ -836,7 +876,7 @@
                 const r = await step([best, ...beam.filter(x => x !== best)].slice(0, 2), `精修（第 ${k + 1} 次）－組合`, 2);
                 beam = r.beam;
             }
-            await tradeSpeed();
+            await tradeStats();
             return finish();
 
         } catch (err) {
