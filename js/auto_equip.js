@@ -22,7 +22,7 @@
     'use strict';
 
     // 試算引擎在 js/equip_trial.js（裝備差異預覽也用）
-    const { Trial, SUPPORTED_DAMAGE_TYPES, emptyItem, cloneItem, itemOnly, affixIndexOf, writeAffix, readAffix, postJSON } = global.EquipTrial;
+    const { Trial, TrialRequestError, SUPPORTED_DAMAGE_TYPES, emptyItem, cloneItem, itemOnly, affixIndexOf, writeAffix, readAffix, postJSON } = global.EquipTrial;
 
     // ================= 候選 =================
 
@@ -105,13 +105,13 @@
         const version = vm.gameEquipVersion;
         // 攻速上限（秒7 不受上限，跟 EffectiveAspd 一樣）：速度改善只算實際生效的 ASPD
         const aspdCap = vm.IsConsumableActive && vm.IsConsumableActive(777777) ? Infinity : vm.AspdCap();
+        const stop = () => !!(o.shouldStop && o.shouldStop());
         const desc = await vm.loadGameItemDesc();
-        const poolRes = await postJSON(vm.apiBaseUrl + '/slot-pool', { version });
+        const poolRes = await postJSON(vm.apiBaseUrl + '/slot-pool', { version }, stop);
         const pool = poolRes.pool;
         const rows = vm.gameItemNames.filter(r => r[5] !== 1);
         const rowOf = new Map(vm.gameItemNames.map(r => [r[0], r]));
         const nameOf = (id) => (rowOf.get(id) || [0, '#' + id])[1];
-        const stop = () => !!(o.shouldStop && o.shouldStop());
         const progress = (phase, done, total) => o.onProgress && o.onProgress(phase, done, total);
 
         // ----- 基準狀態 -----
@@ -200,7 +200,6 @@
 
         // ----- 評估（含快取） -----
         const trial = new Trial(vm, { fullHpSp: true }); // 目前 HP/SP 一律當全滿（例：阿修羅霸凰拳看目前 SP）
-        trial.begin();
         const cache = new Map(); // sig → { state, score, metrics }
         let evaluated = 0;
         const rawOf = (m) => (o.target === 'dps' && m.dps != null ? m.dps : m.primary.avg);
@@ -266,13 +265,14 @@
             for (const s of list) { const k = sigOf(s); if (!cache.has(k) && !seen.has(k)) { seen.add(k); todo.push([k, s]); } }
             if (todo.length) {
                 progress(phase, 0, todo.length);
-                const res = await trial.evaluate(todo.map(x => x[1]), (d, t) => progress(phase, d, t), stop);
-                res.forEach((r, i) => {
-                    const [k, s] = todo[i];
-                    cache.set(k, r.error ? { state: s, score: -Infinity, error: r.error }
-                        : { state: s, score: scoreOf(r.metrics), value: rawOf(r.metrics), ok: !mins.length || shortfall(r.metrics) === 0, metrics: r.metrics, fs: fullStage(r.fx) });
+                await trial.evaluate(todo.map(x => x[1]), (d, t) => progress(phase, d, t), stop, (batch, offset) => {
+                    batch.forEach((r, i) => {
+                        const [k, s] = todo[offset + i];
+                        cache.set(k, r.error ? { state: s, score: -Infinity, error: r.error }
+                            : { state: s, score: scoreOf(r.metrics), value: rawOf(r.metrics), ok: !mins.length || shortfall(r.metrics) === 0, metrics: r.metrics, fs: fullStage(r.fx) });
+                    });
+                    evaluated += batch.length;
                 });
-                evaluated += res.length;
             }
             return list.map(s => cache.get(sigOf(s)) || null); // 中途停止時沒算到的是 null（保持跟輸入同順序）
         }
@@ -316,8 +316,46 @@
         const sameScore = (a, b) => Math.abs(a - b) <= Math.abs(b) * 1e-9;
         const better = (a, b) => (sameScore(a.score, b.score) ? changeCount(a.state) - changeCount(b.state) : b.score - a.score);
 
+        // 只差一兩個地方、分數又比較低的，是前面某組的小變化（換一張卡、一條詞條…），不列出來，
+        // 讓結果是不同的配法。左右飾品對調不算差異
+        function pickDiverse(list, n) {
+            // 左右飾品互換、效果一樣的組合只留一組
+            const canon = (s) => {
+                const one = (g) => g.id + ':' + g.refine + ':' + g.slots.join(',') + ':' + affixSig(g.affix);
+                const acc = [one(s[8]), one(s[9])].sort().join('/');
+                return SEARCH_PARTS.filter(pi => pi !== 8 && pi !== 9).map(pi => one(s[pi])).join('|') + '|' + acc;
+            };
+            const seenCanon = new Set();
+            // 同分的只留改動最少的那組（已依改動數排序，同分群組的第一個就是）
+            let lastScore = null;
+            const out = [];
+            for (const x of list.filter(x => x.score > -Infinity && !hasExcluded(x.state)).sort(better)) {
+                const k = canon(x.state);
+                if (seenCanon.has(k)) continue;
+                seenCanon.add(k);
+                if (lastScore != null && sameScore(x.score, lastScore)) continue;
+                lastScore = x.score;
+                if (out.some(y => diffCount(y.state, x.state) <= o.minorDiff)) continue;
+                out.push(x);
+                if (out.length >= n) break;
+            }
+            return out;
+        }
+
+        function finish() {
+            const all = [...cache.values()];
+            const results = pickDiverse(all, o.results);
+            const out = { base: baseScore, results, evaluated, stopped: stop(), pairStats: typeof pairStats === 'undefined' ? null : pairStats };
+            if (o.debug) out.debug = { all: [...cache.values()], sets };
+            return out;
+        }
+
+        let baseScore = null;
+        const sets = [];
         try {
-            const baseScore = (await evalStates([base], '基準'))[0];
+            trial.begin();
+            baseScore = (await evalStates([base], '基準'))[0];
+            if (stop()) return finish();
 
             // ----- 1. 單件預篩：每個部位只換這一件（洞先留空） -----
             const topItems = {};
@@ -470,7 +508,6 @@
             };
 
             // ----- 套裝：跟候選裝備有關的套裝，整套一次換上（單換一件看不出套裝效果） -----
-            const sets = [];
             {
                 const ids = new Set();
                 for (const pi of SEARCH_PARTS) { for (const id of partCands[pi] || []) ids.add(id); if (base[pi].id) ids.add(base[pi].id); }
@@ -480,7 +517,7 @@
                 for (const e of Object.values(pool.items || {})) for (const list of Object.values(e.slots || {})) for (const id of list) ids.add(id);
                 const list = [...ids], seen = new Set();
                 for (let i = 0; i < list.length; i += 300) {
-                    const res = await postJSON(vm.apiBaseUrl + '/equip-sets', { version, ids: list.slice(i, i + 300) });
+                    const res = await postJSON(vm.apiBaseUrl + '/equip-sets', { version, ids: list.slice(i, i + 300) }, stop);
                     for (const st of res.sets || []) if (!seen.has(st.id) && new Set(st.items).size >= 2) { seen.add(st.id); sets.push(st); }
                 }
             }
@@ -714,39 +751,12 @@
             }
             return finish();
 
-            // 只差一兩個地方、分數又比較低的，是前面某組的小變化（換一張卡、一條詞條…），不列出來，
-            // 讓結果是不同的配法。左右飾品對調不算差異
-            function pickDiverse(list, n) {
-                // 左右飾品互換、效果一樣的組合只留一組
-                const canon = (s) => {
-                    const one = (g) => g.id + ':' + g.refine + ':' + g.slots.join(',') + ':' + affixSig(g.affix);
-                    const acc = [one(s[8]), one(s[9])].sort().join('/');
-                    return SEARCH_PARTS.filter(pi => pi !== 8 && pi !== 9).map(pi => one(s[pi])).join('|') + '|' + acc;
-                };
-                const seenCanon = new Set();
-                // 同分的只留改動最少的那組（已依改動數排序，同分群組的第一個就是）
-                let lastScore = null;
-                const out = [];
-                for (const x of list.filter(x => x.score > -Infinity && !hasExcluded(x.state)).sort(better)) {
-                    const k = canon(x.state);
-                    if (seenCanon.has(k)) continue;
-                    seenCanon.add(k);
-                    if (lastScore != null && sameScore(x.score, lastScore)) continue;
-                    lastScore = x.score;
-                    if (out.some(y => diffCount(y.state, x.state) <= o.minorDiff)) continue;
-                    out.push(x);
-                    if (out.length >= n) break;
-                }
-                return out;
-            }
-
-            function finish() {
-                const all = [...cache.values()];
-                const results = pickDiverse(all, o.results);
-                const out = { base: baseScore, results, evaluated, stopped: stop(), pairStats: typeof pairStats === 'undefined' ? null : pairStats };
-                if (o.debug) out.debug = { all: [...cache.values()], sets: typeof sets === 'undefined' ? null : sets };
-                return out;
-            }
+        } catch (err) {
+            if (!(err instanceof TrialRequestError) || (!evaluated && !stop())) throw err;
+            const partial = finish();
+            partial.stopped = true;
+            if (!stop()) partial.warning = err.message + '。搜尋中斷，僅列出已完成試算的結果。';
+            return partial;
         } finally {
             await trial.end();
         }
@@ -959,7 +969,9 @@
                         shouldStop: () => this.stopFlag,
                     });
                     this.out.target = target;
+                    if (this.out.warning) this.error = this.out.warning;
                 } catch (e) {
+                    if (this.stopFlag && e instanceof TrialRequestError) return;
                     console.warn('[auto-equip]', e);
                     this.error = String(e && e.message || e);
                 } finally {

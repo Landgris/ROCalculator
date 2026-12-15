@@ -1,0 +1,137 @@
+// node --test tools/equip_trial.test.mjs  不需連線或 Worker 原始碼
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+
+function setup(handler) {
+    const ctx = {
+        window: {}, Vue: { component() {} }, console: { warn() {} }, AbortController,
+        GameEquip: { PART_GAME_SLOT: { 5: 6 }, isCostumeItem: () => false, occupySlots: () => null, itemHasGrade: () => false },
+        setTimeout(fn, ms) { if (ms < 15000) fn(); }, clearTimeout() {},
+        async fetch(url, opts) {
+            const data = await handler(url, JSON.parse(opts.body), opts.signal);
+            const status = data.status || 200;
+            return { status, ok: status === 200, json: async () => data };
+        },
+    };
+    for (const file of ['equip_trial', 'auto_equip']) {
+        runInNewContext(readFileSync(new URL('../js/' + file + '.js', import.meta.url), 'utf8'), ctx);
+    }
+    const { Trial } = ctx.window.EquipTrial;
+    const app = {
+        apiBaseUrl: '', skill: { DamageTypeIdx: 0 }, status: { classid: 'RK', HP: 1, SP: 2 },
+        equipspartlist: Array.from({ length: 41 }, () => ({})),
+        buildGameEquipRequest() { return { equips: [this.equipspartlist[5].gameItem.id] }; },
+        AspdCap: () => 193, CombineEquipsAttribute() {}, ChangeWeapon() {},
+        weapon: {}, subweapon: {}, gameItemNames: [],
+    };
+    Trial.prototype.runOne = function (c, eq) {
+        assert.equal(eq.id, c[5].id);
+        return { aspd: { id: eq.id }, atk: { id: eq.id }, matk: { id: eq.id }, state: { skill: app.skill } };
+    };
+    Trial.prototype.score = (r, rows) => {
+        assert.ok(rows.every(x => x.id === r.aspd.id));
+        return { primary: { avg: r.aspd.id } };
+    };
+    return { ...ctx.window, app, trial: new Trial(app), ctx };
+}
+
+const combos = n => Array.from({ length: n }, (_, i) => ({ 5: { id: i + 1 } }));
+const ok = body => ({ results: body.combos ? body.combos.map(([id]) => ({ id })) : body.items.map(x => x.input) });
+
+test('連線中斷及 503 拆批，保留順序、五段公式與後續批量', async () => {
+    const sizes = [], counts = [];
+    const { app, trial } = setup((url, body) => {
+        if (body.combos) {
+            sizes.push(body.combos.length);
+            if (body.combos.length > 50) throw new TypeError('Failed to fetch');
+        } else {
+            counts.push(body.items.length);
+            assert.equal(body.items.length % 5, 0);
+            if (body.items.length > 75) return { status: 503 };
+        }
+        return ok(body);
+    });
+    app.skill = { DamageTypeIdx: 1, id: 'WL_CHAINLIGHTNING' };
+    trial.begin();
+    const res = await trial.evaluate(combos(209));
+    assert.deepEqual(Array.from(res, x => x.metrics.primary.avg), combos(209).map(x => x[5].id));
+    assert.deepEqual(sizes, [200, 100, 50, 50, 50, 50, 9]);
+    assert.deepEqual(counts.slice(0, 3), [250, 125, 60]);
+    assert.ok(counts.slice(2).every(n => n <= 60));
+    await trial.end();
+});
+
+test('429 等待後原批重送，400 直接回報，回傳筆數須正確', async () => {
+    let n = 0;
+    const { EquipTrial } = setup(() => [{ status: 429 }, { results: [1] }, { status: 400 }, { results: [] }][n++]);
+    const send = () => EquipTrial.postJSON('/compute-batch', { items: [1] });
+    assert.equal((await send()).results[0], 1);
+    await assert.rejects(send, /HTTP 400/);
+    await assert.rejects(send, /筆數/);
+    assert.equal(n, 4);
+});
+
+test('等待限流期間按停止，不再送出請求', async () => {
+    let n = 0;
+    const { EquipTrial } = setup(() => { n++; return { status: 429 }; });
+    await assert.rejects(EquipTrial.postJSON('/compute-batch', {}, () => n > 0), /已停止/);
+    assert.equal(n, 1);
+});
+
+test('請求逾時會中止，最小批次重試有上限', async () => {
+    let calls = 0;
+    const { ctx, EquipTrial } = setup((url, body, signal) => {
+        calls++;
+        signal.throwIfAborted();
+    });
+    ctx.setTimeout = fn => fn();
+    await assert.rejects(EquipTrial.postJSON('/slot-pool', {}), /逾時/);
+    assert.equal(calls, 3);
+});
+
+test('同一搜尋階段後半失敗，列出基準和已算好的前半並還原角色', async () => {
+    let fails = 0;
+    const { app, AutoEquip, EquipTrial } = setup((url, body) => {
+        if (url === '/slot-pool') return { pool: { cards: {}, items: {}, costume: {} } };
+        if (body.items && body.items[0].input.id > 150) { fails++; throw new TypeError('Failed to fetch'); }
+        return ok(body);
+    });
+    app.gameItemNames = combos(160).map(x => [x[5].id, 'test', [6]]);
+    app.loadGameItemDesc = () => Object.fromEntries(app.gameItemNames.map(([id]) => [id, ['裝備：全職業']]));
+    const out = await AutoEquip.search(app, { lockItem: { 0: true } });
+    assert.equal(fails, 3);
+    assert.equal(out.evaluated, 151);
+    assert.equal(out.results[0].score, 150);
+    assert.match(out.warning, /compute-batch.*搜尋中斷/);
+    assert.equal(EquipTrial.busy, false);
+    assert.equal(app.equipspartlist[5].gameItem.id, 0);
+    assert.equal(app.trialFullHpSp, false);
+});
+
+test('正常搜尋完成，最佳組合與基準分開，試算後恢復原裝備', async () => {
+    const { app, AutoEquip, EquipTrial } = setup((url, body) => {
+        if (url === '/slot-pool') return { pool: { cards: {}, items: {}, costume: {} } };
+        if (url === '/equip-sets') return { sets: [] };
+        return ok(body);
+    });
+    app.gameItemNames = [[25, 'test', [6]]];
+    app.loadGameItemDesc = () => ({ 25: ['裝備：全職業'] });
+    const out = await AutoEquip.search(app, { lockItem: { 0: true } });
+    assert.equal(out.stopped, false);
+    assert.equal(out.base.score, 0);
+    assert.equal(out.results[0].score, 25);
+    assert.equal(app.equipspartlist[5].gameItem.id, 0);
+    assert.equal(EquipTrial.busy, false);
+});
+
+test('公式批次間停止時，Trial 直接回傳已完成的組合', async () => {
+    let stop = false;
+    const { trial } = setup((url, body) => ok(body));
+    trial.begin();
+    const out = await trial.evaluate(combos(160), () => { stop = true; }, () => stop);
+    assert.equal(out.length, 150);
+    assert.equal(out[149].metrics.primary.avg, 150);
+    await trial.end();
+});

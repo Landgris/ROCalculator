@@ -60,22 +60,89 @@
     const shallow = (o) => Object.assign({}, o);
 
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-    // 429（請求太頻繁）時等一下再試，最多等約 1 分鐘。
-    // 連線失敗（瀏覽器的「Failed to fetch」：網路斷線、伺服器暫時沒回應、Worker 出錯沒帶 CORS…）重試 3 次，還是不行才報錯
-    async function postJSON(url, body) {
-        let netFail = 0;
-        for (let attempt = 0; ; attempt++) {
-            let res;
+    class TrialRequestError extends Error {
+        constructor(url, reason, retryable = false) {
+            super(url.split('/').pop() + '：' + reason);
+            this.retryable = retryable;
+        }
+    }
+
+    // 等待限流解除時也能停止，不把 429 當成批次過大。
+    async function pause(ms, stop) {
+        for (; ms > 0; ms -= 250) {
+            if (stop && stop()) throw new TrialRequestError('', '已停止');
+            await sleep(Math.min(250, ms));
+        }
+    }
+
+    async function postJSON(url, body, stop, canSplit = false) {
+        const payload = JSON.stringify(body);
+        let retries = 0, limited = 0;
+        for (;;) {
+            if (stop && stop()) throw new TrialRequestError(url, '已停止');
+            const started = Date.now();
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 15000);
+            let res, json, failure;
             try {
-                res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-            } catch (e) {
-                if (++netFail <= 3) { await sleep(2000 * netFail); continue; }
-                throw new Error('無法連線到計算伺服器，請檢查網路後再試（' + (e && e.message || e) + '）');
+                res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: payload, signal: controller.signal });
+                if (res.status !== 429) {
+                    if (!res.ok) {
+                        const detail = await res.json().catch(() => null);
+                        failure = new TrialRequestError(url, 'HTTP ' + res.status + (detail && detail.error ? ' ' + detail.error : ''),
+                            res.status >= 500 || res.status === 408 || res.status === 413);
+                    } else {
+                        json = await res.json();
+                    }
+                }
+            } catch (err) {
+                failure = new TrialRequestError(url, controller.signal.aborted ? '請求逾時' :
+                    err instanceof SyntaxError ? '回應格式錯誤' : '未收到完整回應（網路或伺服器異常）', true);
+            } finally {
+                clearTimeout(timer);
+                if (failure || (res && res.status === 429)) {
+                    const rows = body.combos || body.items || body.ids;
+                    console.warn('[equip-trial] request', {
+                        endpoint: url.split('/').pop(), count: rows ? rows.length : 1,
+                        ms: Date.now() - started, status: res ? res.status : null,
+                        timeout: controller.signal.aborted,
+                    });
+                }
             }
-            if (res.status === 429 && attempt < 6) { await sleep(10000); continue; }
-            const json = await res.json();
-            if (!res.ok || json.error) throw new Error(json.error || ('HTTP ' + res.status));
+            if (failure) {
+                if (!failure.retryable || canSplit || retries >= 2) throw failure;
+                await pause(500 * ++retries, stop);
+                continue;
+            }
+            if (res.status === 429) {
+                if (++limited > 6) throw new TrialRequestError(url, '請求過於頻繁（HTTP 429），請稍後再試');
+                await pause(10000, stop);
+                continue;
+            }
+            const rows = body.combos || body.items;
+            if (!json || json.error || (rows && (!Array.isArray(json.results) || json.results.length !== rows.length))) {
+                throw new TrialRequestError(url, (json && json.error) || '回傳筆數異常');
+            }
             return json;
+        }
+    }
+
+    // 一次搜尋內各端點分別記住縮小後的上限。只重送尚未成功的區段。
+    async function requestBatch(trial, key, url, rows, makeBody, stop, align = n => n) {
+        for (;;) {
+            const n = align(Math.min(rows.length, trial.opt[key]));
+            if (n < 1) throw new Error('批次上限不足以容納一組公式');
+            const next = align(Math.ceil(n / 2));
+            const split = n > 25 && next > 0 && next < n;
+            try {
+                return (await postJSON(url, makeBody(rows.slice(0, n)), stop, split)).results;
+            } catch (err) {
+                if (!split || !err.retryable) throw err;
+                trial.opt[key] = next;
+                console.warn('[equip-trial] split', key, n, '→', next);
+                await pause(250, stop);
+            }
         }
     }
 
@@ -214,11 +281,20 @@
          * 試算多組。回傳與 combos 同順序的 [{ combo, metrics } | { combo, error }]
          * onProgress(done, total) 每算完一批呼叫一次；shouldStop() 回傳 true 時中途停止（已算完的照樣回傳）
          */
-        async evaluate(combos, onProgress, shouldStop) {
+        async evaluate(combos, onProgress, shouldStop, onBatch) {
+            const out = [];
+            try {
+                await this.evaluateInto(out, combos, onProgress, shouldStop, onBatch);
+            } catch (err) {
+                if (!(err instanceof TrialRequestError && shouldStop && shouldStop())) throw err;
+            }
+            return out;
+        }
+
+        async evaluateInto(out, combos, onProgress, shouldStop, onBatch) {
             if (!this.active) throw new Error('trial not started');
             const vm = this.vm, api = vm.apiBaseUrl;
-            const out = [];
-            for (let s = 0; s < combos.length; s += this.opt.equipBatch) {
+            for (let s = 0; s < combos.length;) {
                 if (shouldStop && shouldStop()) break;
                 const chunk = combos.slice(s, s + this.opt.equipBatch);
                 // 1. 裝備效果（同一批角色資料相同，只差 equips）
@@ -234,52 +310,63 @@
                 });
                 const toCombo = (equips, i) => (fxList[i] ? { equips, equipmentEffects: fxList[i] } : equips);
                 const equipBody = (list) => ({ version: common.version, char: common.char, equipmentEffects: common.equipmentEffects, ammo: common.ammo, combos: list });
-                const eq = await postJSON(api + '/compute-equip-batch', equipBody(equipsList.map(toCombo)));
-                // 主手是雙手武器時，畫面會把副手當成被佔用而不計算（isTwoHandOccupied 看武器類型）。
-                // 試算送出請求時武器類型還是上一組的，所以這裡依 Worker 回傳的武器類型拿掉副手重算，跟畫面一致
+                const eq = await requestBatch(this, 'equipBatch', api + '/compute-equip-batch',
+                    equipsList.map(toCombo), equipBody, shouldStop);
+                chunk.length = eq.length;
+                // 雙手武器需要移除副手重算，拆批後仍使用原始索引對應詞條。
                 const strip = [];
-                eq.results.forEach((r, i) => {
+                eq.forEach((r, i) => {
                     const w = r.weapon && r.weapon.right;
                     const type = w && vm.weapontypelist.find(x => x.id === GameEquip.WEAPON_TYPE_BY_NUM[w.weaponType]);
                     if (type && type.isTwohand && equipsList[i].some(e => e.slot === 3)) strip.push(i);
                 });
-                if (strip.length) {
-                    const again = await postJSON(api + '/compute-equip-batch', equipBody(strip.map(i => toCombo(equipsList[i].filter(e => e.slot !== 3), i))));
-                    strip.forEach((i, k) => { eq.results[i] = again.results[k]; chunk[i] = Object.assign({}, chunk[i], { 1: null }); });
+                while (strip.length) {
+                    const again = await requestBatch(this, 'equipBatch', api + '/compute-equip-batch', strip,
+                        ids => equipBody(ids.map(i => toCombo(equipsList[i].filter(e => e.slot !== 3), i))), shouldStop);
+                    strip.splice(0, again.length).forEach((i, k) => {
+                        eq[i] = again[k];
+                        chunk[i] = Object.assign({}, chunk[i], { 1: null });
+                    });
                 }
                 // 2. 逐組跑計算流程，收集公式輸入
                 const runs = chunk.map((c, i) => {
                     try {
-                        const run = this.runOne(c, eq.results[i]);
+                        const run = this.runOne(c, eq[i]);
                         if (!run.aspd || !(run.atk || run.matk)) return { error: '沒有收到公式輸入' };
                         run.items = this.computeItems(run);
                         return run;
                     } catch (e) { return { error: String(e && e.message || e) }; }
                 });
-                // 3. 批次算傷害＋ASPD（不能拆開同一組的項目）
+                // 3. 同一組的 ASPD 和傷害保持在同一個請求。每次回應立即計分並交給搜尋快取。
                 const flat = [];
                 runs.forEach((r, i) => { if (!r.error) r.items.forEach(it => flat.push([i, it])); });
                 const resultsBy = runs.map(() => []);
-                let start = 0;
-                while (start < flat.length) {
-                    let end = Math.min(flat.length, start + this.opt.computeBatch);
-                    while (end < flat.length && flat[end][0] === flat[end - 1][0]) end--;
-                    const res = await postJSON(api + '/compute-batch', { items: flat.slice(start, end).map(x => x[1]) });
-                    res.results.forEach((r, k) => resultsBy[flat[start + k][0]].push(r));
-                    start = end;
+                let scored = 0;
+                const commit = end => {
+                    const offset = out.length;
+                    while (scored < end) {
+                        const i = scored++, r = runs[i], e = eq[i] || {};
+                        const bad = resultsBy[i].find(x => x && x.error);
+                        if (r.error || bad) { out.push({ combo: chunk[i], error: r.error || bad.error }); continue; }
+                        try { out.push({ combo: chunk[i], metrics: this.score(r, resultsBy[i]), fx: { totals: e.totals || {}, targeted: e.targeted || [] } }); }
+                        catch (err) { out.push({ combo: chunk[i], error: String(err && err.message || err) }); }
+                    }
+                    if (onBatch) onBatch(out.slice(offset), offset);
+                    if (onProgress) onProgress(out.length, combos.length);
+                };
+                while (flat.length) {
+                    const rows = await requestBatch(this, 'computeBatch', api + '/compute-batch', flat,
+                        group => ({ items: group.map(x => x[1]) }), shouldStop, n => {
+                            while (n > 0 && n < flat.length && flat[n][0] === flat[n - 1][0]) n--;
+                            return n;
+                        });
+                    rows.forEach((r, k) => resultsBy[flat[k][0]].push(r));
+                    flat.splice(0, rows.length);
+                    commit(flat.length ? flat[0][0] : runs.length);
                 }
-                // 4. 計分
-                runs.forEach((r, i) => {
-                    if (r.error) { out.push({ combo: chunk[i], error: r.error }); return; }
-                    const bad = resultsBy[i].find(x => x && x.error);
-                    if (bad) { out.push({ combo: chunk[i], error: bad.error }); return; }
-                    const e = eq.results[i] || {};
-                    try { out.push({ combo: chunk[i], metrics: this.score(r, resultsBy[i]), fx: { totals: e.totals || {}, targeted: e.targeted || [] } }); }
-                    catch (err) { out.push({ combo: chunk[i], error: String(err && err.message || err) }); }
-                });
-                if (onProgress) onProgress(Math.min(s + chunk.length, combos.length), combos.length);
+                if (scored < runs.length) commit(runs.length);
+                s += chunk.length;
             }
-            return out;
         }
 
         // 還原裝備與狀態，換回原本的方法，再正常計算一次（會重新向 Worker 要開始時那組裝備的效果）
@@ -334,7 +421,7 @@
     function track(p) { running++; return p.finally(() => { running--; }); }
 
     global.EquipTrial = {
-        Trial, SUPPORTED_DAMAGE_TYPES, emptyItem, cloneItem, itemOnly, affixIndexOf, writeAffix, readAffix, postJSON,
+        Trial, TrialRequestError, SUPPORTED_DAMAGE_TYPES, emptyItem, cloneItem, itemOnly, affixIndexOf, writeAffix, readAffix, postJSON,
         run: (vm, combos, onProgress) => track(run(vm, combos, onProgress)),
         get busy() { return running > 0 || activeTrials > 0; },
     };
