@@ -128,20 +128,40 @@
         }
     }
 
-    // 一次搜尋內各端點分別記住縮小後的上限。只重送尚未成功的區段。
+    // 只重送未成功的區段。裝備最小一組，公式最小一整組攻速與傷害。
     async function requestBatch(trial, key, url, rows, makeBody, stop, align = n => n) {
+        const state = trial.batchState[key];
+        let failures = 0;
         for (;;) {
             const n = align(Math.min(rows.length, trial.opt[key]));
             if (n < 1) throw new Error('批次上限不足以容納一組公式');
             const next = align(Math.ceil(n / 2));
-            const split = n > 25 && next > 0 && next < n;
+            const split = next > 0 && next < n;
             try {
-                return (await postJSON(url, makeBody(rows.slice(0, n)), stop, split)).results;
+                const result = await postJSON(url, makeBody(rows.slice(0, n)), stop, split);
+                // 短暫故障不應讓餘下數千組一直逐筆送。只用滿批成功作為回升依據。
+                if (n === trial.opt[key] && n < state.ceiling && ++state.good >= 4) {
+                    trial.opt[key] = Math.min(n * 2, state.ceiling);
+                    state.good = 0;
+                }
+                return result.results;
             } catch (err) {
-                if (!split || !err.retryable) throw err;
+                if (!err.retryable) throw err;
+                if (!split) {
+                    err.message += '（單組重試後仍未成功）';
+                    throw err;
+                }
+                // 同一區段連續失敗可能是短暫斷線。避免一次故障永久壓低上限。
+                if (state.lastFailed === n || next >= 12) {
+                    state.ceiling = Math.min(state.ceiling, next);
+                } else if (failures === 0) {
+                    state.ceiling = Math.min(state.ceiling, Math.max(next, align(Math.min(12, n))));
+                }
+                state.lastFailed = n;
+                state.good = 0;
                 trial.opt[key] = next;
                 console.warn('[equip-trial] split', key, n, '→', next);
-                await pause(250, stop);
+                await pause(Math.min(2000, 250 * 2 ** failures++), stop);
             }
         }
     }
@@ -150,6 +170,10 @@
         constructor(vm, opt) {
             this.vm = vm;
             this.opt = Object.assign({ equipBatch: EQUIP_BATCH, computeBatch: COMPUTE_BATCH, fullHpSp: true }, opt || {}); // 試穿、貢獻度、自動配裝都當 HP/SP 全滿
+            this.batchState = {
+                equipBatch: { good: 0, ceiling: this.opt.equipBatch },
+                computeBatch: { good: 0, ceiling: this.opt.computeBatch },
+            };
             this.active = false;
             this.cap = null;
         }

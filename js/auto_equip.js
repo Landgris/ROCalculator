@@ -199,7 +199,8 @@
         }
 
         // ----- 評估（含快取） -----
-        const trial = new Trial(vm, { fullHpSp: true }); // 目前 HP/SP 一律當全滿（例：阿修羅霸凰拳看目前 SP）
+        // 鎖住的部位仍要參與每一組的套裝與詞條計算，避免以 200 組滿載起跑。
+        const trial = new Trial(vm, { fullHpSp: true, equipBatch: 48, computeBatch: 96 }); // 目前 HP/SP 一律當全滿（例：阿修羅霸凰拳看目前 SP）
         const cache = new Map(); // sig → { state, score, metrics }
         let evaluated = 0;
         const rawOf = (m) => (o.target === 'dps' && m.dps != null ? m.dps : m.primary.avg);

@@ -95,15 +95,15 @@ test('同一搜尋階段後半失敗，列出基準和已算好的前半並還�
     let fails = 0;
     const { app, AutoEquip, EquipTrial } = setup((url, body) => {
         if (url === '/slot-pool') return { pool: { cards: {}, items: {}, costume: {} } };
-        if (body.items && body.items[0].input.id > 150) { fails++; throw new TypeError('Failed to fetch'); }
+        if (body.items && body.items[0].input.id > 144) { fails++; throw new TypeError('Failed to fetch'); }
         return ok(body);
     });
     app.gameItemNames = combos(160).map(x => [x[5].id, 'test', [6]]);
     app.loadGameItemDesc = () => Object.fromEntries(app.gameItemNames.map(([id]) => [id, ['裝備：全職業']]));
     const out = await AutoEquip.search(app, { lockItem: { 0: true } });
-    assert.equal(fails, 3);
-    assert.equal(out.evaluated, 151);
-    assert.equal(out.results[0].score, 150);
+    assert.equal(fails, 7);
+    assert.equal(out.evaluated, 145);
+    assert.equal(out.results[0].score, 144);
     assert.match(out.warning, /compute-batch.*搜尋中斷/);
     assert.equal(EquipTrial.busy, false);
     assert.equal(app.equipspartlist[5].gameItem.id, 0);
@@ -134,4 +134,57 @@ test('公式批次間停止時，Trial 直接回傳已完成的組合', async ()
     assert.equal(out.length, 150);
     assert.equal(out[149].metrics.primary.avg, 150);
     await trial.end();
+});
+
+test('25 組以下持續失敗時縮到單組，恢復後加回批量且不漏算', async () => {
+    const sizes = [];
+    let recovered = false;
+    const { trial } = setup((url, body) => {
+        if (body.combos) {
+            sizes.push(body.combos.length);
+            if (body.combos.length === 1) recovered = true;
+            if (!recovered) throw new TypeError('Failed to fetch');
+        }
+        return ok(body);
+    });
+    trial.opt.equipBatch = 25;
+    trial.begin();
+    const out = await trial.evaluate(combos(48));
+    assert.deepEqual(sizes.slice(0, 6), [25, 13, 7, 4, 2, 1]);
+    assert.ok(sizes.slice(6).includes(8));
+    assert.deepEqual(Array.from(out, x => x.metrics.primary.avg), combos(48).map(x => x[5].id));
+    await trial.end();
+});
+
+test('裝備端點完全離線時單組仍失敗，有界停止並註明端點', async () => {
+    const sizes = [];
+    const { trial } = setup((url, body) => {
+        sizes.push(body.combos.length);
+        throw new TypeError('Failed to fetch');
+    });
+    trial.begin();
+    await assert.rejects(trial.evaluate(combos(8)), /compute-equip-batch.*單組/);
+    assert.deepEqual(sizes, [8, 4, 2, 1, 1, 1]);
+    await trial.end();
+});
+
+test('只開放衣服，裝備端點最多接受六組時仍能完成搜尋', async () => {
+    const sizes = [];
+    const { app, AutoEquip, EquipTrial } = setup((url, body) => {
+        if (url === '/slot-pool') return { pool: { cards: {}, items: {}, costume: {} } };
+        if (url === '/equip-sets') return { sets: [] };
+        if (body.combos) {
+            sizes.push(body.combos.length);
+            if (body.combos.length > 6) throw new TypeError('Failed to fetch');
+        }
+        return ok(body);
+    });
+    app.gameItemNames = combos(48).map(x => [x[5].id, 'test', [6]]);
+    app.loadGameItemDesc = () => Object.fromEntries(app.gameItemNames.map(([id]) => [id, ['裝備：全職業']]));
+    const lockItem = Object.fromEntries(AutoEquip.SEARCH_PARTS.map(pi => [pi, pi !== 5]));
+    const out = await AutoEquip.search(app, { lockItem });
+    assert.deepEqual(sizes.slice(0, 5), [1, 48, 24, 12, 6]);
+    assert.equal(out.stopped, false);
+    assert.equal(out.results[0].score, 48);
+    assert.equal(EquipTrial.busy, false);
 });
