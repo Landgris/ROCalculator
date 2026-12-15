@@ -44,6 +44,16 @@
         }
         return 0;
     }
+    // 預設排除用的 MVP 魔物名稱（道具資料沒有 MVP 標記，用名稱比對）：卡片 = 名稱 + 「卡片」；寵物蛋 = 名稱開頭、含「蛋」（含飼養戒指的寵物蛋附魔）
+    const MVP_MONSTERS = ['虎王', '蜂后', '獸人酋長', '海盜之王', '獸人英雄', '巴風特', '法老王', '黑暗之王', '古埃及王', '元靈武士', '塔奧群卡',
+        '烏龜將軍', '卡崙', '墨蛇君', 'RSX-0806', '白素貞', '嗒妮小姐', '迪塔勒泰晤勒斯', '貝思波', '闇答萊屍', '墮落根莖', '黃金蟲', '蟻后', '死靈',
+        '月夜貓', '俄塞里斯', '皮里恩', '巴基力 蘭特克力斯', '雷吉麗芙', '英格麗', '骷髏迪塔勒泰晤勒斯', '珍妮佛', '伊莉莎白', '超異小丑', '吉克勞斯甲蟲', '闇●超魔導師 凱特莉娜', '闇●神射手 迪文', '闇●十字刺客 艾勒梅斯', '闇●騎士領主 賽依連'];
+    const RARE_ITEMS = ['史雷普尼爾之靴', '女神頸鏈', '雷神之錘', '雷神腰帶']; // 稀有裝備
+    const MVP_PRESETS = {
+        card: (name) => MVP_MONSTERS.some(m => name === m + '卡片'),
+        egg: (name) => /蛋/.test(name) && MVP_MONSTERS.some(m => name.startsWith(m)),
+        rare: (name) => RARE_ITEMS.includes(name),
+    };
     // 雙持：刺客系副手可拿短劍/單手劍/單手斧；忍者系短劍
     const DUAL_WIELD = { GX: /^(短劍|單手劍|劍|單手斧)$/, KO: /^短劍$/, OB: /^短劍$/ };
     // 可裝備職業：說明「裝備 :」行出現的職業名稱（各職業的轉職路線）
@@ -132,6 +142,8 @@
         for (const pi of SEARCH_PARTS) {
             let g = cloneItem(base[pi]);
             if (excluded.has(g.id) && !lockItem[pi] && !COSTUME_PARTS.includes(pi)) g = emptyItem();
+            // 沒鎖住的裝備精煉改成設定值（跟換上的裝備一樣）；鎖住的維持頁面上的精煉
+            if (g.id && !lockItem[pi]) g.refine = refineFor(pi, desc[g.id], Number(o.maxRefine));
             g.slots = g.slots.map((id, h) => (excluded.has(id) && !holeFixed(pi, g.id, h) ? 0 : id));
             start[pi] = g;
         }
@@ -870,6 +882,13 @@
                 return GameEquip.searchItems(a.gameItemNames.filter(x => !GameEquip.isCostumeItem(x)), this.exQuery, 50)
                     .map(x => ({ id: x[0], name: a.gameItemName(x[0]), slot: GameEquip.slotText(x), on: this.exclude.includes(x[0]) }));
             },
+            // 預設排除：把符合的道具一次加入排除清單
+            addPreset(kind) {
+                const test = MVP_PRESETS[kind];
+                const ids = this.app.gameItemNames.filter(r => test(String(r[1] || ''))).map(r => r[0]).filter(id => !this.exclude.includes(id));
+                if (ids.length) { this.exclude.push(...ids); this.saveExclude(); }
+                this.$message.success(this.t('ui.autoequip.presetadded', '已加入排除') + ' ' + ids.length + ' ' + this.t('ui.autoequip.presetunit', '件'));
+            },
             toggleExclude(id) { if (this.exclude.includes(id)) this.removeExclude(id); else this.addExclude(id); },
             fmt(v) { return v == null ? '-' : Math.round(v).toLocaleString(); },
             // 一組的指標（分數依搜尋目標：單下傷害 / DPS）
@@ -911,6 +930,7 @@
                     const a = p.item, b = r.state[p.pi];
                     if (!b) continue;
                     if (a.id !== b.id) list.push({ part: p.label, text: this.name(a.id) + ' → ' + this.name(b.id) + (b.refine ? ' +' + b.refine : '') });
+                    else if (a.id && (a.refine || 0) !== (b.refine || 0)) list.push({ part: p.label, text: this.t('ui.autoequip.refineshort', '精煉') + ' +' + (a.refine || 0) + ' → +' + (b.refine || 0) });
                     const hs = [];
                     for (let h = 0; h < 4; h++) if ((a.slots[h] || 0) !== (b.slots[h] || 0)) hs.push((h + 1) + ':' + this.name(b.slots[h]));
                     if (hs.length) list.push({ part: p.label, text: this.t('ui.autoequip.holes', '洞') + ' ' + hs.join('、') });
@@ -1086,7 +1106,7 @@
     <div class="ae-side-title">{{ t('ui.autoequip.maxrefine', '最大精煉值') }}</div>
     <div class="ae-cond"><span>{{ t('ui.autoequip.refineto', '換上的裝備精煉到') }}</span>
       <el-input-number v-model="maxRefine" size="mini" :min="0" :max="20" :step="1" step-strictly></el-input-number></div>
-    <div class="ae-sub">{{ t('ui.autoequip.refinenote', '武器、防具用這個值；影子、可精煉的飾品最多 +10；身上原本的裝備維持原本的精煉') }}</div>
+    <div class="ae-sub">{{ t('ui.autoequip.refinenote', '武器、防具用這個值；影子、可精煉的飾品最多 +10；身上沒鎖住的裝備也會調成這個值，鎖住的維持原本精煉') }}</div>
     <div class="ae-side-title">{{ t('ui.autoequip.conditions', '條件（最低值）') }}</div>
     <div class="ae-conds">
       <div v-for="ck in COND_KEYS" :key="ck[0]" class="ae-cond" :class="{ on: cond[ck[0]].on }">
@@ -1101,6 +1121,10 @@
   <el-dialog :visible.sync="exVisible" :title="t('ui.autoequip.excludelist', '排除清單') + '（' + exclude.length + '）'" width="560px" append-to-body
       custom-class="ae-exclude-dialog">
     <div class="ae-sub">{{ t('ui.autoequip.excludehint', '排除的裝備、卡片、附魔在計算時不會考慮（鎖住的除外）；也可以在部位表按道具旁的 ⊖ 加入') }}</div>
+    <div class="ae-expreset"><span class="ae-sub">{{ t('ui.autoequip.preset', '預設排除') }}</span>
+      <el-button size="mini" plain icon="el-icon-plus" @click="addPreset('egg')">{{ t('ui.autoequip.presetegg', '所有 MVP 寵物蛋') }}</el-button>
+      <el-button size="mini" plain icon="el-icon-plus" @click="addPreset('card')">{{ t('ui.autoequip.presetcard', 'MVP 卡片') }}</el-button>
+      <el-button size="mini" plain icon="el-icon-plus" @click="addPreset('rare')">{{ t('ui.autoequip.presetrare', '稀有裝備') }}</el-button></div>
     <el-input v-model="exQuery" size="small" clearable prefix-icon="el-icon-search" class="ae-exsearch"
         :placeholder="t('ui.autoequip.exsearch', '輸入名稱或 ID 搜尋道具')"></el-input>
     <div v-if="exQuery.trim()" class="ae-exresults themed-scrollbar">

@@ -2390,6 +2390,8 @@ table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weig
     border: 1px solid #f56c6c; background: rgba(245, 108, 108, .1); }
 .ae-exclude-dialog .ae-exchip i { cursor: pointer; }
 .ae-exclude-dialog .ae-exchip i:hover { color: #f56c6c; }
+.ae-exclude-dialog .ae-expreset { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.ae-exclude-dialog .ae-expreset .el-button + .el-button { margin-left: 0; }
 
 /* ==================== 技能設定對話框 / 自訂技能（csk-*） ==================== */
 .csk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; margin-bottom: 4px;
