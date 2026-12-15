@@ -6820,7 +6820,7 @@
     <script src="js/quick_compare.js?v=5"></script>
     <script src="js/equip_trial.js?v=6"></script>
     <script src="js/equip_try.js?v=1"></script>
-    <script src="js/auto_equip.js?v=46"></script>
+    <script src="js/auto_equip.js?v=47"></script>
     <script src="js/lua51_bytecode.js?v=1"></script>
     <script src="js/loader_runner_data.js?v=1"></script>
     <script src="js/game_equip.js?v=42"></script>
@@ -7967,6 +7967,7 @@
                 // 這裡統一組路徑，這樣 currentSkillFile 等只存檔名的邏輯（localStorage 比對、
                 // getSkillFileDisplayName 對照表）都不用跟著改。
                 dataPath(filename) {
+                    if (/^item_(names|desc|meta)_twro[.]json$/.test(filename)) return 'data/' + filename + '?v=20261215';
                     return 'data/' + filename;
                 },
                 contentPath(filename) {

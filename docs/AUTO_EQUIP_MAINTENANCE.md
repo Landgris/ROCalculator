@@ -90,3 +90,24 @@ v45 對照 f7ca20b。基準併入單件第一批，空洞併入卡片預篩。�
 - 從 skill.formula 辨識常見 HP、SP、素質變數，保留實算 SkillPercent 和資源變化。試算時 HP/SP 全滿。即使單件未跨倍率門檻，合併後仍可能有用。例：阿修羅霸凰拳目前 SP 1000 → 1006 → 1012。若有新變數或特殊技能請核對公式上下文。此處未另寫技能倍率計算。
 - 單件、洞與詞條各從已有試算額外保留至多兩個方向。精修後基於目前最佳解重新估算乘區互補與資源門檻，與速度、暴擊等交替取候選，共用原本末段 24／72 組預算。只估計候選優先順序，最終用完整試算分數。早期候選不同，整場試算數仍會變動。無全域最佳保證。
 - tools/equip_trial.test.mjs 的物理、魔法與 SP 三個模擬案例各有 64 組。舊版各算 15 組皆漏解，新版各算 16 組均等於窮舉最佳。前端與 worker/test 的五個 .test.mjs 合計 85 項通過。本機另跑 node worker/test/auto-equip-margins.cjs，21 個物理與 7 個魔法方向比對、SP 階梯及忽略防禦檢查通過。這份交叉測試只存私有目錄。尚未量測真實玩家的時間與傷害差異。
+
+## 2026-12-15　跨搜尋快取與接續搜尋
+
+v47，以 227ba19 為前端基準。自動配裝仍限台服 Zero。同頁 WeakMap 依 Vue 實例保留最近一套計算條件，至多 8,000 組成功指標及 64 批套裝清單，不寫入存檔或瀏覽器永久儲存。頁面重載會清空。每次向 /slot-pool 核對版本，Worker 透過 version_metadata 綁定 WORKER_VERSION.id，版本未變時只回傳 revision 和 unchanged。舊前端可照常取完整資料。版本缺失時略過跨次快取。
+
+- 角色存檔快照、實際裝備請求、設定、伺服器、技能、敵人、支援技能等變動時失效。把未初始化的空格與試算還原後的空道具視為相同，避免重跑時快取落空。原始指標沿用後依新目標和最低條件重新評分。測試切換了技能、敵人、角色、鎖定、排除、精煉、目標、模式及 Worker 版本。
+- 排名時留前 12 個不同分數的狀態。調整搜尋設定時先驗證鎖定、排除、精煉，最多取 3 個與既有起點不同的配裝。重跑同一設定沿用同一批起點。統計 evaluated 是新計算數，reused 是沿用數，warmCount 是加入的舊起點數。畫面顯示總計與沿用數量。
+- 88 項前後端測試通過。獨立 Chromium、台服 Zero、RK 重擊、只開服飾頭中與頭下附魔，使用本機前端與正式 Worker。首次 148 組 4861 ms，重跑沿用 148 組 83 ms。轉深度接續 3 個起點，新算 3 組 1383 ms。再次深度沿用 151 組 151 ms。四次最佳分數均 1040。耗時只代表此測例。
+
+## 2026-12-15　RO 版資料更新
+
+正式服 twro 的 equipmentproperties.lub 放在本機 worker/data-src/standard/，不可加入公開 repo。iteminfo_new.lub 保持在 data/grf/standard/。在 worker 目錄依序執行下列指令，日期換成來源日期。
+
+```powershell
+node tools/build-equip-data.mjs --version twro --in data-src/standard/equipmentproperties.lub --date 2026-12-15
+node tools/build-item-names.mjs --version twro --iteminfo ../data/grf/standard/iteminfo_new.lub
+node tools/build-rune-data.mjs --version twro
+node tools/smoke-all-items.mjs twro
+```
+
+前端 index.html 的 dataPath 需同步更新 item_names、item_desc、item_meta 的 twro 版本參數。正式後端與 GitHub Pages 分開部署，先驗證相容性。此次重建效果 13,924 筆、套裝 4,998 組，名稱 13,424 筆、說明 13,375 筆。新增效果 106 筆，既有 300994 更新，新增套裝 36 組。新增的 491148、491149 缺 iteminfo，且腳本使用未支援的 GetBuffValue，未補猜測名稱或效果。舊版 2000001121 至 2000001124 仍缺 18001 至 18004。未改動 Zero 與 Global 資料。

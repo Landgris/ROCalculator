@@ -5,3 +5,4 @@
 - 前端配裝測試從根目錄執行 `node --test tools/equip_trial.test.mjs`。修改瀏覽器腳本請核對 index.html 的版本參數。
 - GitHub Pages 前端和 Cloudflare Worker 分開發布。交接時註明是否已發布及實際驗證環境。
 - 公開更新日誌 `data/update_logs.json` 每項只寫一句簡短繁體中文，例如「最佳化自動配裝」。技術原因與測試細節留在維護紀錄。
+- RO 正式服資料匯入請看維護紀錄中的「RO 版資料更新」。equipmentproperties.lub 屬於本機 worker/data-src/standard/，iteminfo_new.lub 留在 data/grf/standard/。更新公式或裝備後記得驗證 Worker 版本會讓配裝快取失效。

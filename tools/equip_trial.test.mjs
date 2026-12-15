@@ -445,3 +445,81 @@ for (const mode of ['physical', 'magic', 'asura']) {
         assert.ok(out.evaluated < 64);
     });
 }
+
+// 模擬相同頁面的多次搜尋，從伺服器部署版本判斷能否沿用。
+function sessionCase() {
+    const backend = { revision: 'v1', requests: [], failed: false };
+    const { app, trial, ctx, AutoEquip } = setup((url, body) => {
+        backend.requests.push(url);
+        if (url === '/slot-pool') return backend.revision && body.ifRevision === backend.revision
+            ? { revision: backend.revision, unchanged: true }
+            : { revision: backend.revision, pool: { cards: {}, items: {}, costume: {} } };
+        if (url === '/equip-sets') return { sets: [] };
+        if (backend.failed && url === '/compute-batch') return { results: body.items.map(() => ({ error: 'test' })) };
+        return ok(body);
+    });
+    ctx.GameEquip.PART_GAME_SLOT[6] = 7;
+    const desc = {};
+    app.gameEquipVersion = 'twroz';
+    for (const pi of [5, 6]) {
+        app.equipspartlist[pi].gameItem = { id: pi * 10, grade: 0, refine: 12, slots: [0, 0, 0, 0] };
+        for (const id of [pi * 10, pi * 10 + 1, pi * 10 + 2]) {
+            app.gameItemNames.push([id, 'test', [pi + 1]]);
+            desc[id] = ['裝備：全職業'];
+        }
+    }
+    app.loadGameItemDesc = () => desc;
+    app.buildAllSetSnapshot = () => ({ status: app.status, enemy: app.enemy, skill: app.skill, Equip: app.equipspartlist });
+    trial.constructor.prototype.runOne = c => ({ aspd: {}, atk: {}, a: c[5].id - 50, b: c[6].id - 60 });
+    trial.constructor.prototype.score = ({ a, b }) => ({ primary: { avg: a === 2 && b === 2 ? 200 : 100 + a + b },
+        dps: 100 - a - b, aspd: 190, hp: 100 - a - b });
+    const run = (opt = {}) => AutoEquip.search(app, { target: 'damage', lockItem: { 0: true }, minorDiff: 0, ...opt });
+    return { run, app, backend };
+}
+
+test('相同搜尋只查一次版本，目標與最低條件改變時沿用數值重新排名', async t => {
+    const { run, backend } = sessionCase();
+    const first = await run();
+    const requests = backend.requests.length;
+    backend.requests.length = 0;
+    const repeat = await run();
+    assert.equal(first.results[0].score, 200);
+    assert.equal(repeat.evaluated, 0);
+    assert.equal(repeat.reused, first.evaluated);
+    assert.deepEqual(backend.requests, ['/slot-pool']);
+    t.diagnostic(JSON.stringify({ first: requests, repeat: backend.requests.length, reused: repeat.reused }));
+    const dps = await run({ target: 'dps' });
+    assert.equal(dps.results[0].score, 100);
+    assert.ok(dps.reused > 0);
+    const limited = await run({ minStats: { hp: 100 } });
+    assert.equal(limited.results[0].metrics.hp, 100);
+});
+
+test('一般轉深度接續舊候選，鎖定、排除與精煉上限生效', async () => {
+    const { run } = sessionCase();
+    await run();
+    const deep = await run({ deep: true });
+    assert.ok(deep.warmCount > 0 && deep.reused > 0);
+    const same = await run({ deep: true });
+    assert.equal(same.warmCount, deep.warmCount);
+    assert.equal(same.evaluated, 0);
+    assert.equal(same.results[0].score, deep.results[0].score);
+    const locked = await run({ lockItem: { 0: true, 5: true }, exclude: [62] });
+    assert.ok(locked.results.every(r => r.state[5].id === 50 && r.state[6].id !== 62));
+    assert.ok(locked.reused > 0);
+    const lower = await run({ maxRefine: 5 });
+    assert.equal(lower.warmCount, 0);
+});
+
+test('更換敵人、技能、角色、部署版本或缺少版本時不誤用舊數值', async () => {
+    const { run, app, backend } = sessionCase();
+    await run();
+    for (const change of [() => app.enemy = 2, () => app.skill.level = 5, () => app.status.STR = 99,
+        () => backend.revision = 'v2', () => backend.revision = null, () => app.status.STR = 99]) {
+        change();
+        const out = await run();
+        assert.equal(out.reused, 0);
+        assert.equal(out.warmCount, 0);
+        assert.ok(out.evaluated > 0);
+    }
+});

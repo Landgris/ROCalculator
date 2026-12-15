@@ -222,6 +222,54 @@
     // 3/2/4 狙擊會掉、也沒有比較快
     const DEFAULTS = { topItems: 4, topSlots: 3, beam: 5, rounds: 6, polish: 10, refine: 5, results: 100, minorDiff: 2, maxRefine: 12 }; // 結果一律留 100 組，介面切換顯示 10／20／50／100
 
+    // 只存在目前頁面，同一角色保留最近一個計算環境。換版、換角色、快照缺失時安全失效。
+    const sessions = new WeakMap();
+    const MAX_TRIALS = 8000, MAX_SET_BATCHES = 64;
+    function remember(map, key, value, limit) {
+        if (map.has(key)) map.delete(key);
+        map.set(key, value);
+        if (map.size > limit) map.delete(map.keys().next().value);
+    }
+    async function openSession(vm, version, desc, aspdCap, stop) {
+        const url = vm.apiBaseUrl;
+        const old = sessions.get(vm);
+        const prior = old && old.url === url && old.version === version ? old : null;
+        const reply = await postJSON(url + '/slot-pool', { version, ifRevision: prior?.revision }, stop);
+        const revision = reply.revision;
+        const same = !!(revision && prior && revision === prior.revision);
+        const pool = same && reply.unchanged ? prior.pool : reply.pool;
+        if (!pool) throw new Error('無法確認配裝資料版本，請重新整理頁面');
+        const store = same ? prior : { url, version, revision, pool, sets: new Map() };
+        if (!revision) {
+            sessions.delete(vm);
+            return { pool, sets: store.sets };
+        }
+        sessions.set(vm, store);
+        let key;
+        try {
+            if (vm.buildAllSetSnapshot && !vm.anyDamageApiLoading && !vm.gameEquipLoading) {
+                // 不包含本次的排名、最低條件、排除與鎖定。這些條件在取用時重新檢查。
+                // 初始空格是 null，Trial.end 還原後可能是空道具。只在快照中正規化，不改角色。
+                const snapshot = vm.buildAllSetSnapshot();
+                const equip = snapshot.Equip?.map(p => p && !p.gameItem ? { ...p, gameItem: emptyItem() } : p);
+                key = JSON.stringify([{ ...snapshot, Equip: equip }, vm.buildGameEquipRequest(), vm.Consent,
+                    vm.gameDataDates, vm.settings, vm.isZeroMode, vm.zeroRegion, aspdCap,
+                    vm.DefaultDB_SupportSkill?.filter(x => x?.skill?.active).map(x => x.skill)]);
+            }
+        } catch (err) {
+            console.warn('[auto-equip] 無法建立快照，本次不共用試算');
+        }
+        if (!key) {
+            store.context = null;
+            return { pool, sets: store.sets };
+        }
+        const oldContext = store.context;
+        if (!oldContext || key !== oldContext.key || vm.gameItemNames !== oldContext.names || desc !== oldContext.desc) {
+            store.context = { key, names: vm.gameItemNames, desc, values: new Map(), seeds: [] };
+        }
+        return { pool, sets: store.sets, context: store.context };
+    }
+
     /*
      * opt: { target: 'damage'|'dps', deep: bool（深度搜尋：多試 3 件組合）, lockItem: {pi: bool}, lockHole: {pi: [bool×4]},
      *        lockAffix: {pi: [bool×5]}（詞條第幾條鎖住，要裝備也鎖住才有效）, exclude: [道具 id],
@@ -240,8 +288,7 @@
         const aspdCap = vm.IsConsumableActive && vm.IsConsumableActive(777777) ? Infinity : vm.AspdCap();
         const stop = () => !!(o.shouldStop && o.shouldStop());
         const desc = await vm.loadGameItemDesc();
-        const poolRes = await postJSON(vm.apiBaseUrl + '/slot-pool', { version }, stop);
-        const pool = poolRes.pool;
+        const { pool, sets: setCache, context } = await openSession(vm, version, desc, aspdCap, stop);
         const rows = vm.gameItemNames.filter(r => r[5] !== 1);
         const rowOf = new Map(vm.gameItemNames.map(r => [r[0], r]));
         const nameOf = (id) => (rowOf.get(id) || [0, '#' + id])[1];
@@ -250,7 +297,7 @@
         // ----- 基準狀態 -----
         const base = {};
         for (const pi of SEARCH_PARTS) base[pi] = cloneItem(vm.equipspartlist[pi] && vm.equipspartlist[pi].gameItem);
-        const affixSig = (a) => (Array.isArray(a) ? a.map(x => (x ? x.id + '/' + (x.targetId || '') + '/' + x.value : '-')).join(';') : 'base');
+        const affixSig = (a) => (Array.isArray(a) ? a.map(x => (x ? x.id + '/' + (x.targetId || '') + '/' + x.value + '/' + Number(!!x.off) : '-')).join(';') : 'base');
         const sigOf = (s) => SEARCH_PARTS.map(pi => { const g = s[pi]; return g.id + ':' + g.refine + ':' + g.grade + ':' + g.slots.join(',') + ':' + affixSig(g.affix); }).join('|');
         // ----- 詞條 -----
         // 詞條池（random-options.json）：items 裝備 id → 池名（多個 = 擇一）；pools 池名 → 每一條的候選 {name, id, target, min, max}
@@ -282,6 +329,25 @@
             start[pi] = g;
         }
 
+        // 舊配裝僅當作額外起點，不跳過正常預篩。重新確認鎖定、排除、詞條與精煉。
+        const searchKey = JSON.stringify([o.target, !!o.deep, o.minStats, Number(o.maxRefine),
+            lockItem, lockHole, lockAffix, [...excluded].sort((a, b) => a - b)]);
+        function compatible(s) {
+            if (hasExcluded(s)) return false;
+            for (const pi of SEARCH_PARTS) {
+                const g = s[pi], original = base[pi];
+                if (lockItem[pi] && (g.id !== original.id || g.refine !== original.refine || g.grade !== original.grade)) return false;
+                if (!lockItem[pi] && g.id && g.refine !== refineFor(pi, desc[g.id], Number(o.maxRefine))) return false;
+                if (g.slots.some((id, h) => holeFixed(pi, g.id, h) && id !== original.slots[h])) return false;
+                if (g.affix && (lockAffix[pi] || []).some((locked, k) => locked && lockItem[pi] &&
+                    JSON.stringify(g.affix[k] || null) !== JSON.stringify(baseAffix[pi][k] || null))) return false;
+            }
+            return true;
+        }
+        // 完全相同的搜尋維持同一批起點，避免第二次失去從一般模式帶入的最佳組合。
+        const warm = context && context.refine === Number(o.maxRefine)
+            ? (context.searchKey === searchKey ? context.starts : context.seeds).filter(compatible) : [];
+        let warmCount = 0;
         // ----- 候選裝備 -----
         const shieldRow = (r) => r[2].includes(3) && !r[2].includes(4);
         // 多部位頭飾放在 pi 時，一起被佔掉的其他部位（equipspartlist index）
@@ -336,7 +402,12 @@
         // 鎖住的部位仍要參與每一組的套裝與詞條計算，避免以 200 組滿載起跑。
         const trial = new Trial(vm, { fullHpSp: true, equipBatch: 48, computeBatch: 96, damageProfile: makeDamageProfile(vm.skill) }); // 目前 HP/SP 一律當全滿（例：阿修羅霸凰拳看目前 SP）
         const cache = new Map(); // sig → { state, score, metrics }
-        let evaluated = 0;
+        let evaluated = 0, reused = 0;
+        function record(k, state, r) {
+            cache.set(k, r.error ? { state, score: -Infinity, error: r.error }
+                : { state, score: scoreOf(r.metrics), value: rawOf(r.metrics), ok: !mins.length || shortfall(r.metrics) === 0,
+                    metrics: r.metrics, profile: r.profile });
+        }
         const rawOf = (m) => (o.target === 'dps' && m.dps != null ? m.dps : m.primary.avg);
         // 條件（最低值）：沒達到的組合排在所有達到的後面；差得越少越前面（搜尋會往達標的方向走），同樣差距再比傷害
         const mins = Object.entries(o.minStats || {}).filter(([, v]) => v != null && v !== '' && Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)]);
@@ -388,16 +459,25 @@
                 const s = normalize(input), k = sigOf(s);
                 if (seen.has(k)) return seen.get(k);
                 seen.set(k, k);
-                if (!cache.has(k)) todo.push([k, s]);
+                if (!cache.has(k)) {
+                    const hit = context?.values.get(k);
+                    if (hit) {
+                        record(k, s, hit);
+                        reused++;
+                    } else todo.push([k, s]);
+                }
                 return k;
             });
             if (todo.length) {
+                if (!trial.active) trial.begin();
                 progress(phase, 0, todo.length);
                 await trial.evaluate(todo.map(x => x[1]), (d, t) => progress(phase, d, t), stop, (batch, offset) => {
                     batch.forEach((r, i) => {
                         const [k, s] = todo[offset + i];
-                        cache.set(k, r.error ? { state: s, score: -Infinity, error: r.error }
-                            : { state: s, score: scoreOf(r.metrics), value: rawOf(r.metrics), ok: !mins.length || shortfall(r.metrics) === 0, metrics: r.metrics, profile: r.profile });
+                        record(k, s, r);
+                        if (context && !r.error && Number.isFinite(cache.get(k).score)) {
+                            remember(context.values, k, { metrics: r.metrics, profile: r.profile }, MAX_TRIALS);
+                        }
                     });
                     evaluated += batch.length;
                 });
@@ -623,7 +703,7 @@
 
         // 只差一兩個地方、分數又比較低的，是前面某組的小變化（換一張卡、一條詞條…），不列出來，
         // 讓結果是不同的配法。左右飾品對調不算差異
-        function pickDiverse(list, n) {
+        function pickDiverse(list, n, candidates) {
             // 左右飾品互換、效果一樣的組合只留一組
             const canon = (s) => {
                 const one = (g) => g.id + ':' + g.refine + ':' + g.slots.join(',') + ':' + affixSig(g.affix);
@@ -640,6 +720,8 @@
                 seenCanon.add(k);
                 if (lastScore != null && sameScore(x.score, lastScore)) continue;
                 lastScore = x.score;
+                // 排名介面會合併差異很小的結果，搜尋起點則保留不同分數的鄰近配法。
+                if (candidates.length < 12) candidates.push(x.state);
                 if (out.some(y => diffCount(y.state, x.state) <= o.minorDiff)) continue;
                 out.push(x);
                 if (out.length >= n) break;
@@ -649,8 +731,15 @@
 
         function finish() {
             const all = [...cache.values()];
-            const results = pickDiverse(all, o.results);
-            const out = { base: baseScore, results, evaluated, stopped: stop(), pairStats: typeof pairStats === 'undefined' ? null : pairStats };
+            const candidates = [];
+            const results = pickDiverse(all, o.results, candidates);
+            if (context && results.length) {
+                context.searchKey = searchKey;
+                context.refine = Number(o.maxRefine);
+                context.starts = warm.slice();
+                context.seeds = candidates;
+            }
+            const out = { base: baseScore, results, evaluated, reused, warmCount, stopped: stop(), pairStats: typeof pairStats === 'undefined' ? null : pairStats };
             if (o.debug) out.debug = { all: [...cache.values()], sets };
             return out;
         }
@@ -658,7 +747,6 @@
         let baseScore = null;
         const sets = [];
         try {
-            trial.begin();
             if (stop()) return finish();
 
             // ----- 1. 單件預篩：每個部位只換這一件（洞先留空） -----
@@ -822,8 +910,14 @@
                 for (const e of Object.values(pool.items || {})) for (const list of Object.values(e.slots || {})) for (const id of list) ids.add(id);
                 const list = [...ids], seen = new Set();
                 for (let i = 0; i < list.length; i += 300) {
-                    const res = await postJSON(vm.apiBaseUrl + '/equip-sets', { version, ids: list.slice(i, i + 300) }, stop);
-                    for (const st of res.sets || []) if (!seen.has(st.id) && new Set(st.items).size >= 2) { seen.add(st.id); sets.push(st); }
+                    const idsChunk = list.slice(i, i + 300), key = idsChunk.join(',');
+                    let group = setCache.get(key);
+                    if (!group) {
+                        const res = await postJSON(vm.apiBaseUrl + '/equip-sets', { version, ids: idsChunk }, stop);
+                        group = res.sets || [];
+                        remember(setCache, key, group, MAX_SET_BATCHES);
+                    }
+                    for (const st of group) if (!seen.has(st.id) && new Set(st.items).size >= 2) { seen.add(st.id); sets.push(st); }
                 }
             }
             const isCardId = (id) => { const r = rowOf.get(id); return !!(r && r[2].includes(-1)); };
@@ -877,7 +971,16 @@
                 greedy[pi] = fillHoles(pi, best);
                 if (pi === 0 && isTwoHandRow(rowOf.get(best.id))) greedy[1] = emptyItem();
             }
-            let beam = [...new Set(await evalStates([start, seed, greedy], '組合搜尋'))].filter(Boolean).sort(better);
+            const starts = [start, seed, greedy];
+            const startKeys = new Set(starts.map(s => sigOf(normalize(s))));
+            for (const s of warm) {
+                const key = sigOf(normalize(s));
+                if (startKeys.has(key)) continue;
+                startKeys.add(key);
+                starts.push(s);
+                if (++warmCount === 3) break;
+            }
+            let beam = [...new Set(await evalStates(starts, '組合搜尋'))].filter(Boolean).sort(better).slice(0, Math.max(3, o.beam));
             // 統計：多件組合試了幾組、幾輪的第一名來自多件組合；整套替換同理
             var pairStats = { tried: 0, wins: 0, sets: 0, setWins: 0, setCount: sets.length,
                 narrowed: 0, pruned: 0, trades: 0, explored: 0, walkSteps: 0 };
@@ -1077,7 +1180,7 @@
             return finish();
 
         } catch (err) {
-            if (!(err instanceof TrialRequestError) || (!evaluated && !stop())) throw err;
+            if (!(err instanceof TrialRequestError) || (!evaluated && !reused && !stop())) throw err;
             if (!baseScore) baseScore = cache.get(sigOf(normalize(base))) || null;
             const partial = finish();
             partial.stopped = true;
@@ -1401,7 +1504,8 @@
   <div v-if="error" class="ae-warn">{{ error }}</div>
   <div v-if="out" class="ae-results">
     <div class="ae-summary">
-      {{ t('ui.autoequip.evaluated', '試算組數') }} {{ out.evaluated }}<template v-if="out.stopped">（{{ t('ui.autoequip.stopped', '已停止') }}）</template>
+      {{ t('ui.autoequip.evaluated', '試算組數') }} {{ out.evaluated + out.reused }}<template v-if="out.reused">（{{ t('ui.autoequip.reused', '沿用') }} {{ out.reused }}）</template>
+      <template v-if="out.warmCount"> · {{ t('ui.autoequip.warm', '接續上次配裝') }} {{ out.warmCount }} 組</template><template v-if="out.stopped">（{{ t('ui.autoequip.stopped', '已停止') }}）</template>
       · {{ t('ui.autoequip.scoreby', '排名依') }}「{{ out.target === 'dps' ? 'DPS' : t('ui.autoequip.damage', '單下最大傷害') }}」，{{ t('ui.autoequip.deltanote', '百分比是跟頁面目前的數字比') }}
           <span class="ae-spacer"></span>
       <el-radio-group v-model="showCount" size="mini">

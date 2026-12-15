@@ -22,3 +22,6 @@ yarn-error.log*
 # 對照測試產生的基準檔（tools/golden/skill_context.mjs）
 tools/golden/out/
 index_golden_base.html
+
+# 匯入前暫放的私有裝備腳本
+/data/grf/*/equipmentproperties.lub
