@@ -74,7 +74,7 @@
     class Trial {
         constructor(vm, opt) {
             this.vm = vm;
-            this.opt = Object.assign({ equipBatch: EQUIP_BATCH, computeBatch: COMPUTE_BATCH }, opt || {});
+            this.opt = Object.assign({ equipBatch: EQUIP_BATCH, computeBatch: COMPUTE_BATCH, fullHpSp: true }, opt || {}); // 試穿、貢獻度、自動配裝都當 HP/SP 全滿
             this.active = false;
             this.cap = null;
         }
@@ -100,6 +100,9 @@
             };
             this.orig = {};
             for (const k of OVERRIDE) this.orig[k] = vm[k];
+            // opt.fullHpSp（預設開）：目前 HP / SP 當全滿計算，結束時還原
+            this.hpsp = { HP: vm.status.HP, SP: vm.status.SP };
+            if (this.opt.fullHpSp) vm.trialFullHpSp = true;
             const cap = this.cap = { atk: null, matk: null, aspd: null };
             vm.FetchAndApplyATK = () => { cap.atk = vm.BuildComputeATKInput(); return Promise.resolve(); };
             vm.FetchAndApplyMATK = () => { cap.matk = vm.BuildComputeMATKInput(); return Promise.resolve(); };
@@ -279,6 +282,11 @@
             vm.equipspartlist.forEach((p, pi) => { if (p && (b.items[pi] || p.gameItem)) p.gameItem = b.items[pi] ? itemOnly(b.items[pi]) : emptyItem(); });
             vm.equipspartlist.forEach((p, pi) => this.restoreAffix(pi));
             for (const k of OVERRIDE) vm[k] = this.orig[k];
+            if (this.opt.fullHpSp) {
+                vm.trialFullHpSp = false;
+                vm.status.HP = this.hpsp.HP;
+                vm.status.SP = this.hpsp.SP;
+            }
             this.active = false;
             activeTrials--;
             Object.assign(vm.weapon, b.weapon);

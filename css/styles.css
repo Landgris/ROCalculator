@@ -2281,6 +2281,113 @@ table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weig
     .hpspfix-grid { grid-template-columns: auto 1fr; }
 }
 
+/* ===== 自動配裝（js/auto_equip.js） ===== */
+.auto-equip-dialog .el-dialog__body { padding-top: 8px; }
+.auto-equip-dialog .ae-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.auto-equip-dialog .ae-note { color: var(--input-text); font-size: 12px; }
+.auto-equip-dialog .ae-warn { color: #e6a23c; font-size: 13px; margin: 6px 0; }
+.auto-equip-dialog .ae-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.auto-equip-dialog .ae-table th, .auto-equip-dialog .ae-table td { border-bottom: 1px solid var(--border-color); padding: 3px 4px; text-align: left; vertical-align: middle; }
+.auto-equip-dialog .ae-table th { background: var(--subtitle-bg); font-weight: 600; }
+.auto-equip-dialog .ae-part { white-space: nowrap; color: var(--input-text); }
+.auto-equip-dialog .ae-lock { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 10px;
+    border: 1px solid transparent; max-width: 100%; overflow: hidden; white-space: nowrap; }
+.auto-equip-dialog .ae-lock.on { background: rgba(230, 162, 60, .18); border-color: #e6a23c; }
+/* 鎖頭跟道具名稱分開：點鎖頭＝鎖定，點名稱＝道具說明 */
+.auto-equip-dialog .ae-lockbtn { cursor: pointer; padding: 2px; border-radius: 4px; }
+.auto-equip-dialog .ae-lockbtn:hover { background: var(--panel-accent); }
+.auto-equip-dialog .ae-lockbtn.key { color: #409eff; }
+.auto-equip-dialog .ae-lock.on .ae-lockbtn { color: #e6a23c; }
+.auto-equip-dialog .ae-name { overflow: hidden; text-overflow: ellipsis; }
+.auto-equip-dialog .ae-name.link { cursor: pointer; }
+.auto-equip-dialog .ae-name.link:hover { text-decoration: underline; color: #409eff; }
+.auto-equip-dialog .ae-hole { min-width: 28px; min-height: 18px; }
+.auto-equip-dialog .ae-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.auto-equip-dialog .ae-spacer { flex: 1; }
+.auto-equip-dialog .ae-progress { margin-top: 8px; font-size: 12px; }
+.auto-equip-dialog .ae-summary { margin: 10px 0 4px; font-size: 13px; }
+.auto-equip-dialog .ae-result { display: grid; grid-template-columns: 40px 330px 1fr auto; gap: 8px; align-items: start;
+    padding: 6px 4px; border-top: 1px solid var(--border-color); font-size: 12px; }
+.auto-equip-dialog .ae-rank { font-weight: 700; }
+.auto-equip-dialog .ae-score b { font-size: 15px; }
+.auto-equip-dialog .ae-score .up { color: #67c23a; }
+.auto-equip-dialog .ae-score .down { color: #f56c6c; }
+.auto-equip-dialog .ae-score .same { color: var(--input-text); }
+.auto-equip-dialog .ae-current { background: var(--row-bg); border-radius: 4px; }
+.auto-equip-dialog .ae-metrics { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 2px; font-size: 12px; }
+.auto-equip-dialog .ae-metrics span { white-space: nowrap; }
+.auto-equip-dialog .ae-metrics i { font-style: normal; color: var(--input-text); margin-right: 3px; font-size: 11px; }
+.auto-equip-dialog .ae-metrics .hl { font-weight: 700; }
+.auto-equip-dialog .ae-sub { color: var(--input-text); font-size: 11px; }
+.auto-equip-dialog .ae-cpart { display: inline-block; min-width: 56px; color: var(--input-text); }
+@media (max-width: 900px) {
+    .auto-equip-dialog { width: 96vw !important; }
+    .auto-equip-dialog .ae-result { grid-template-columns: 30px 1fr; }
+}
+.auto-equip-dialog .ae-ex { cursor: pointer; color: var(--input-text); opacity: .45; margin-left: 2px; }
+.auto-equip-dialog .ae-ex:hover { opacity: 1; color: #f56c6c; }
+.auto-equip-dialog .ae-struck { text-decoration: line-through; opacity: .6; }
+.auto-equip-dialog .ae-exlist { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 8px; font-size: 12px; }
+.auto-equip-dialog .ae-exlabel { font-weight: 600; }
+.auto-equip-dialog .ae-exchip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 10px;
+    border: 1px solid #f56c6c; background: rgba(245, 108, 108, .1); }
+.auto-equip-dialog .ae-exchip i { cursor: pointer; }
+.auto-equip-dialog .ae-exchip i:hover { color: #f56c6c; }
+.auto-equip-dialog .ae-lockbtn.disabled { cursor: not-allowed; opacity: .3; }
+.auto-equip-dialog .ae-lockbtn.disabled:hover { background: none; }
+.auto-equip-dialog .ae-affcol { max-width: 90px; }
+.auto-equip-dialog .ae-affcol .ae-lock { max-width: 90px; }
+.auto-equip-dialog .ae-table td:not(.ae-part) { max-width: 150px; }
+.auto-equip-dialog { max-width: 96vw; }
+/* 計算中遮罩：蓋住自動配裝對話框（.el-dialog 是 position: relative） */
+.auto-equip-dialog .ae-overlay { position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, .45); border-radius: inherit; }
+.auto-equip-dialog .ae-overlay-box { position: sticky; top: 30vh; margin: 30vh auto 0; width: 420px; max-width: 90%; padding: 18px 22px;
+    background: var(--dialog-bg); color: var(--text-color); border-radius: 8px; box-shadow: 0 8px 30px rgba(0, 0, 0, .35); text-align: center; }
+.auto-equip-dialog .ae-overlay-title { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+.auto-equip-dialog .ae-overlay-phase { font-size: 13px; margin-bottom: 8px; }
+.auto-equip-dialog .ae-overlay-sub { font-size: 12px; color: var(--input-text); margin: 8px 0 12px; }
+.auto-equip-dialog .ae-clear { cursor: pointer; margin-left: 4px; opacity: .45; font-size: 12px; }
+.auto-equip-dialog .ae-clear:hover { opacity: 1; color: #f56c6c; }
+.auto-equip-dialog .ae-summary { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* 左欄：目標＋排除清單＋開始；右欄：部位表 */
+.auto-equip-dialog .ae-layout { display: flex; gap: 14px; align-items: flex-start; }
+.auto-equip-dialog .ae-side { flex: 0 0 230px; display: flex; flex-direction: column; gap: 8px; position: sticky; top: 0; }
+.auto-equip-dialog .ae-side-title { font-weight: 700; font-size: 13px; margin-top: 4px; display: flex; align-items: center; gap: 6px; }
+.auto-equip-dialog .ae-side .el-radio-group { display: flex; }
+.auto-equip-dialog .ae-side .el-radio-button { flex: 1; }
+.auto-equip-dialog .ae-side .el-radio-button__inner { width: 100%; }
+.auto-equip-dialog .ae-side .ae-note { font-size: 12px; }
+.auto-equip-dialog .ae-exbtn { width: 100%; margin-top: 4px; }
+.auto-equip-dialog .ae-side-actions { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.auto-equip-dialog .ae-side-actions .ae-warn { margin: 0; }
+.auto-equip-dialog .ae-main { flex: 1; min-width: 0; overflow-x: auto; }
+@media (max-width: 900px) {
+    .auto-equip-dialog .ae-layout { flex-direction: column; }
+    .auto-equip-dialog .ae-side { flex-basis: auto; width: 100%; position: static; }
+}
+.auto-equip-dialog .ae-conds { display: flex; flex-direction: column; gap: 4px; }
+.auto-equip-dialog .ae-cond { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.auto-equip-dialog .ae-cond .el-checkbox { min-width: 80px; }
+.auto-equip-dialog .ae-cond .el-input-number { width: 110px; }
+.auto-equip-dialog .ae-metrics .fail { color: #f56c6c; font-weight: 700; }
+.auto-equip-dialog .ae-failtag { font-size: 11px; color: #fff; background: #f56c6c; border-radius: 8px; padding: 0 6px; margin-left: 4px; }
+
+/* 自動配裝：排除清單視窗（append-to-body，不在 .auto-equip-dialog 底下） */
+.ae-exclude-dialog { max-width: 96vw; }
+.ae-exclude-dialog .el-dialog__body { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
+.ae-exclude-dialog .ae-sub { color: var(--input-text); font-size: 12px; }
+.ae-exclude-dialog .ae-side-title { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.ae-exclude-dialog .ae-exresults { max-height: 300px; overflow: auto; border: 1px solid var(--border-color); border-radius: 4px; }
+.ae-exclude-dialog .ae-exrow { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid rgba(128, 128, 128, .15); }
+.ae-exclude-dialog .ae-exrow:last-child { border-bottom: none; }
+.ae-exclude-dialog .ae-exrow.on .ae-exname { text-decoration: line-through; opacity: .6; }
+.ae-exclude-dialog .ae-exname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.ae-exclude-dialog .ae-exlist { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; max-height: 240px; overflow: auto; }
+.ae-exclude-dialog .ae-exchip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 10px;
+    border: 1px solid #f56c6c; background: rgba(245, 108, 108, .1); }
+.ae-exclude-dialog .ae-exchip i { cursor: pointer; }
+.ae-exclude-dialog .ae-exchip i:hover { color: #f56c6c; }
+
 /* ==================== 技能設定對話框 / 自訂技能（csk-*） ==================== */
 .csk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; margin-bottom: 4px;
     background: var(--panel-accent); border-radius: 4px; flex-wrap: wrap; }

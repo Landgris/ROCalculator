@@ -814,11 +814,27 @@
         },
     };
 
+    // 給其他功能用的道具搜尋（自動配裝的排除清單…）：純數字 = id 開頭符合的優先、再接名稱含這串數字的；
+    // 文字 = 名稱（含搜尋別名）。沒有能力效果的附魔、同名較低洞數的不列
+    function searchItems(items, query, limit) {
+        const q = (query || '').trim();
+        if (!q) return [];
+        const pool = (items || []).filter(x => !isNameOnly(x) && !isLowerDup(x));
+        let list = pool.filter(x => itemMatch(x, q));
+        if (/^\d+$/.test(q)) {
+            const ids = pool.filter(x => String(x[0]).startsWith(q));
+            const seen = new Set(ids);
+            list = ids.concat(list.filter(x => !seen.has(x)));
+        }
+        return list.slice(0, limit || 50);
+    }
+
     window.GameEquip = {
         GAME_ITEM_VERSIONS, USER_ITEMINFO_VERSIONS, userItemInfo, ALL_VERSIONS, PART_GAME_SLOT, PET_SLOT, PET_INTIMACY_MAX, petRelation, petRelationText, WEAPON_TYPE_BY_NUM, JOB_IDS,
         jobIdOf, emptyGameItem, normalizeGameItem, runeMaskCount, fetchJsonWithProgress, isCostumeItem, itemHasGrade,
         applyNameSuffix,
         occupySlots,
         cardParts,
+        searchItems, slotText,
     };
 })();
