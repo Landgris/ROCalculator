@@ -16654,7 +16654,8 @@
                 ApplyOfficialSkillDelay() {
                     // 自訂技能關掉「使用官方詠唱 / 延遲」時，保留自己填的值
                     if (this.isCustomSkill(this.skill) && this.skill.useOfficialDelay === false) return;
-                    const delay = this.skillDelayData[this.skill.id];
+                    // 變體技能（XX(ex)、XX(all)…）沿用本體技能的官方延遲
+                    const delay = this.skillDelayData[this.skill.id] || this.skillDelayData[this.normalizeSkillId(this.skill.id)];
                     if (!delay) return;
                     const idx = Number(this.skill.level) - 1;
                     if (delay.fixedDelay[idx] !== undefined) this.skill.FCT = delay.fixedDelay[idx] / 1000;
