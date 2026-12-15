@@ -327,6 +327,61 @@
         const sameScore = (a, b) => Math.abs(a - b) <= Math.abs(b) * 1e-9;
         const better = (a, b) => (sameScore(a.score, b.score) ? changeCount(a.state) - changeCount(b.state) : b.score - a.score);
 
+        // 深度模式用已試過的合法單部位變化起步。短期禁止反向移動，退火只改變探索路徑。
+        async function exploreValley(best, changes, budget) {
+            if (budget <= 0 || stop()) return;
+            const byPart = new Map();
+            for (const move of changes) {
+                if (!Number.isFinite(move.r.score)) continue;
+                const original = best.state[move.part];
+                if ((move.item.grade || 0) === (original.grade || 0) && !partDiff(move.item, original, move.part, move.part)) continue;
+                if (!byPart.has(move.part)) byPart.set(move.part, []);
+                byPart.get(move.part).push(move);
+            }
+            if (byPart.size < 2) return;
+            for (const group of byPart.values()) group.sort((a, b) => better(a.r, b.r));
+            // 固定種子讓相同輸入可重現，避免重跑時最佳結果跳動。
+            let seed = 314159;
+            const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+            const tabu = new Map(), visited = new Set([sigOf(best.state)]);
+            let current = best;
+            for (let round = 0; round < 4 && !stop() && budget > 0; round++) {
+                const options = [];
+                for (const [part, group] of byPart) {
+                    if (tabu.get(part) > round) continue;
+                    const index = random() < 0.65 ? 0 : Math.floor(random() * Math.min(6, group.length));
+                    const item = group[index].item;
+                    const state = withPart(current.state, part, item);
+                    // 不讓雙手武器或多格頭飾把其他部位擠掉。
+                    if (normalize(state) !== state) continue;
+                    const key = sigOf(state);
+                    if (visited.has(key)) continue;
+                    options.push({ part, state, key, order: random() });
+                }
+                if (!options.length) break;
+                const batch = options.sort((a, b) => a.order - b.order).slice(0, Math.min(8, budget));
+                const before = evaluated;
+                const rows = await evalStates(batch.map(x => x.state), '深度搜尋－跨部位探索');
+                const used = evaluated - before;
+                budget -= used;
+                pairStats.explored += used;
+                if (stop()) return;
+                const choices = batch.map((x, i) => ({ ...x, row: rows[i] }))
+                    .filter(x => x.row && Number.isFinite(x.row.score))
+                    .sort((a, b) => better(a.row, b.row));
+                const temperature = 0.10 * Math.pow(0.55, round);
+                for (const x of choices) {
+                    const delta = (x.row.score - current.score) / Math.max(1, Math.abs(current.score));
+                    if (delta < 0 && random() >= Math.exp(delta / temperature)) continue;
+                    current = x.row;
+                    visited.add(x.key);
+                    tabu.set(x.part, round + 3);
+                    pairStats.walkSteps++;
+                    break;
+                }
+            }
+        }
+
         // 各門檻分別建 Pareto 前緣，輪流取候選。估算僅決定試算順序，最終仍以原公式計分。
         async function tradeStats() {
             if (stop()) return;
@@ -357,7 +412,7 @@
                 add('fixedPercent', Math.min(100, m.fixedPercent), 'castTime');
                 add('gcdReduction', Math.min(100, m.gcdReduction), 'delayTime');
             }
-            if (!axes.length || !(avgOf(best) > 0)) return;
+            if ((!axes.length && !o.deep) || !(avgOf(best) > 0)) return;
 
             // 同一基準下只變更一個部位，包含未進入前幾名的精修候選。
             const changes = [];
@@ -440,7 +495,9 @@
                     if (todo.length >= budget) break;
                 }
             } while (added && todo.length < budget);
+            pairStats.trades = todo.length;
             if (todo.length) await evalStates(todo, '攻速、詠唱、延遲與暴擊互換');
+            if (o.deep) await exploreValley(best, changes, budget - todo.length);
         }
 
         // 只差一兩個地方、分數又比較低的，是前面某組的小變化（換一張卡、一條詞條…），不列出來，
@@ -481,7 +538,6 @@
         const sets = [];
         try {
             trial.begin();
-            baseScore = (await evalStates([base], '基準'))[0];
             if (stop()) return finish();
 
             // ----- 1. 單件預篩：每個部位只換這一件（洞先留空） -----
@@ -500,7 +556,10 @@
                     itemJobs.push([pi, s]);
                 }
             }
-            const itemRes = await evalStates(itemJobs.map(x => x[1]), '單件預篩');
+            // 基準排最前面，和第一批候選共用往返。中斷時可從快取取得已完成的基準。
+            const itemRes = await evalStates([base, ...itemJobs.map(x => x[1])], '單件預篩');
+            baseScore = itemRes.shift();
+            if (stop()) return finish();
             itemJobs.forEach(([pi], i) => { if (itemRes[i]) (topItems[pi] = topItems[pi] || []).push(itemRes[i]); });
             for (const pi of Object.keys(topItems)) {
                 const ranked = topItems[pi].filter(x => x.score > -Infinity).sort((a, b) => b.score - a.score);
@@ -540,8 +599,9 @@
                 for (const id of hst.ids) slotJobs.push([kind, withHole(host, hst.pi, hst.h, id), id]);
             }
             const hostKinds = Object.keys(hostState);
-            const slotRes = await evalStates(slotJobs.map(x => x[1]), '卡片／附魔預篩');
-            const hostRes = await evalStates(hostKinds.map(k => hostState[k]), '卡片／附魔預篩');
+            // 空洞基準與卡片互不相依，合批省掉尾端的小請求。
+            const slotRes = await evalStates(slotJobs.map(x => x[1]).concat(hostKinds.map(k => hostState[k])), '卡片／附魔預篩');
+            const hostRes = slotRes.slice(slotJobs.length);
             // 效果指紋：分數、單下傷害、攻速、詠唱、延遲（有條件時再加條件數值）。跟空洞一樣 = 這個卡/附魔對目前配裝沒有作用
             // （例：已有二刀連擊石 Lv3 時，黑蛇卡的二刀連擊 Lv1 不會生效），不列入候選，免得結果出現沒意義的換卡
             const effSig = (r) => (r && r.metrics ? [r.score, r.metrics.primary.avg, r.metrics.aspd, r.metrics.castTime, r.metrics.delayTime, ...mins.map(([k]) => r.metrics[k])].join('|') : '');
@@ -701,10 +761,20 @@
             }
             let beam = [...new Set(await evalStates([start, seed, greedy], '組合搜尋'))].filter(Boolean).sort(better);
             // 統計：多件組合試了幾組、幾輪的第一名來自多件組合；整套替換同理
-            var pairStats = { tried: 0, wins: 0, sets: 0, setWins: 0, setCount: sets.length };
+            var pairStats = { tried: 0, wins: 0, sets: 0, setWins: 0, setCount: sets.length,
+                narrowed: 0, pruned: 0, trades: 0, explored: 0, walkSteps: 0 };
+            // 一般模式保留接近第一名的起點。深度模式、條件未達或分數相近時維持原寬度。
+            function adaptiveBeam(nodes) {
+                if (o.deep || nodes.length < 2 || !nodes[0].ok || !(nodes[0].score > 0)) return nodes;
+                const best = nodes[0].score;
+                const floor = nodes[1].score < best * 0.70 && !mins.length ? 1 : 2;
+                const keep = nodes.filter((r, i) => i < floor || r.score >= best * 0.95);
+                pairStats.narrowed += nodes.length - keep.length;
+                return keep;
+            }
             // 一步：從 nodes 展開（換裝備／洞／詞條、整套替換、多件組合），留下前 width 組
             const step = async (nodes, label, width) => {
-                const beam = nodes;
+                const beam = adaptiveBeam(nodes);
                 const next = [];      // 狀態
                 const origin = [];    // 對應的 [來源節點 index, 改的部位]
                 beam.forEach((node, ni) => {
@@ -800,21 +870,30 @@
                     if (o.deep) {
                         const L = [...new Set([...dmg, ...spd])];
                         if (o.target !== 'dps') for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) if (disjoint([L[a], L[b]])) pairs.push(combine(node, [L[a], L[b]]));
-                        for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) for (let c = b + 1; c < L.length; c++) {
-                            if (disjoint([L[a], L[b], L[c]])) pairs.push(combine(node, [L[a], L[b], L[c]]));
-                        }
+                        // 分支限界只用於可行性。每個後續換法至少要有一個未佔用的部位，
+                        // 相容換法數量不足時整支略過，不以單件傷害推測套裝的上限。
+                        const extend = (picked, available) => {
+                            const need = 3 - picked.length;
+                            if (available.length < need) { pairStats.pruned++; return; }
+                            for (let i = 0; i <= available.length - need; i++) {
+                                const move = available[i], path = [...picked, move];
+                                if (need === 1) { pairs.push(combine(node, path)); continue; }
+                                const rest = available.slice(i + 1).filter(x => disjoint([move, x]));
+                                extend(path, rest);
+                            }
+                        };
+                        extend([], L);
                     }
                 }
                 const pairRes = pairs.length ? await evalStates(pairs, label + '－多件組合') : [];
-                const merged = [...beam, ...evald.filter(Boolean), ...pairRes.filter(Boolean)].sort(better);
+                const merged = [...new Set([...beam, ...evald.filter(Boolean), ...pairRes.filter(Boolean)])].sort(better);
                 pairStats.tried += pairs.length;
                 if (merged[0] && pairRes.includes(merged[0])) pairStats.wins++;
                 const setKids = evald.filter((r, i) => r && origin[i][1] === -1);
                 pairStats.sets += setKids.length;
                 if (merged[0] && setKids.includes(merged[0])) pairStats.setWins++;
-                const uniq = [];
-                const seenSig = new Set();
-                for (const x of merged) { const k = sigOf(x.state); if (!seenSig.has(k)) { seenSig.add(k); uniq.push(x); } if (uniq.length >= width) break; }
+                // evalStates 對同簽章只建立一個快取物件，引用去重即可。
+                const uniq = merged.slice(0, width);
                 return { beam: uniq, improved: uniq[0].score > beam[0].score };
             };
             for (let round = 0; round < o.rounds && !stop(); round++) {
@@ -881,6 +960,7 @@
 
         } catch (err) {
             if (!(err instanceof TrialRequestError) || (!evaluated && !stop())) throw err;
+            if (!baseScore) baseScore = cache.get(sigOf(normalize(base))) || null;
             const partial = finish();
             partial.stopped = true;
             if (!stop()) partial.warning = err.message + '。搜尋中斷，僅列出已完成試算的結果。';
@@ -1254,7 +1334,7 @@
       <el-radio-button label="dps">DPS</el-radio-button>
     </el-radio-group>
     <el-checkbox v-model="deep" size="mini">{{ t('ui.autoequip.deep', '深度搜尋（較慢）') }}</el-checkbox>
-    <div class="ae-sub">{{ t('ui.autoequip.deeptip', '多試三件一起換的組合，找得比較完整，但會比較慢') }}</div>
+    <div class="ae-sub">{{ t('ui.autoequip.deepwalk', '保留更多候選，試算三件組合與暫時降低分數的換法，可能需要較長時間') }}</div>
     <div class="ae-side-title">{{ t('ui.autoequip.maxrefine', '最大精煉值') }}</div>
     <div class="ae-cond"><span>{{ t('ui.autoequip.refineto', '換上的裝備精煉到') }}</span>
       <el-input-number v-model="maxRefine" size="mini" :min="0" :max="20" :step="1" step-strictly></el-input-number></div>

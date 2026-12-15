@@ -96,15 +96,16 @@ test('同一搜尋階段後半失敗，列出基準和已算好的前半並還�
     let fails = 0;
     const { app, AutoEquip, EquipTrial } = setup((url, body) => {
         if (url === '/slot-pool') return { pool: { cards: {}, items: {}, costume: {} } };
-        if (body.items && body.items[0].input.id > 144) { fails++; throw new TypeError('Failed to fetch'); }
+        if (body.items && body.items[0].input.id >= 144) { fails++; throw new TypeError('Failed to fetch'); }
         return ok(body);
     });
     app.gameItemNames = combos(160).map(x => [x[5].id, 'test', [6]]);
     app.loadGameItemDesc = () => Object.fromEntries(app.gameItemNames.map(([id]) => [id, ['裝備：全職業']]));
     const out = await AutoEquip.search(app, { lockItem: { 0: true } });
     assert.equal(fails, 7);
-    assert.equal(out.evaluated, 145);
-    assert.equal(out.results[0].score, 144);
+    assert.equal(out.base.score, 0);
+    assert.equal(out.evaluated, 144);
+    assert.equal(out.results[0].score, 143);
     assert.match(out.warning, /compute-batch.*搜尋中斷/);
     assert.equal(EquipTrial.busy, false);
     assert.equal(app.equipspartlist[5].gameItem.id, 0);
@@ -184,7 +185,7 @@ test('只開放衣服，裝備端點最多接受六組時仍能完成搜尋', as
     app.loadGameItemDesc = () => Object.fromEntries(app.gameItemNames.map(([id]) => [id, ['裝備：全職業']]));
     const lockItem = Object.fromEntries(AutoEquip.SEARCH_PARTS.map(pi => [pi, pi !== 5]));
     const out = await AutoEquip.search(app, { lockItem });
-    assert.deepEqual(sizes.slice(0, 5), [1, 48, 24, 12, 6]);
+    assert.deepEqual(sizes.slice(0, 4), [48, 24, 12, 6]);
     assert.equal(out.stopped, false);
     assert.equal(out.results[0].score, 48);
     assert.equal(EquipTrial.busy, false);
@@ -353,4 +354,55 @@ test('多個門檻同時生效時只算一次，仍由實際 DPS 排名', async 
     assert.equal(out.results[0].score, optimum);
     assert.equal(out.results[0].ok, true);
     assert.equal(out.evaluated, 12);
+});
+
+async function landscape(deep, valley) {
+    let requests = 0;
+    const { app, AutoEquip, trial, ctx } = setup((url, body) => {
+        requests++;
+        if (url === '/slot-pool') return { pool: { cards: {}, items: {}, costume: {} } };
+        if (url === '/equip-sets') return { sets: [] };
+        return ok(body);
+    });
+    const parts = valley ? [5, 6, 7] : [5, 6, 7, 8, 9];
+    app.gameItemNames = [];
+    for (const pi of parts) {
+        ctx.GameEquip.PART_GAME_SLOT[pi] = pi + 1;
+        app.equipspartlist[pi].gameItem = { id: pi * 10, grade: 0, refine: pi < 8 ? 12 : 0, slots: [0, 0, 0, 0] };
+        for (let k = 0; k < (valley ? 2 : 5); k++) app.gameItemNames.push([pi * 10 + k, 'test', [pi + 1]]);
+    }
+    app.loadGameItemDesc = () => Object.fromEntries(app.gameItemNames.map(([id]) => [id, ['裝備：全職業']]));
+    trial.constructor.prototype.runOne = c => ({ aspd: {}, atk: {}, ids: parts.map(pi => c[pi].id % 10) });
+    trial.constructor.prototype.score = ({ ids }) => {
+        const n = ids.filter(Boolean).length;
+        const avg = valley ? (n === 3 ? 150 : 100 - n) : 100 + ids.reduce((s, k) => s + (k === 1 ? 50 : -k), 0);
+        return { primary: { avg }, aspd: 191, dps: avg };
+    };
+    const out = await AutoEquip.search(app, { deep, lockItem: { 0: true }, target: 'damage' });
+    return { score: out.results[0].score, evaluated: out.evaluated, requests, stats: { ...out.pairStats } };
+}
+
+test('一般模式在五部位的明顯優勢案例保留最佳值', async t => {
+    const result = await landscape(false, false);
+    t.diagnostic(JSON.stringify(result));
+    assert.equal(result.score, 350);
+    assert.ok(result.requests <= 10);
+    assert.ok(result.stats.narrowed > 0);
+});
+
+test('深度模式能跨過單換與雙換均變弱的三件組合，結果可重現', async t => {
+    const result = await landscape(true, true);
+    t.diagnostic(JSON.stringify(result));
+    assert.equal(result.score, 150);
+    assert.ok(result.stats.explored + result.stats.trades <= 72);
+    assert.ok(result.stats.walkSteps >= 3);
+    assert.deepEqual(result, await landscape(true, true));
+});
+
+test('深度搜尋剪枝仍保留互不衝突的三部位換法', async () => {
+    const result = await landscape(true, false);
+    assert.equal(result.score, 350);
+    assert.ok(result.stats.tried >= 10);
+    assert.ok(result.stats.pruned > 0);
+    assert.ok(result.stats.explored + result.stats.trades <= 72);
 });
