@@ -60,10 +60,18 @@
     const shallow = (o) => Object.assign({}, o);
 
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-    // 429（請求太頻繁）時等一下再試，最多等約 1 分鐘
+    // 429（請求太頻繁）時等一下再試，最多等約 1 分鐘。
+    // 連線失敗（瀏覽器的「Failed to fetch」：網路斷線、伺服器暫時沒回應、Worker 出錯沒帶 CORS…）重試 3 次，還是不行才報錯
     async function postJSON(url, body) {
+        let netFail = 0;
         for (let attempt = 0; ; attempt++) {
-            const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            let res;
+            try {
+                res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            } catch (e) {
+                if (++netFail <= 3) { await sleep(2000 * netFail); continue; }
+                throw new Error('無法連線到計算伺服器，請檢查網路後再試（' + (e && e.message || e) + '）');
+            }
             if (res.status === 429 && attempt < 6) { await sleep(10000); continue; }
             const json = await res.json();
             if (!res.ok || json.error) throw new Error(json.error || ('HTTP ' + res.status));
