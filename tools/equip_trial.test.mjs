@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 
 function setup(handler) {
     const ctx = {
-        window: {}, Vue: { component() {} }, console: { warn() {} }, AbortController,
+        window: {}, Vue: { component(name, def) { this.dialog = def; } }, console: { warn() {} }, AbortController,
         GameEquip: { PART_GAME_SLOT: { 5: 6 }, isCostumeItem: () => false, occupySlots: () => null, itemHasGrade: () => false },
         setTimeout(fn, ms) { if (ms < 15000) fn(); }, clearTimeout() {},
         async fetch(url, opts) {
@@ -187,4 +187,43 @@ test('只開放衣服，裝備端點最多接受六組時仍能完成搜尋', as
     assert.equal(out.stopped, false);
     assert.equal(out.results[0].score, 48);
     assert.equal(EquipTrial.busy, false);
+});
+
+test('四個服飾本體與詞條固定，含空本體仍可搜石，單獨鎖洞只保留該石', async () => {
+    const parts = [11, 33, 34, 35];
+    const pool = {
+        cards: {}, items: {}, costume: { 11: [10], 33: [20], 34: [30], 35: [40] },
+        options: { items: { 111: ['test'] }, pools: { test: [[{ id: 'ATK', max: 99 }]] } },
+    };
+    const { app, AutoEquip, ctx, trial } = setup((url, body) => {
+        if (url === '/slot-pool') return { pool };
+        if (url === '/equip-sets') return { sets: [] };
+        return ok(body);
+    });
+    const dialog = ctx.Vue.dialog;
+    const ui = dialog.data();
+    for (const pi of parts) {
+        dialog.methods.toggleItem.call(ui, pi);
+        assert.equal(ui.lockItem[pi], true);
+        app.equipspartlist[pi].gameItem = { id: pi === 34 ? 0 : 100 + pi, refine: 7, slots: [1, 2, 0, 0] };
+    }
+    app.loadGameItemDesc = () => ({});
+    app.buildGameEquipRequest = () => ({ equips: [parts.reduce((n, pi) => n + app.equipspartlist[pi].gameItem.slots[0], 0)] });
+    trial.constructor.prototype.runOne = (c, eq) => ({ aspd: eq, atk: eq });
+    const out = await AutoEquip.search(app, { debug: true, lockItem: { ...ui.lockItem, 0: true }, lockHole: { 33: [true] } });
+    assert.equal(out.results[0].score, 81);
+    for (const { state } of out.debug.all) {
+        for (const pi of parts) {
+            assert.equal(state[pi].id, pi === 34 ? 0 : 100 + pi);
+            assert.equal(state[pi].refine, 7);
+            assert.equal(state[pi].affix, undefined);
+            assert.equal(state[pi].slots[1], 2);
+        }
+        assert.equal(state[33].slots[0], 1);
+    }
+    app.equipspartlist[11].gameItem.id = 999;
+    app.onOption = () => {};
+    AutoEquip.applyState(app, out.results[0].state);
+    assert.equal(app.equipspartlist[11].gameItem.id, 999);
+    assert.deepEqual(parts.map(pi => app.equipspartlist[pi].gameItem.slots[0]), [10, 1, 30, 40]);
 });

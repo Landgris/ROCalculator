@@ -29,6 +29,7 @@
     // 搜尋的部位（equipspartlist index）；石碑、寵物不動
     const SEARCH_PARTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 36, 37, 38, 39, 40, 11, 33, 34, 35];
     const COSTUME_PARTS = [11, 33, 34, 35];
+    const fixedCostumes = () => Object.fromEntries(COSTUME_PARTS.map(pi => [pi, true]));
     const SHADOW_PARTS = [10, 36, 37, 38, 39, 40];
     const KEY_PARTS = [0, 5, 2]; // 至少鎖 1 件：武器、衣服、頭上
     // 精煉：一般 = 設定的最大精煉值（預設 +12）；影子、飾品說明寫「可精煉」的 = 最多 +10；頭中/頭下、其他飾品、服飾不精煉
@@ -99,7 +100,7 @@
      */
     async function search(vm, opt) {
         const o = Object.assign({}, DEFAULTS, opt || {});
-        const lockItem = o.lockItem || {}, lockHole = o.lockHole || {}, lockAffix = o.lockAffix || {};
+        const lockItem = Object.assign({}, o.lockItem, fixedCostumes()), lockHole = o.lockHole || {}, lockAffix = o.lockAffix || {};
         const excluded = new Set((o.exclude || []).map(Number));
         const classid = vm.status.classid;
         const version = vm.gameEquipVersion;
@@ -123,7 +124,7 @@
         // 詞條池（random-options.json）：items 裝備 id → 池名（多個 = 擇一）；pools 池名 → 每一條的候選 {name, id, target, min, max}
         const optPools = (pool.options && pool.options.pools) || {};
         const optItems = (pool.options && pool.options.items) || {};
-        const poolsOf = (id) => (optItems[id] || []).filter(n => optPools[n] && optPools[n].length);
+        const poolsOf = (pi, id) => COSTUME_PARTS.includes(pi) ? [] : (optItems[id] || []).filter(n => optPools[n] && optPools[n].length);
         const baseAffix = {};
         for (const pi of SEARCH_PARTS) baseAffix[pi] = readAffix(vm, pi);
         // 第 k 條詞條鎖住：只有裝備也鎖住時有效（介面規定），保留頁面上原本那一條
@@ -131,9 +132,10 @@
         const optEntry = (o) => ({ id: o.id, targetId: o.target || null, value: o.max }); // 一律取最大值
         const holeLocked = (pi, h) => !!(lockHole[pi] && lockHole[pi][h]);
         // 這個洞在這件裝備上要不要保留原本的東西：
-        //   第 1 洞鎖住 → 不管換成哪件都保留（換裝只找有洞、插得下的）；第 2～4 洞鎖住 → 只有原本那件（介面規定要先鎖裝備）；服飾本體不換，四洞都照鎖
-        const holeFixed = (pi, itemId, h) => (COSTUME_PARTS.includes(pi) && lockItem[pi]) // 服飾整列鎖住 = 不搜附魔石
-            || (holeLocked(pi, h) && (h === 0 || itemId === base[pi].id || COSTUME_PARTS.includes(pi)));
+        // 服飾只搜尋第 1 洞附魔石，本體固定與附魔石鎖定彼此獨立。
+        const holeFixed = (pi, itemId, h) => COSTUME_PARTS.includes(pi)
+            ? h !== 0 || holeLocked(pi, h)
+            : holeLocked(pi, h) && (h === 0 || itemId === base[pi].id);
         // 排除清單裡、又沒鎖住的：裝備換成空、洞清空。搜尋從這個起點開始，結果也不會再出現
         const keptByLock = (s, pi, h) => (h == null ? !!lockItem[pi] : holeFixed(pi, s[pi].id, h));
         const hasExcluded = (s) => SEARCH_PARTS.some(pi => (excluded.has(s[pi].id) && !keptByLock(s, pi) && !COSTUME_PARTS.includes(pi))
@@ -381,7 +383,7 @@
                 topItemScore[pi] = ranked.length ? ranked[0].score : -Infinity;
                 // 有詞條池的裝備預篩時還沒有詞條，分數偏低；每個部位額外保留前 2 件有詞條池的
                 const top = ranked.slice(0, o.topItems);
-                for (const x of ranked.filter(x => poolsOf(x.state[pi].id).length).slice(0, 2)) if (!top.includes(x)) top.push(x);
+                for (const x of ranked.filter(x => poolsOf(pi, x.state[pi].id).length).slice(0, 2)) if (!top.includes(x)) top.push(x);
                 for (const x of fullStageExtras(ranked, top, 2, baseScore.fs)) top.push(x); // 全段增傷多的另外保留 2 件
                 // 有條件時：名單可能被「只加 FLEE/HP 的裝備」佔滿，另外保留傷害最高的 2 件
                 if (mins.length) for (const x of ranked.filter(x => !top.includes(x)).sort((a, b) => b.value - a.value).slice(0, 2)) top.push(x);
@@ -409,7 +411,8 @@
             }
             const hostState = {}; // kind → 這種洞空著的狀態（比對「插了等於沒插」用）
             for (const [kind, hst] of Object.entries(hosts)) {
-                const host = withPart(start, hst.pi, Object.assign(cloneItem(hst.g), { slots: [0, 0, 0, 0] }));
+                const host = COSTUME_PARTS.includes(hst.pi) ? withHole(start, hst.pi, 0, 0)
+                    : withPart(start, hst.pi, Object.assign(cloneItem(hst.g), { slots: [0, 0, 0, 0] }));
                 hostState[kind] = host;
                 for (const id of hst.ids) slotJobs.push([kind, withHole(host, hst.pi, hst.h, id), id]);
             }
@@ -447,7 +450,7 @@
                 const done = new Set();
                 for (const pi of SEARCH_PARTS) {
                     for (const g of [start[pi], ...(topItems[pi] || [])]) {
-                        for (const pn of poolsOf(g.id)) {
+                        for (const pn of poolsOf(pi, g.id)) {
                             if (done.has(pi + '|' + pn)) continue;
                             done.add(pi + '|' + pn);
                             optPools[pn].forEach((line, L) => {
@@ -477,7 +480,7 @@
             // 依詞條池補詞條：每一條取預篩第一名；有多個池時選各條第一名分數加總最高的（或指定 forcePool）。
             // 沒有詞條池：原本那件維持頁面上的詞條，換成別件就清空
             const fillAffix = (pi, g, forcePool) => {
-                const pools = poolsOf(g.id);
+                const pools = poolsOf(pi, g.id);
                 if (!pools.length) return g;
                 const pick = forcePool || pools.slice().sort((a, b) => {
                     const sc = (pn) => optPools[pn].reduce((t, line, L) => t + (topAffScore['aff:' + pn + ':' + L] || 0), 0);
@@ -612,7 +615,7 @@
                             for (const id of topSlot[opt2.kind] || []) if (id !== s[pi].slots[h]) { next.push(withHole(s, pi, h, id)); origin.push([ni, pi]); }
                         }
                         // 換詞條：同一個池換某一條；或換成另一個池（各條用預篩第一名）
-                        const pools = poolsOf(s[pi].id);
+                        const pools = poolsOf(pi, s[pi].id);
                         if (pools.length) {
                             const cur = s[pi].affixPool && pools.includes(s[pi].affixPool) ? s[pi].affixPool : null;
                             for (const pn of pools) {
@@ -768,6 +771,16 @@
         for (const pi of SEARCH_PARTS) {
             const g = state[pi];
             if (!g || !vm.equipspartlist[pi]) continue;
+            if (COSTUME_PARTS.includes(pi)) {
+                const part = vm.equipspartlist[pi];
+                const current = part.gameItem || emptyItem();
+                if ((current.slots || [])[0] !== g.slots[0]) {
+                    const slots = (current.slots || [0, 0, 0, 0]).slice();
+                    slots[0] = g.slots[0];
+                    part.gameItem = Object.assign({}, current, { slots });
+                }
+                continue;
+            }
             vm.equipspartlist[pi].gameItem = itemOnly(g);
             if (Array.isArray(g.affix)) writeAffix(vm, pi, g.affix);
         }
@@ -779,7 +792,7 @@
     Vue.component('auto-equip-dialog', {
         props: { visible: Boolean, app: { type: Object, required: true } },
         data: () => ({
-            target: 'damage', deep: false, lockItem: {}, lockHole: {}, lockAffix: {}, exclude: [], running: false, stopFlag: false,
+            target: 'damage', deep: false, lockItem: fixedCostumes(), lockHole: {}, lockAffix: {}, exclude: [], running: false, stopFlag: false,
             showCount: 10, maxRefine: 12, // 顯示組數；換上的裝備精煉值（影子、可精煉飾品最多 +10）
             exVisible: false, exQuery: '', // 排除清單視窗
             setVisible: false, // 目標設定視窗（目標、深度搜尋、條件）
@@ -827,6 +840,7 @@
             name(id) { return id ? this.app.gameItemName(id) : this.t('ui.autoequip.empty', '空'); },
             isLockedHole(pi, h) { return !!(this.lockHole[pi] && this.lockHole[pi][h]); },
             toggleItem(pi) {
+                if (COSTUME_PARTS.includes(pi)) return;
                 const on = !this.lockItem[pi];
                 this.$set(this.lockItem, pi, on);
                 // 裝備解鎖 → 第 2～4 洞、詞條的鎖一起解開（換了裝備，那些洞、詞條池不一定一樣）
@@ -835,7 +849,7 @@
             },
             isLockedAffix(pi, k) { return !!(this.lockAffix[pi] && this.lockAffix[pi][k]); },
             toggleAffix(pi, k) {
-                if (!this.lockItem[pi]) return;
+                if (COSTUME_PARTS.includes(pi) || !this.lockItem[pi]) return;
                 const a = (this.lockAffix[pi] || [false, false, false, false, false]).slice();
                 a[k] = !a[k];
                 this.$set(this.lockAffix, pi, a);
@@ -850,12 +864,12 @@
                 return a.formatEffectLabelForEffect({ EffectType: et, targetId: e.targetId || null }) + ' ' + (def.opersymbol || '').replace('\\', '') + v + (def.suffixsymbol || '').replace('\\', '');
             },
             itemLockTitle(p) {
-                if (p.costume) return this.t('ui.autoequip.lockcostume', '服飾本體不會換；鎖住 = 這個部位不搜附魔石');
+                if (p.costume) return this.t('ui.autoequip.fixedcostume', '服飾本體與詞條固定，附魔石可在第 1 洞單獨鎖定');
                 if (!p.item.id) return this.t('ui.autoequip.lockempty', '鎖住空的 = 這個部位保持空的，不搜裝備');
                 return this.t('ui.autoequip.lockitem', '鎖住這件裝備不替換');
             },
-            // 第 2～4 洞要先鎖裝備才能鎖；服飾本體不換，四洞都能鎖
-            holeLockable(p, h) { return h === 0 || p.costume || !!this.lockItem[p.pi]; },
+            // 第 2～4 洞要先鎖裝備才能鎖；服飾只有第 1 洞附魔石可調整
+            holeLockable(p, h) { return h === 0 || (!p.costume && !!this.lockItem[p.pi]); },
             holeLockTitle(p, h) {
                 if (!this.holeLockable(p, h)) return this.t('ui.autoequip.lockholeneeditem', '要先鎖住裝備，才能鎖第 2～4 洞');
                 if (h === 0 && !p.costume && !this.lockItem[p.pi]) return this.t('ui.autoequip.lockhole1', '鎖住第 1 洞：換裝備時只找有洞、插得下這張卡的裝備，卡片保留');
@@ -870,6 +884,7 @@
             hasContent(p) { return !!(p.item.id || p.item.slots.some(Boolean) || (p.affix && p.affix.length)); },
             // 清空頁面上這個部位：裝備＋4 個洞＋詞條欄（之後要保持空的就再鎖住）
             clearPart(p) {
+                if (p.costume) return;
                 const a = this.app;
                 a.equipspartlist[p.pi].gameItem = emptyItem();
                 writeAffix(a, p.pi, []);
@@ -1026,12 +1041,12 @@
         <tbody>
           <tr v-for="p in parts" :key="p.pi">
             <td class="ae-part">{{ p.label }}
-              <i v-if="hasContent(p)" class="el-icon-delete ae-clear" @click="!running && clearPart(p)"
+              <i v-if="!p.costume && hasContent(p)" class="el-icon-delete ae-clear" @click="!running && clearPart(p)"
                 :title="t('ui.autoequip.clearpart', '清空這個部位（裝備、洞、詞條），可按上一步復原')"></i></td>
             <td>
               <span class="ae-lock" :class="{ on: lockItem[p.pi] }">
-                <i class="ae-lockbtn" :class="[lockItem[p.pi] ? 'el-icon-lock' : 'el-icon-unlock', { key: [0,5,2].includes(p.pi) }]"
-                  @click="!running && toggleItem(p.pi)" :title="itemLockTitle(p)"></i>
+                <i class="ae-lockbtn" :class="[lockItem[p.pi] ? 'el-icon-lock' : 'el-icon-unlock', { key: [0,5,2].includes(p.pi), disabled: p.costume }]"
+                  @click="!running && !p.costume && toggleItem(p.pi)" :title="itemLockTitle(p)"></i>
                 <span class="ae-name" :class="{ 'ae-struck': isExcluded(p.item.id), link: p.item.id }" @click="showDesc(p.item.id, $event)"
                   :title="p.item.id ? t('ui.autoequip.showdesc', '查看道具說明') : ''">{{ name(p.item.id) }}</span><template v-if="p.item.id && p.item.refine"> +{{ p.item.refine }}</template>
               </span>
@@ -1039,13 +1054,13 @@
                 :title="t('ui.autoequip.exclude', '排除：搜尋時不考慮這個道具')"></i>
             </td>
             <td v-for="h in 4" :key="h">
-              <span class="ae-lock ae-hole" :class="{ on: isLockedHole(p.pi, h-1) }">
-                <i class="ae-lockbtn" :class="[isLockedHole(p.pi, h-1) ? 'el-icon-lock' : 'el-icon-unlock', { disabled: !holeLockable(p, h-1) }]"
+              <span v-if="!p.costume || h === 1 || p.item.slots[h-1]" class="ae-lock ae-hole" :class="{ on: isLockedHole(p.pi, h-1) }">
+                <i v-if="!p.costume || h === 1" class="ae-lockbtn" :class="[isLockedHole(p.pi, h-1) ? 'el-icon-lock' : 'el-icon-unlock', { disabled: !holeLockable(p, h-1) }]"
                   @click="!running && holeLockable(p, h-1) && toggleHole(p.pi, h-1)" :title="holeLockTitle(p, h-1)"></i>
                 <span class="ae-name" :class="{ 'ae-struck': isExcluded(p.item.slots[h-1]), link: p.item.slots[h-1] }" @click="showDesc(p.item.slots[h-1], $event)"
                   :title="p.item.slots[h-1] ? t('ui.autoequip.showdesc', '查看道具說明') : ''">{{ p.item.slots[h-1] ? name(p.item.slots[h-1]) : '' }}</span>
               </span>
-              <i v-if="p.item.slots[h-1] && !isExcluded(p.item.slots[h-1])" class="el-icon-remove-outline ae-ex" @click="!running && addExclude(p.item.slots[h-1])"
+              <i v-if="(!p.costume || h === 1) && p.item.slots[h-1] && !isExcluded(p.item.slots[h-1])" class="el-icon-remove-outline ae-ex" @click="!running && addExclude(p.item.slots[h-1])"
                 :title="t('ui.autoequip.exclude', '排除：搜尋時不考慮這個道具')"></i>
             </td>
             <td v-for="k in 5" :key="'a' + k" class="ae-affcol">
