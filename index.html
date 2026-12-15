@@ -14521,16 +14521,18 @@
                         this.addSupportEffectDetail('Matk', null, Number(this.GetSupportSkill('PR_IMPOSITIO').lv) * 5, this.getSkillName('PR_IMPOSITIO'));
                     }
                     // 神聖殿堂
-                    if (this.IsSupportActive('HP_BASILICA')){
+                    // 每級：聖屬性魔法 +3%、對暗/不死屬性物理 +5%（RO / Zero 相同）
+                    if (this.IsSupportActive('HP_BASILICA') && Number(this.GetSupportSkill('HP_BASILICA').lv) > 0){
+                        const _basLv = Number(this.GetSupportSkill('HP_BASILICA').lv);
                         if (this.skilloption.AttackElementalIdx == 6) {
-                            this.attritube['ElementalMagicPercent'] += 15;
+                            this.attritube['ElementalMagicPercent'] += _basLv * 3;
                         }
-                        this.addSupportEffectDetail('ElementalMagicPercent', this.makeElementTargetId(6), 15, this.getSkillName('HP_BASILICA'));
+                        this.addSupportEffectDetail('ElementalMagicPercent', this.makeElementTargetId(6), _basLv * 3, this.getSkillName('HP_BASILICA'));
                         if (this.enemyattribute.elemental == 7 || this.enemyattribute.elemental == 9) {
-                            this.attritube['ElementalAtkPercent'] += 25;
+                            this.attritube['ElementalAtkPercent'] += _basLv * 5;
                         }
-                        this.addSupportEffectDetail('ElementalAtkPercent', this.makeElementTargetId(7), 25, this.getSkillName('HP_BASILICA'));
-                        this.addSupportEffectDetail('ElementalAtkPercent', this.makeElementTargetId(9), 25, this.getSkillName('HP_BASILICA'));
+                        this.addSupportEffectDetail('ElementalAtkPercent', this.makeElementTargetId(7), _basLv * 5, this.getSkillName('HP_BASILICA'));
+                        this.addSupportEffectDetail('ElementalAtkPercent', this.makeElementTargetId(9), _basLv * 5, this.getSkillName('HP_BASILICA'));
                     }
                     //聖典
                     if (this.IsSupportActive('AB_SECRAMENT')){
