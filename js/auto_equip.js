@@ -76,7 +76,7 @@
 
     // 預篩保留數：分數前幾名 + 全段增傷多的另外 2 個。實測（RK 重擊／WL 火箭術 DPS／RA 狙擊）6/4/6 與 4/3/5 最佳結果相同、後者快約 25%；
     // 3/2/4 狙擊會掉、也沒有比較快
-    const DEFAULTS = { topItems: 4, topSlots: 3, beam: 5, rounds: 6, polish: 10, results: 20, minorDiff: 2 }; // 結果一律留 20 組，介面切換顯示 10／20
+    const DEFAULTS = { topItems: 4, topSlots: 3, beam: 5, rounds: 6, polish: 10, refine: 5, results: 20, minorDiff: 2 }; // 結果一律留 20 組，介面切換顯示 10／20
 
     /*
      * opt: { target: 'damage'|'dps', deep: bool（深度搜尋：多試 3 件組合）, lockItem: {pi: bool}, lockHole: {pi: [bool×4]},
@@ -226,6 +226,10 @@
         // 從排好的清單 ranked（[{fs, ...}]）裡，挑出全段增傷比基準高、而且不在 picked 裡的前 n 個
         const fullStageExtras = (ranked, picked, n, baseFs) => ranked.filter(x => x && x.fs > baseFs && !picked.includes(x))
             .sort((a, b) => b.fs - a.fs).slice(0, n);
+        // 同理，挑單下傷害（primary.avg）比基準高、不在 picked 裡的前 n 個（base 為 null = 不比基準）
+        const avgOf = (x) => (x && x.metrics ? Number(x.metrics.primary.avg) || 0 : -Infinity);
+        const avgExtras = (ranked, picked, n, base) => ranked.filter(x => x && x.metrics && !picked.includes(x) && (!base || avgOf(x) > avgOf(base)))
+            .sort((a, b) => avgOf(b) - avgOf(a)).slice(0, n);
         // 主手雙手武器 → 副手清空（畫面也不會計算被佔用的副手）
         // 多部位頭飾（頭中下、頭上中下…）→ 被佔的其他頭飾部位清空（畫面上變灰、不計算）
         const twoHandFix = (s) => (s[0].id && isTwoHandRow(rowOf.get(s[0].id) || [0, '', []]) && (s[1].id || s[1].slots.some(Boolean)))
@@ -329,6 +333,9 @@
                 for (const x of fullStageExtras(ranked, top, 2, baseScore.fs)) top.push(x); // 全段增傷多的另外保留 2 件
                 // 有條件時：名單可能被「只加 FLEE/HP 的裝備」佔滿，另外保留傷害最高的 2 件
                 if (mins.length) for (const x of ranked.filter(x => !top.includes(x)).sort((a, b) => b.value - a.value).slice(0, 2)) top.push(x);
+                // DPS：單下傷害最高的另外保留 2 件。攻速剛好卡在門檻時，增傷但掉攻速的裝備（例：敏捷戰靴→智慧戰靴）
+                // 單換 DPS 會變差，要配上補攻速的換法才會贏，預篩不能先把它刷掉
+                if (o.target === 'dps') for (const x of avgExtras(ranked, top, 2, null)) top.push(x); // 預篩時洞是空的，不跟基準比
                 topItems[pi] = top.map(x => x.state[pi]);
             }
             if (stop()) return finish();
@@ -348,18 +355,35 @@
                     }
                 }
             }
+            const hostState = {}; // kind → 這種洞空著的狀態（比對「插了等於沒插」用）
             for (const [kind, hst] of Object.entries(hosts)) {
                 const host = withPart(start, hst.pi, Object.assign(cloneItem(hst.g), { slots: [0, 0, 0, 0] }));
+                hostState[kind] = host;
                 for (const id of hst.ids) slotJobs.push([kind, withHole(host, hst.pi, hst.h, id), id]);
             }
+            const hostKinds = Object.keys(hostState);
             const slotRes = await evalStates(slotJobs.map(x => x[1]), '卡片／附魔預篩');
-            slotJobs.forEach(([kind, , id], i) => { (topSlot[kind] = topSlot[kind] || []).push([id, slotRes[i] ? slotRes[i].score : -Infinity, slotRes[i] ? slotRes[i].fs : 0, slotRes[i]]); });
+            const hostRes = await evalStates(hostKinds.map(k => hostState[k]), '卡片／附魔預篩');
+            // 效果指紋：分數、單下傷害、攻速、詠唱、延遲（有條件時再加條件數值）。跟空洞一樣 = 這個卡/附魔對目前配裝沒有作用
+            // （例：已有二刀連擊石 Lv3 時，黑蛇卡的二刀連擊 Lv1 不會生效），不列入候選，免得結果出現沒意義的換卡
+            const effSig = (r) => (r && r.metrics ? [r.score, r.metrics.primary.avg, r.metrics.aspd, r.metrics.castTime, r.metrics.delayTime, ...mins.map(([k]) => r.metrics[k])].join('|') : '');
+            const hostSig = {};
+            hostKinds.forEach((k, i) => { hostSig[k] = effSig(hostRes[i]); });
+            slotJobs.forEach(([kind, , id], i) => {
+                const r = slotRes[i];
+                if (r && hostSig[kind] && effSig(r) === hostSig[kind]) return; // 插了等於沒插
+                (topSlot[kind] = topSlot[kind] || []).push([id, r ? r.score : -Infinity, r ? r.fs : 0, r]);
+            });
             for (const k of Object.keys(topSlot)) {
                 const list = topSlot[k].sort((a, b) => b[1] - a[1]);
                 const top = list.slice(0, o.topSlots);
                 // 全段增傷多的另外保留 2 個（以這種洞的空洞狀態為基準）
                 const baseFs = Math.min(...list.map(x => x[2]));
                 for (const x of list.filter(x => x[2] > baseFs && !top.includes(x)).sort((a, b) => b[2] - a[2]).slice(0, 2)) top.push(x);
+                if (o.target === 'dps') { // 同上：單下傷害最高的另外保留 2 個
+                    const ex = avgExtras(list.map(x => x[3]).filter(Boolean), top.map(x => x[3]), 2, null);
+                    for (const r of ex) top.push(list.find(x => x[3] === r));
+                }
                 topSlot[k] = top.map(x => x[0]);
             }
             if (stop()) return finish();
@@ -510,12 +534,24 @@
                     const s = node.state;
                     for (const pi of SEARCH_PARTS) {
                         if (pi === 1 && s[0].id && isTwoHandRow(rowOf.get(s[0].id) || [0, '', []])) continue;
-                        // 換裝備（洞用預篩第一名補滿）
+                        // 換裝備（洞用預篩第一名補滿）；另外試「原本洞裡的卡片／附魔插得下就沿用」的版本
+                        // （預篩第一名常是攻速卡，換成增傷裝備時沿用原本的增傷卡才看得出增傷，例：敏捷戰靴→智慧戰靴）
                         for (const g of topItems[pi] || []) {
                             if (g.id === s[pi].id) continue;
-                            let n = withPart(s, pi, fillHoles(pi, g));
-                            if (pi === 0 && isTwoHandRow(rowOf.get(g.id))) n = withPart(n, 1, emptyItem());
-                            next.push(n); origin.push([ni, pi]);
+                            const filled = fillHoles(pi, g);
+                            const kept = cloneItem(filled);
+                            for (let h = 0; h < 4; h++) {
+                                const cur = s[pi].slots[h];
+                                if (!cur || holeFixed(pi, g.id, h)) continue;
+                                const opt2 = holeOptions(pi, g.id, h);
+                                if (opt2 && opt2.ids.includes(cur)) kept.slots[h] = cur;
+                            }
+                            const variants = ni >= 2 || kept.slots.join(',') === filled.slots.join(',') ? [filled] : [filled, kept]; // 只從前 2 組出發（跟整套替換一樣，省時間）
+                            for (const v of variants) {
+                                let n = withPart(s, pi, v);
+                                if (pi === 0 && isTwoHandRow(rowOf.get(g.id))) n = withPart(n, 1, emptyItem());
+                                next.push(n); origin.push([ni, pi]);
+                            }
                         }
                         // 換洞
                         for (let h = 0; h < 4; h++) {
@@ -551,32 +587,28 @@
                 // 從前 4 組出發，取單換後「單下傷害提高最多」與「攻速、詠唱、延遲改善最多」的換法各 8 個：
                 //   DPS：兩邊不同部位兩兩組合；深度搜尋另外從這些換法任選 3 個不同部位組合（兩種目標都會做）
                 const pairs = [];
+                const partSig = (g) => (g ? g.id + ':' + g.refine + ':' + g.slots.join(',') + ':' + affixSig(g.affix) : '');
                 const combine = (node, ks) => {
                     let st = Object.assign({}, node.state);
-                    for (const k of ks) st[k.pi] = k.r.state[k.pi]; // 主手換雙手武器時，副手由 normalize 清空
+                    for (const k of ks) for (const pi of k.parts) st[pi] = k.r.state[pi]; // 主手換雙手武器時，副手由 normalize 清空
                     return st;
                 };
+                const disjoint = (ks) => { const seen = new Set(); for (const k of ks) for (const pi of k.parts) { if (seen.has(pi)) return false; seen.add(pi); } return true; };
                 for (let ni = 0; ni < Math.min(4, beam.length); ni++) {
                     const node = beam[ni], nm = node.metrics;
                     if (!nm) continue;
-                    const kids = evald.map((r, i) => ({ r, pi: origin[i][1], from: origin[i][0] })).filter(k => k.r && k.from === ni && k.pi >= 0 && k.r.metrics);
+                    // 換法 = 改了哪些部位（單換 1 個；整套替換可能好幾個，例：廢柴與沙漠之都卡片＋廢柴魔物蛋）
+                    const kids = evald.map((r, i) => ({ r, from: origin[i][0] })).filter(k => k.r && k.from === ni && k.r.metrics)
+                        .map(k => Object.assign(k, { parts: SEARCH_PARTS.filter(pi => partSig(k.r.state[pi]) !== partSig(node.state[pi])) }))
+                        .filter(k => k.parts.length);
                     const dmg = kids.filter(k => k.r.metrics.primary.avg > nm.primary.avg)
                         .sort((a, b) => b.r.metrics.primary.avg - a.r.metrics.primary.avg).slice(0, 8);
-                    // 速度改善（秒）：一下的循環 = max(詠唱+延遲, 攻速間隔)，只算「目前卡住循環的那一邊」縮短多少。
-                    // 攻速已經比詠唱+延遲快時，再加攻速不算改善（反之亦然）；兩邊差不多時兩邊都算，
-                    // 這時要一起換才有用（例：延遲 0.5→0.3 加 ASPD 175→185），正是成對替換要找的
-                    const cycleOf = (m) => {
-                        const a = Math.min(Number(m.aspd) || 0, aspdCap);
-                        return { s: (m.castTime || 0) + (m.delayTime || 0), a: Math.max(0.14, Math.floor((200 - a) / 50 * 100) / 100) };
-                    };
+                    // 速度改善（秒）：攻速間隔（ASPD 用封頂值）＋詠唱＋延遲各自縮短多少的加總。
+                    // 不去猜「哪一邊卡住循環」：每個技能的 DPS 算法不同（例：魔力拳跟著普攻走，延遲 0.3 秒時 ASPD 還是有影響），
+                    // 猜錯會整個漏掉。攻速已經到頂時多出來的 ASPD 是「餘裕」：配一件掉攻速但增傷的才看得出來，正是多件組合要找的
+                    const cycleOf = (m) => ({ a: (200 - Math.min(Number(m.aspd) || 0, aspdCap)) / 50, s: (m.castTime || 0) + (m.delayTime || 0) });
                     const nc = cycleOf(nm);
-                    const speedGain = (m) => {
-                        const c = cycleOf(m);
-                        let g = 0;
-                        if (nc.a >= nc.s - 0.01) g += nc.a - c.a;
-                        if (nc.s >= nc.a - 0.01) g += nc.s - c.s;
-                        return g;
-                    };
+                    const speedGain = (m) => { const c = cycleOf(m); return (nc.a - c.a) + (nc.s - c.s); };
                     // 速度候選兩種各取 5（去重）：縮短最多的，和換上後 DPS 最高（掉傷害最少）的。
                     // 只取縮短最多的會被「詠唱縮很多但傷害掉更多」的裝備佔滿，漏掉小幅提速的
                     // （例：WL 換無名將軍戰盔丟掉變詠 -10%，要配變詠石(頭中) -3% 一起換）
@@ -587,13 +619,12 @@
                         const byDps = fast.slice().sort((a, b) => (b.r.metrics.dps || 0) - (a.r.metrics.dps || 0)).slice(0, 5);
                         spd = [...new Set([...byGain, ...byDps])];
                     }
-                    if (o.target === 'dps') for (const d of dmg) for (const sp of spd) if (d.pi !== sp.pi) pairs.push(combine(node, [d, sp]));
+                    if (o.target === 'dps') for (const d of dmg) for (const sp of spd) if (disjoint([d, sp])) pairs.push(combine(node, [d, sp]));
                     if (o.deep) {
                         const L = [...new Set([...dmg, ...spd])];
-                        if (o.target !== 'dps') for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) if (L[a].pi !== L[b].pi) pairs.push(combine(node, [L[a], L[b]]));
+                        if (o.target !== 'dps') for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) if (disjoint([L[a], L[b]])) pairs.push(combine(node, [L[a], L[b]]));
                         for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) for (let c = b + 1; c < L.length; c++) {
-                            const ps = new Set([L[a].pi, L[b].pi, L[c].pi]);
-                            if (ps.size === 3) pairs.push(combine(node, [L[a], L[b], L[c]]));
+                            if (disjoint([L[a], L[b], L[c]])) pairs.push(combine(node, [L[a], L[b], L[c]]));
                         }
                     }
                 }
@@ -626,6 +657,47 @@
                     beam = r.beam;
                     if (!r.improved) break;
                 }
+            }
+            // 精修：預篩是在「開始時的配裝」下排名的，但很多東西的價值要看最後的配裝（攻速剛好卡門檻、
+            // 二刀連擊已經有更高等級、暴擊堆上去後暴傷才有用…）。對目前第一名，每個部位的全部候選裝備、
+            // 每個洞的全部卡片／附魔各單換一次；有進步就換上、再做一次多件組合，直到沒有進步
+            for (let k = 0; k < o.refine && !stop() && beam[0]; k++) {
+                const s = beam[0].state;
+                const next = [];
+                for (const pi of SEARCH_PARTS) {
+                    const twoHandOff = pi === 1 && s[0].id && isTwoHandRow(rowOf.get(s[0].id) || [0, '', []]);
+                    if (twoHandOff) continue;
+                    for (const id of partCands[pi] || []) {
+                        if (id === s[pi].id) continue;
+                        const filled = fillHoles(pi, mkItem(pi, id));
+                        const kept = cloneItem(filled);
+                        for (let h = 0; h < 4; h++) {
+                            const cur = s[pi].slots[h];
+                            if (!cur || holeFixed(pi, id, h)) continue;
+                            const opt2 = holeOptions(pi, id, h);
+                            if (opt2 && opt2.ids.includes(cur)) kept.slots[h] = cur;
+                        }
+                        for (const v of (kept.slots.join(',') === filled.slots.join(',') ? [filled] : [filled, kept])) {
+                            let n = withPart(s, pi, v);
+                            if (pi === 0 && isTwoHandRow(rowOf.get(id))) n = withPart(n, 1, emptyItem());
+                            next.push(n);
+                        }
+                    }
+                    for (let h = 0; h < 4; h++) {
+                        if (holeFixed(pi, s[pi].id, h)) continue;
+                        const opt2 = holeOptions(pi, s[pi].id, h);
+                        if (!opt2) continue;
+                        for (const id of opt2.ids) if (id !== s[pi].slots[h]) next.push(withHole(s, pi, h, id));
+                    }
+                }
+                const res = (await evalStates(next, `精修（第 ${k + 1} 次）`)).filter(Boolean);
+                const best = res.sort(better)[0];
+                pairStats.refine = k + 1;
+                if (!best || !(best.score > beam[0].score) || sameScore(best.score, beam[0].score)) break;
+                pairStats.refineWins = (pairStats.refineWins || 0) + 1;
+                // 換上後再從新的第一名做一次多件組合／整套替換（單換到頂後，常常還差一組成對替換）
+                const r = await step([best, ...beam.filter(x => x !== best)].slice(0, 2), `精修（第 ${k + 1} 次）－組合`, 2);
+                beam = r.beam;
             }
             return finish();
 
