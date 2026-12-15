@@ -31,15 +31,16 @@
     const COSTUME_PARTS = [11, 33, 34, 35];
     const SHADOW_PARTS = [10, 36, 37, 38, 39, 40];
     const KEY_PARTS = [0, 5, 2]; // 至少鎖 1 件：武器、衣服、頭上
-    // 精煉：一般 +12（使用者指定）；影子 +10；飾品說明寫「可精煉」的 +10；頭中/頭下、其他飾品、服飾不精煉
+    // 精煉：一般 = 設定的最大精煉值（預設 +12）；影子、飾品說明寫「可精煉」的 = 最多 +10；頭中/頭下、其他飾品、服飾不精煉
     const ACC_REFINABLE = /(^|[^不])可精煉|can be refined|\brefinable/i;
     const ACC_NOT_REFINABLE = /cannot be refined|not refinable|nor refinable|non-refinable|unrefinable/i;
-    function refineFor(pi, lines) {
-        if (SHADOW_PARTS.includes(pi)) return 10;
-        if ([0, 1, 2, 5, 6, 7].includes(pi)) return 12;
+    function refineFor(pi, lines, max) {
+        max = Number.isFinite(max) ? max : 12;
+        if (SHADOW_PARTS.includes(pi)) return Math.min(max, 10);
+        if ([0, 1, 2, 5, 6, 7].includes(pi)) return max;
         if (pi === 8 || pi === 9) {
             const t = (lines || []).join(' ').replace(/\^[0-9a-fA-F]{6}/g, '');
-            return ACC_REFINABLE.test(t) && !ACC_NOT_REFINABLE.test(t) ? 10 : 0;
+            return ACC_REFINABLE.test(t) && !ACC_NOT_REFINABLE.test(t) ? Math.min(max, 10) : 0;
         }
         return 0;
     }
@@ -76,7 +77,7 @@
 
     // 預篩保留數：分數前幾名 + 全段增傷多的另外 2 個。實測（RK 重擊／WL 火箭術 DPS／RA 狙擊）6/4/6 與 4/3/5 最佳結果相同、後者快約 25%；
     // 3/2/4 狙擊會掉、也沒有比較快
-    const DEFAULTS = { topItems: 4, topSlots: 3, beam: 5, rounds: 6, polish: 10, refine: 5, results: 20, minorDiff: 2 }; // 結果一律留 20 組，介面切換顯示 10／20
+    const DEFAULTS = { topItems: 4, topSlots: 3, beam: 5, rounds: 6, polish: 10, refine: 5, results: 100, minorDiff: 2, maxRefine: 12 }; // 結果一律留 100 組，介面切換顯示 10／20／50／100
 
     /*
      * opt: { target: 'damage'|'dps', deep: bool（深度搜尋：多試 3 件組合）, lockItem: {pi: bool}, lockHole: {pi: [bool×4]},
@@ -265,7 +266,7 @@
         }
         const withPart = (s, pi, g) => Object.assign({}, s, { [pi]: g });
         const mkItem = (pi, id) => {
-            const g = { id, refine: refineFor(pi, desc[id]), grade: GameEquip.itemHasGrade(vm.gameItemNames, id) ? 4 : 0,
+            const g = { id, refine: refineFor(pi, desc[id], Number(o.maxRefine)), grade: GameEquip.itemHasGrade(vm.gameItemNames, id) ? 4 : 0,
                 slots: [holeFixed(pi, id, 0) ? base[pi].slots[0] : 0, 0, 0, 0], runeOpen: 0 }; // 第 1 洞鎖住的卡跟著換上的裝備
             if (id !== base[pi].id) g.affix = []; // 換成別件：原本的詞條是舊裝備的，先清空（之後依詞條池補）
             return g;
@@ -756,8 +757,9 @@
         props: { visible: Boolean, app: { type: Object, required: true } },
         data: () => ({
             target: 'damage', deep: false, lockItem: {}, lockHole: {}, lockAffix: {}, exclude: [], running: false, stopFlag: false,
-            showCount: 10,
+            showCount: 10, maxRefine: 12, // 顯示組數；換上的裝備精煉值（影子、可精煉飾品最多 +10）
             exVisible: false, exQuery: '', // 排除清單視窗
+            setVisible: false, // 目標設定視窗（目標、深度搜尋、條件）
             // 條件（最低值）：on 開關 + 數值
             cond: { hp: { on: false, v: null }, flee: { on: false, v: null }, aspd: { on: false, v: null }, hit: { on: false, v: null }, cri: { on: false, v: null } },
             COND_KEYS: [['hp', 'HP'], ['flee', 'FLEE'], ['aspd', 'ASPD'], ['hit', 'HIT'], ['cri', 'CRI']],
@@ -931,7 +933,7 @@
                 try {
                     const target = this.target;
                     this.out = await search(this.app, {
-                        target: this.target, deep: this.deep, lockItem: this.lockItem, lockHole: this.lockHole, lockAffix: this.lockAffix, exclude: this.exclude,
+                        target: this.target, deep: this.deep, maxRefine: this.maxRefine, lockItem: this.lockItem, lockHole: this.lockHole, lockAffix: this.lockAffix, exclude: this.exclude,
                         minStats: this.minStats(),
                         onProgress: (phase, done, total) => { this.phase = phase; this.done = done; this.total = total; },
                         shouldStop: () => this.stopFlag,
@@ -966,36 +968,24 @@
         {{ stopFlag ? t('ui.autoequip.stopping', '停止中…') : t('ui.autoequip.stop', '停止') }}</el-button>
     </div>
   </div>
-  <div class="ae-layout">
-    <div class="ae-side">
-      <div class="ae-side-title">{{ t('ui.autoequip.target', '目標') }}</div>
-      <el-radio-group v-model="target" size="small" :disabled="running">
-        <el-radio-button label="damage">{{ t('ui.autoequip.damage', '單下最大傷害') }}</el-radio-button>
-        <el-radio-button label="dps">DPS</el-radio-button>
-      </el-radio-group>
-      <el-checkbox v-model="deep" :disabled="running" size="mini" :title="t('ui.autoequip.deeptip', '多試三件一起換的組合，找得比較完整，但會比較慢')">{{ t('ui.autoequip.deep', '深度搜尋（較慢）') }}</el-checkbox>
-      <div class="ae-note">{{ t('ui.autoequip.note', '素質、技能、Buff、敵人都用目前設定；換上的裝備精煉 +12（影子、可精煉的飾品 +10）') }}</div>
-
-      <div class="ae-side-title">{{ t('ui.autoequip.conditions', '條件（最低值）') }}</div>
-      <div class="ae-conds">
-        <div v-for="ck in COND_KEYS" :key="ck[0]" class="ae-cond" :class="{ on: cond[ck[0]].on }">
-          <el-checkbox :value="cond[ck[0]].on" @change="toggleCond(ck[0])" :disabled="running">{{ ck[1] }} ≥</el-checkbox>
-          <el-input-number v-model="cond[ck[0]].v" size="mini" :controls="false" :min="0" :disabled="running || !cond[ck[0]].on"
-            :placeholder="statText(ck[0], pageStats()[ck[0]])"></el-input-number>
-        </div>
-        <div class="ae-sub">{{ t('ui.autoequip.condnote', '沒達到的組合會排在後面；結果裡紅字表示沒達到') }}</div>
-      </div>
-      <div v-if="!supported" class="ae-warn">{{ t('ui.autoequip.unsupported', '目前的技能傷害類型還不支援自動配裝（目前支援物理、魔法）') }}</div>
-
-      <el-button size="small" :disabled="running" @click="exVisible = true" class="ae-exbtn" icon="el-icon-remove-outline">
-        {{ t('ui.autoequip.excludelist', '排除清單') }}（{{ exclude.length }}）</el-button>
-
-      <div class="ae-side-actions">
-        <div v-if="keyLocked < 1" class="ae-warn">{{ t('ui.autoequip.needlock', '請至少鎖定武器、衣服、頭上其中 1 件') }}</div>
-        <el-button v-if="!running" type="primary" :disabled="!canStart" @click="start" style="width:100%">{{ t('ui.autoequip.start', '開始計算') }}</el-button>
-      </div>
+  <div class="ae-intro"><i class="el-icon-info"></i>
+    {{ t('ui.autoequip.intro', '素質、敵人、Buff、主動技能請先在主畫面設定好，自動配裝只更換裝備') }}</div>
+  <div class="ae-toolbar">
+    <el-button size="small" icon="el-icon-setting" :disabled="running" @click="setVisible = true">{{ t('ui.autoequip.settings', '目標設定') }}</el-button>
+    <div class="ae-setsum" @click="!running && (setVisible = true)">
+      <span>{{ t('ui.autoequip.target', '目標') }} <b>{{ target === 'dps' ? 'DPS' : t('ui.autoequip.damage', '單下最大傷害') }}</b></span>
+      <span>· {{ t('ui.autoequip.refineshort', '精煉') }} +{{ maxRefine }}</span>
+      <span v-if="deep">· {{ t('ui.autoequip.deepshort', '深度搜尋') }}</span>
+      <span v-for="ck in activeConds()" :key="ck[0]">· {{ ck[1] }} ≥ {{ statText(ck[0], cond[ck[0]].v) }}</span>
     </div>
-    <div class="ae-main">
+    <el-button size="small" :disabled="running" @click="exVisible = true" icon="el-icon-remove-outline">
+      {{ t('ui.autoequip.excludelist', '排除清單') }}（{{ exclude.length }}）</el-button>
+    <span class="ae-spacer"></span>
+    <span v-if="!supported" class="ae-warn">{{ t('ui.autoequip.unsupported', '目前的技能傷害類型還不支援自動配裝（目前支援物理、魔法）') }}</span>
+    <span v-else-if="keyLocked < 1" class="ae-warn">{{ t('ui.autoequip.needlock', '請至少鎖定武器、衣服、頭上其中 1 件') }}</span>
+    <el-button type="primary" size="small" :disabled="!canStart" @click="start">{{ t('ui.autoequip.start', '開始計算') }}</el-button>
+  </div>
+  <div class="ae-main">
       <table class="ae-table">
         <thead><tr><th>{{ t('ui.autoequip.part', '部位') }}</th><th>{{ t('ui.autoequip.item', '裝備') }}</th>
           <th v-for="h in 4" :key="h">{{ t('ui.autoequip.hole', '洞') }}{{ h }}</th>
@@ -1036,7 +1026,6 @@
           </tr>
         </tbody>
       </table>
-    </div>
   </div>
 
   <div v-if="error" class="ae-warn">{{ error }}</div>
@@ -1046,8 +1035,7 @@
       · {{ t('ui.autoequip.scoreby', '排名依') }}「{{ out.target === 'dps' ? 'DPS' : t('ui.autoequip.damage', '單下最大傷害') }}」，{{ t('ui.autoequip.deltanote', '百分比是跟頁面目前的數字比') }}
           <span class="ae-spacer"></span>
       <el-radio-group v-model="showCount" size="mini">
-        <el-radio-button :label="10">{{ t('ui.autoequip.show10', '前 10 組') }}</el-radio-button>
-        <el-radio-button :label="20">{{ t('ui.autoequip.show20', '前 20 組') }}</el-radio-button>
+        <el-radio-button v-for="n in [10, 20, 50, 100]" :key="n" :label="n">{{ t('ui.autoequip.showtop', '前') }} {{ n }} {{ t('ui.autoequip.showunit', '組') }}</el-radio-button>
       </el-radio-group>
     </div>
     <div v-if="current" class="ae-result ae-current">
@@ -1087,6 +1075,29 @@
       <el-button size="mini" type="success" plain :disabled="!changes(r).length" @click="apply(r)">{{ changes(r).length ? t('ui.autoequip.apply', '套用') : t('ui.autoequip.appliednow', '使用中') }}</el-button>
     </div>
   </div>
+  <el-dialog :visible.sync="setVisible" :title="t('ui.autoequip.settings', '目標設定')" width="420px" append-to-body custom-class="ae-settings-dialog">
+    <div class="ae-side-title">{{ t('ui.autoequip.target', '目標') }}</div>
+    <el-radio-group v-model="target" size="small" class="ae-target">
+      <el-radio-button label="damage">{{ t('ui.autoequip.damage', '單下最大傷害') }}</el-radio-button>
+      <el-radio-button label="dps">DPS</el-radio-button>
+    </el-radio-group>
+    <el-checkbox v-model="deep" size="mini">{{ t('ui.autoequip.deep', '深度搜尋（較慢）') }}</el-checkbox>
+    <div class="ae-sub">{{ t('ui.autoequip.deeptip', '多試三件一起換的組合，找得比較完整，但會比較慢') }}</div>
+    <div class="ae-side-title">{{ t('ui.autoequip.maxrefine', '最大精煉值') }}</div>
+    <div class="ae-cond"><span>{{ t('ui.autoequip.refineto', '換上的裝備精煉到') }}</span>
+      <el-input-number v-model="maxRefine" size="mini" :min="0" :max="20" :step="1" step-strictly></el-input-number></div>
+    <div class="ae-sub">{{ t('ui.autoequip.refinenote', '武器、防具用這個值；影子、可精煉的飾品最多 +10；身上原本的裝備維持原本的精煉') }}</div>
+    <div class="ae-side-title">{{ t('ui.autoequip.conditions', '條件（最低值）') }}</div>
+    <div class="ae-conds">
+      <div v-for="ck in COND_KEYS" :key="ck[0]" class="ae-cond" :class="{ on: cond[ck[0]].on }">
+        <el-checkbox :value="cond[ck[0]].on" @change="toggleCond(ck[0])">{{ ck[1] }} ≥</el-checkbox>
+        <el-input-number v-model="cond[ck[0]].v" size="mini" :controls="false" :min="0" :disabled="!cond[ck[0]].on"
+          :placeholder="statText(ck[0], pageStats()[ck[0]])"></el-input-number>
+      </div>
+      <div class="ae-sub">{{ t('ui.autoequip.condnote', '沒達到的組合會排在後面；結果裡紅字表示沒達到') }}</div>
+    </div>
+    <span slot="footer"><el-button type="primary" size="small" @click="setVisible = false">{{ t('ui.common.ok', '確定') }}</el-button></span>
+  </el-dialog>
   <el-dialog :visible.sync="exVisible" :title="t('ui.autoequip.excludelist', '排除清單') + '（' + exclude.length + '）'" width="560px" append-to-body
       custom-class="ae-exclude-dialog">
     <div class="ae-sub">{{ t('ui.autoequip.excludehint', '排除的裝備、卡片、附魔在計算時不會考慮（鎖住的除外）；也可以在部位表按道具旁的 ⊖ 加入') }}</div>

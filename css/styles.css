@@ -2349,26 +2349,29 @@ table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weig
 .auto-equip-dialog .ae-clear { cursor: pointer; margin-left: 4px; opacity: .45; font-size: 12px; }
 .auto-equip-dialog .ae-clear:hover { opacity: 1; color: #f56c6c; }
 .auto-equip-dialog .ae-summary { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-/* 左欄：目標＋排除清單＋開始；右欄：部位表 */
-.auto-equip-dialog .ae-layout { display: flex; gap: 14px; align-items: flex-start; }
-.auto-equip-dialog .ae-side { flex: 0 0 230px; display: flex; flex-direction: column; gap: 8px; position: sticky; top: 0; }
-.auto-equip-dialog .ae-side-title { font-weight: 700; font-size: 13px; margin-top: 4px; display: flex; align-items: center; gap: 6px; }
-.auto-equip-dialog .ae-side .el-radio-group { display: flex; }
-.auto-equip-dialog .ae-side .el-radio-button { flex: 1; }
-.auto-equip-dialog .ae-side .el-radio-button__inner { width: 100%; }
-.auto-equip-dialog .ae-side .ae-note { font-size: 12px; }
-.auto-equip-dialog .ae-exbtn { width: 100%; margin-top: 4px; }
-.auto-equip-dialog .ae-side-actions { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
-.auto-equip-dialog .ae-side-actions .ae-warn { margin: 0; }
-.auto-equip-dialog .ae-main { flex: 1; min-width: 0; overflow-x: auto; }
-@media (max-width: 900px) {
-    .auto-equip-dialog .ae-layout { flex-direction: column; }
-    .auto-equip-dialog .ae-side { flex-basis: auto; width: 100%; position: static; }
-}
-.auto-equip-dialog .ae-conds { display: flex; flex-direction: column; gap: 4px; }
-.auto-equip-dialog .ae-cond { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.auto-equip-dialog .ae-cond .el-checkbox { min-width: 80px; }
-.auto-equip-dialog .ae-cond .el-input-number { width: 110px; }
+/* 上方：說明一行＋工具列一排（目標設定摘要、排除清單、開始計算）；下方部位表全寬 */
+.auto-equip-dialog .ae-intro { font-size: 13px; padding: 6px 10px; margin-bottom: 8px; border-radius: 4px;
+    background: rgba(64, 158, 255, .1); border: 1px solid rgba(64, 158, 255, .35); }
+.auto-equip-dialog .ae-intro i { color: #409eff; margin-right: 4px; }
+.auto-equip-dialog .ae-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.auto-equip-dialog .ae-toolbar .ae-warn { margin: 0; }
+.auto-equip-dialog .ae-toolbar .el-button + .el-button { margin-left: 0; }
+.auto-equip-dialog .ae-setsum { display: flex; flex-wrap: wrap; gap: 0 6px; font-size: 13px; cursor: pointer; min-width: 0; }
+.auto-equip-dialog .ae-setsum:hover { color: #409eff; }
+.auto-equip-dialog .ae-main { min-width: 0; overflow-x: auto; }
+
+/* 目標設定視窗（append-to-body，不在 .auto-equip-dialog 底下） */
+.ae-settings-dialog { max-width: 96vw; }
+.ae-settings-dialog .el-dialog__body { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
+.ae-settings-dialog .ae-side-title { font-weight: 700; font-size: 13px; margin-top: 4px; }
+.ae-settings-dialog .ae-sub { color: var(--input-text); font-size: 12px; }
+.ae-settings-dialog .ae-target { display: flex; }
+.ae-settings-dialog .ae-target .el-radio-button { flex: 1; }
+.ae-settings-dialog .ae-target .el-radio-button__inner { width: 100%; }
+.ae-settings-dialog .ae-conds { display: flex; flex-direction: column; gap: 4px; }
+.ae-settings-dialog .ae-cond { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ae-settings-dialog .ae-cond .el-checkbox { min-width: 80px; }
+.ae-settings-dialog .ae-cond .el-input-number { width: 140px; }
 .auto-equip-dialog .ae-metrics .fail { color: #f56c6c; font-weight: 700; }
 .auto-equip-dialog .ae-failtag { font-size: 11px; color: #fff; background: #f56c6c; border-radius: 8px; padding: 0 6px; margin-left: 4px; }
 
@@ -2439,10 +2442,13 @@ table.settings-data-dates .sdd-current td { background: var(--row-bg); font-weig
 @media (max-width: 900px) {
     .skilldb-dialog .el-col-10, .skilldb-dialog .el-col-14 { width: 100%; }
 }
-:root[data-theme="dark"] .skilldb-dialog .el-input-number__decrease,
-:root[data-theme="dark"] .skilldb-dialog .el-input-number__increase {
+/* 深色模式：所有數字輸入框的 +/- 按鈕（Element 預設是白底；對話框多半 append-to-body，所以不限定容器） */
+:root[data-theme="dark"] .el-input-number__decrease,
+:root[data-theme="dark"] .el-input-number__increase {
     background: var(--panel-accent); color: var(--text-color); border-color: var(--border-color);
 }
+:root[data-theme="dark"] .el-input-number__decrease.is-disabled,
+:root[data-theme="dark"] .el-input-number__increase.is-disabled { opacity: .45; }
 
 /* ==================== 計算過程分段檢視（js/damage_trace_view.js） ==================== */
 .dmg-trace { padding: 2px 4px; font-size: 13px; }
