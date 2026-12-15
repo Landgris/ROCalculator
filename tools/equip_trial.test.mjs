@@ -227,3 +227,69 @@ test('四個服飾本體與詞條固定，含空本體仍可搜石，單獨鎖�
     assert.equal(app.equipspartlist[11].gameItem.id, 999);
     assert.deepEqual(parts.map(pi => app.equipspartlist[pi].gameItem.slots[0]), [10, 1, 30, 40]);
 });
+
+// 模擬 191 封頂。A 解放攻速換增傷，B 的補速裝在單件排名墊底。
+async function speedCase(options = {}, penalty = 0) {
+    const { app, ctx, AutoEquip, trial } = setup((url, body) => {
+        if (url === '/slot-pool') return { pool: { cards: {}, items: {}, costume: {} } };
+        if (url === '/equip-sets') return { sets: [] };
+        return ok(body);
+    });
+    ctx.GameEquip.PART_GAME_SLOT[6] = 7;
+    app.AspdCap = () => 191;
+    const a = [1, 2], b = [10, 11, 12, 13, 14, 15, 16, 17];
+    app.gameItemNames = [...a.map(id => [id, 'A', [6]]), ...b.map(id => [id, 'B', [7]])];
+    app.loadGameItemDesc = () => Object.fromEntries(app.gameItemNames.map(([id]) => [id, ['裝備：全職業']]));
+    for (const [pi, id] of [[5, 1], [6, 10]]) app.equipspartlist[pi].gameItem = { id, refine: 12, slots: [0, 0, 0, 0] };
+    function metrics(x, y) {
+        const aspd = 188 + (x === 1 ? 3 : 0) + (y === 17 ? 3 : 0);
+        const avg = 100 + (x === 2 ? 20 : 0) - (y === 17 ? 8 : y - 10) - (x === 2 && y === 17 ? penalty : 0);
+        return { primary: { avg }, aspd, dps: avg * 50 / (200 - Math.min(191, aspd)) };
+    }
+    trial.constructor.prototype.runOne = c => ({ aspd: {}, atk: {}, m: metrics(c[5].id, c[6].id) });
+    trial.constructor.prototype.score = r => r.m;
+    const out = await AutoEquip.search(app, { target: 'dps', lockItem: { 0: true }, ...options });
+    const optimum = Math.max(...a.flatMap(x => b.map(y => metrics(x, y).dps)));
+    return { out, optimum };
+}
+
+test('封頂後重新分配攻速，與 16 組窮舉的最佳 DPS 相同', async t => {
+    const { out, optimum } = await speedCase();
+    const best = out.results[0];
+    t.diagnostic(JSON.stringify({ evaluated: out.evaluated, dps: best.metrics.dps, optimum }));
+    assert.equal(best.metrics.dps, optimum);
+    assert.ok(out.evaluated <= 12);
+    assert.equal(best.state[5].id, 2);
+    assert.equal(best.state[6].id, 17);
+    assert.equal(best.metrics.aspd, 191);
+});
+
+test('單下目標帶 ASPD 下限也能互換，未設定門檻則保留純增傷', async () => {
+    const { out } = await speedCase({ target: 'damage', minStats: { aspd: 191 } });
+    assert.equal(out.results[0].score, 112);
+    const free = await speedCase({ target: 'damage' });
+    assert.equal(free.out.results[0].score, 120);
+});
+
+test('攻速互換尊重部位鎖與實際套裝損失', async () => {
+    const locked = await speedCase({ lockItem: { 0: true, 6: true } });
+    assert.equal(locked.out.results[0].state[6].id, 10);
+    const lost = await speedCase({}, 25);
+    assert.equal(lost.out.results[0].score, lost.optimum);
+});
+
+test('跨部位交換與預篩保留鎖定卡片，仍能搜尋另一洞', async () => {
+    const { app, AutoEquip, trial } = setup((url, body) => {
+        if (url === '/slot-pool') return { pool: { cards: { 5: [91, 92] }, items: {}, costume: {} } };
+        if (url === '/equip-sets') return { sets: [] };
+        return ok(body);
+    });
+    app.gameItemNames = [[1, 'A', [6], 0, 2]];
+    app.equipspartlist[5].gameItem = { id: 1, refine: 12, slots: [91, 0, 0, 0] };
+    app.loadGameItemDesc = () => ({});
+    trial.constructor.prototype.score = r => ({ primary: { avg: r.combo[5].slots[1] + 1 }, aspd: 191 });
+    trial.constructor.prototype.runOne = combo => ({ aspd: {}, atk: {}, combo });
+    const out = await AutoEquip.search(app, { debug: true, target: 'dps', lockItem: { 5: true }, lockHole: { 5: [true] } });
+    assert.ok(out.debug.all.every(r => r.state[5].slots[0] === 91));
+    assert.equal(out.results[0].state[5].slots[1], 92);
+});

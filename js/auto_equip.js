@@ -262,10 +262,16 @@
             return s;
         };
         async function evalStates(list, phase) {
-            list = list.map(normalize);
+            // 正規化及序列化各做一次，重複候選共用同一份索引字串。
             const todo = [];
-            const seen = new Set();
-            for (const s of list) { const k = sigOf(s); if (!cache.has(k) && !seen.has(k)) { seen.add(k); todo.push([k, s]); } }
+            const seen = new Map();
+            const keys = list.map(input => {
+                const s = normalize(input), k = sigOf(s);
+                if (seen.has(k)) return seen.get(k);
+                seen.set(k, k);
+                if (!cache.has(k)) todo.push([k, s]);
+                return k;
+            });
             if (todo.length) {
                 progress(phase, 0, todo.length);
                 await trial.evaluate(todo.map(x => x[1]), (d, t) => progress(phase, d, t), stop, (batch, offset) => {
@@ -277,7 +283,7 @@
                     evaluated += batch.length;
                 });
             }
-            return list.map(s => cache.get(sigOf(s)) || null); // 中途停止時沒算到的是 null（保持跟輸入同順序）
+            return keys.map(k => cache.get(k) || null); // 中途停止時沒算到的是 null（保持跟輸入同順序）
         }
         const withPart = (s, pi, g) => Object.assign({}, s, { [pi]: g });
         const mkItem = (pi, id) => {
@@ -286,6 +292,8 @@
             if (id !== base[pi].id) g.affix = []; // 換成別件：原本的詞條是舊裝備的，先清空（之後依詞條池補）
             return g;
         };
+        // 預篩結果也會參與最終排名與跨部位交換，不能清掉使用者已鎖定的洞或詞條。
+        const screeningSlots = (pi, g) => g.slots.map((_, h) => holeFixed(pi, g.id, h) ? base[pi].slots[h] : 0);
         const withHole = (s, pi, h, id) => { const g = cloneItem(s[pi]); g.slots[h] = id; return withPart(s, pi, g); };
         // 改動數（跟開始時比，裝備與每個洞各算一個）：同分時改動少的排前面，避免被「多插一張沒效果的卡」佔滿名次
         const affixChanges = (pi, a) => {
@@ -318,6 +326,82 @@
         };
         const sameScore = (a, b) => Math.abs(a - b) <= Math.abs(b) * 1e-9;
         const better = (a, b) => (sameScore(a.score, b.score) ? changeCount(a.state) - changeCount(b.state) : b.score - a.score);
+
+        // 最後從已算過的單部位變化找攻速交換。保留未封頂 ASPD，避免補速裝在封頂時被當成零提升。
+        // 僅用近似值安排試算順序，套裝、取整、技能循環與最低條件一律由 evalStates 實算。
+        async function tradeSpeed() {
+            const minAspd = Number((o.minStats || {}).aspd) || 0;
+            if (stop() || (o.target !== 'dps' && !minAspd) || !Number.isFinite(aspdCap)) return;
+            let best;
+            for (const row of cache.values()) {
+                if (row.metrics && (!best || better(row, best) < 0) && !hasExcluded(row.state)) best = row;
+            }
+            if (!best) return;
+            const speed = Number(best.metrics.aspd), damage = avgOf(best);
+            const goal = minAspd || Math.min(speed, aspdCap);
+            if (!(speed > 0 && damage > 0)) return;
+
+            // 只比較同一基準下、恰好變更一個部位的結果。包含精修掃過但未入圍的裝備與附魔。
+            const losses = new Map(), gains = new Map();
+            for (const r of cache.values()) {
+                if (!r.metrics || r === best) continue;
+                const delta = Number(r.metrics.aspd) - speed;
+                const losing = delta < 0 && avgOf(r) > damage;
+                if (!losing && !(delta > 0)) continue;
+                let part = null;
+                for (const pi of SEARCH_PARTS) {
+                    const x = r.state[pi], y = best.state[pi];
+                    if (x === y || (x.id === y.id && x.refine === y.refine && x.grade === y.grade
+                        && x.slots.every((v, h) => v === y.slots[h]) && affixSig(x.affix) === affixSig(y.affix))) continue;
+                    if (part !== null) { part = null; break; }
+                    part = pi;
+                }
+                if (part === null || hasExcluded(r.state)) continue;
+                const groups = losing ? losses : gains;
+                if (!groups.has(part)) groups.set(part, []);
+                groups.get(part).push({ part, item: r.state[part], delta, avg: avgOf(r) });
+            }
+            // 每部位的二維 Pareto 前緣。以速度由高到低掃描，只有傷害創新高才值得加入。
+            function frontier(rows) {
+                let high = -Infinity;
+                return rows.sort((a, b) => b.delta - a.delta || b.avg - a.avg).filter(x => {
+                    if (x.avg <= high) return false;
+                    high = x.avg;
+                    return true;
+                });
+            }
+            const sources = Array.from(gains.values(), frontier);
+            const plans = [];
+            for (const group of losses.values()) for (const a of frontier(group)) {
+                for (const list of sources) {
+                    if (list[0].part === a.part) continue;
+                    // 前緣上越慢傷害越高。二分找剛好補足的最佳傷害及相鄰選項，容許取整誤差。
+                    let lo = 0, hi = list.length;
+                    while (lo < hi) {
+                        const mid = (lo + hi) >> 1;
+                        if (speed + a.delta + list[mid].delta >= goal) lo = mid + 1;
+                        else hi = mid;
+                    }
+                    for (let j = Math.max(0, lo - 2); j <= Math.min(lo, list.length - 1); j++) {
+                        const b = list[j], estimate = speed + a.delta + b.delta;
+                        const ratio = o.target === 'dps' ? (200 - Math.min(speed, aspdCap)) / (200 - Math.min(estimate, aspdCap)) : 1;
+                        plans.push({ a, b, meets: estimate >= goal, merit: a.avg * b.avg * ratio });
+                    }
+                }
+            }
+            plans.sort((a, b) => Number(b.meets) - Number(a.meets) || b.merit - a.merit);
+            const todo = [], seen = new Set();
+            for (const { a, b } of plans) {
+                const state = normalize({ ...best.state, [a.part]: a.item, [b.part]: b.item });
+                if (state[a.part] !== a.item || state[b.part] !== b.item) continue;
+                const key = sigOf(state);
+                if (cache.has(key) || seen.has(key)) continue;
+                seen.add(key);
+                todo.push(state);
+                if (todo.length >= (o.deep ? 72 : 24)) break;
+            }
+            if (todo.length) await evalStates(todo, '攻速與增傷互換');
+        }
 
         // 只差一兩個地方、分數又比較低的，是前面某組的小變化（換一張卡、一條詞條…），不列出來，
         // 讓結果是不同的配法。左右飾品對調不算差異
@@ -411,8 +495,7 @@
             }
             const hostState = {}; // kind → 這種洞空著的狀態（比對「插了等於沒插」用）
             for (const [kind, hst] of Object.entries(hosts)) {
-                const host = COSTUME_PARTS.includes(hst.pi) ? withHole(start, hst.pi, 0, 0)
-                    : withPart(start, hst.pi, Object.assign(cloneItem(hst.g), { slots: [0, 0, 0, 0] }));
+                const host = withPart(start, hst.pi, Object.assign(cloneItem(hst.g), { slots: screeningSlots(hst.pi, hst.g) }));
                 hostState[kind] = host;
                 for (const id of hst.ids) slotJobs.push([kind, withHole(host, hst.pi, hst.h, id), id]);
             }
@@ -456,9 +539,9 @@
                             optPools[pn].forEach((line, L) => {
                                 if (affixLocked(pi, g.id, L)) return;
                                 line.forEach((op, idx) => {
-                                    const aff = [];
+                                    const aff = baseAffix[pi].map((v, k) => affixLocked(pi, g.id, k) ? v : null);
                                     aff[L] = optEntry(op);
-                                    jobs.push(['aff:' + pn + ':' + L, idx, withPart(start, pi, Object.assign(cloneItem(g), { slots: [0, 0, 0, 0], affix: aff, affixPool: pn }))]);
+                                    jobs.push(['aff:' + pn + ':' + L, idx, withPart(start, pi, Object.assign(cloneItem(g), { slots: screeningSlots(pi, g), affix: aff, affixPool: pn }))]);
                                 });
                             });
                         }
@@ -576,7 +659,7 @@
                 greedy[pi] = fillHoles(pi, best);
                 if (pi === 0 && isTwoHandRow(rowOf.get(best.id))) greedy[1] = emptyItem();
             }
-            let beam = (await evalStates([start, seed, greedy], '組合搜尋')).filter(Boolean).sort(better);
+            let beam = [...new Set(await evalStates([start, seed, greedy], '組合搜尋'))].filter(Boolean).sort(better);
             // 統計：多件組合試了幾組、幾輪的第一名來自多件組合；整套替換同理
             var pairStats = { tried: 0, wins: 0, sets: 0, setWins: 0, setCount: sets.length };
             // 一步：從 nodes 展開（換裝備／洞／詞條、整套替換、多件組合），留下前 width 組
@@ -753,6 +836,7 @@
                 const r = await step([best, ...beam.filter(x => x !== best)].slice(0, 2), `精修（第 ${k + 1} 次）－組合`, 2);
                 beam = r.beam;
             }
+            await tradeSpeed();
             return finish();
 
         } catch (err) {
