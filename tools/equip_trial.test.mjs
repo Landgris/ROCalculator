@@ -406,3 +406,42 @@ test('深度搜尋剪枝仍保留互不衝突的三部位換法', async () => {
     assert.ok(result.stats.pruned > 0);
     assert.ok(result.stats.explored + result.stats.trades <= 72);
 });
+
+// 兩件單換都變弱，互補乘區或合計跨過 CSP 階梯才贏。
+for (const mode of ['physical', 'magic', 'asura']) {
+    test('跨部位乘區搜尋對照窮舉 ' + mode, async t => {
+        const { app, ctx, AutoEquip, trial } = setup((url, body) => {
+            if (url === '/slot-pool') return { pool: { cards: {}, items: {}, costume: {} } };
+            if (url === '/equip-sets') return { sets: [] };
+            return ok(body);
+        });
+        ctx.GameEquip.PART_GAME_SLOT[6] = 7;
+        const magic = mode === 'magic', asura = mode === 'asura';
+        app.skill = { id: asura ? 'MO_EXTREMITYFIST' : 'TEST', DamageTypeIdx: magic ? 1 : 0,
+            ranged: false, formula: asura ? '(8+DOWN(CSP/10))*100' : '100' };
+        app.gameItemNames = [];
+        for (const pi of [5, 6]) {
+            app.equipspartlist[pi].gameItem = { id: pi * 10, grade: 0, refine: 12, slots: [0, 0, 0, 0] };
+            for (let k = 0; k < 8; k++) app.gameItemNames.push([pi * 10 + k, 'test', [pi + 1]]);
+        }
+        app.loadGameItemDesc = () => Object.fromEntries(app.gameItemNames.map(([id]) => [id, ['裝備：全職業']]));
+        function simulate(i, j) {
+            const a = Number(i === 7), b = Number(j === 7);
+            const sp = 1000 + (a + b) * 6;
+            const rate = asura ? (8 + Math.floor(sp / 10)) * 100 : 100;
+            const x = asura ? 0 : 50 + a * 50 - b * 40;
+            const y = asura ? 0 : 50 + b * 50 - a * 40;
+            const avg = (1 - (i + j) / 10000) * rate * (1 + x / 100) * (1 + y / 100);
+            const input = { skill: app.skill, status: { SP: sp }, status_total: {}, option: { SkillPercent: rate, EquipSkillAddDamage: magic ? 0 : y },
+                attritube: magic ? { RaceMatkPercent: x, SizeMatkPercent: y } : { MELDP: x } };
+            return { aspd: {}, [magic ? 'matk' : 'atk']: input, state: { skill: app.skill }, avg };
+        }
+        trial.constructor.prototype.runOne = c => simulate(c[5].id % 10, c[6].id % 10);
+        trial.constructor.prototype.score = r => ({ primary: { avg: r.avg }, aspd: 191, dps: r.avg });
+        const out = await AutoEquip.search(app, { lockItem: { 0: true }, target: 'damage' });
+        const optimum = Math.max(...Array.from({ length: 64 }, (_, k) => simulate(k >> 3, k % 8).avg));
+        t.diagnostic(JSON.stringify({ mode, evaluated: out.evaluated, best: out.results[0].score, optimum }));
+        assert.equal(out.results[0].score, optimum);
+        assert.ok(out.evaluated < 64);
+    });
+}

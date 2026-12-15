@@ -84,9 +84,141 @@
     const isTwoHandRow = (r) => r[2].includes(4) && !r[2].includes(3);
     const ESSENCE_LV1 = /精髓.*(1Lv|Lv\.?1)\s*$/i;
 
+    // 取自各組送出的公式輸入（已套目標與技能），僅作候選選擇，不改 Worker 的傷害。
+    function makeDamageProfile(skill) {
+        const magic = Number(skill.DamageTypeIdx) === 1;
+        const refs = new Set(String(skill.formula || '').match(/\b(?:CHP|CSP|MHP|MSP|STR|AGI|VIT|INT|DEX|LUK|POW|STA|WIS|SPL|CON|CRT)\b/gi)?.map(x => x.toUpperCase()) || []);
+        const noHit = new Set(['HT_LANDMINE', 'HT_BLASTMIN', 'HT_CLAYMORETRAP', 'HT_BLITZBEAT',
+            'RK_DRAGONBREATH', 'SR_TIGERCANNON', 'SR_TIGERCANNON(ex)', 'IQ_THIRD_FLAME_BOMB',
+            'DK_DRAGONIC_BREATH', 'DK_DRAGONIC_BREATH(ex)']);
+        const pct = n => Math.log(Math.max(0.01, 1 + (Number(n) || 0) / 100));
+        const mean = (raw, key) => (Number(raw[key + '_min']) + Number(raw[key + '_max'])) / 2;
+        return (run, raw, metrics) => {
+            const input = magic ? run.matk : run.atk;
+            if (!input || !input.attritube || !raw) return null;
+            const { attritube: a, option: opt = {}, skill: sk = skill, status = {}, status_total: stats = {} } = input;
+            const factors = { skill: pct(opt.EquipSkillAddDamage) };
+            const resources = {};
+            let rearShare = 1, branchScale = 0;
+            for (const key of refs) {
+                const field = key === 'CHP' ? 'HP' : key === 'CSP' ? 'SP' : key;
+                resources[key] = Number(stats[field] ?? status[field]) || 0;
+            }
+            const rate = Number(opt.SkillPercent) || 0;
+            if (rate > 0) factors.rate = Math.log(rate);
+            if (magic) {
+                for (const key of ['MATKP', 'SMATK', 'RaceMatkPercent', 'SizeMatkPercent', 'LevelMatkPercent',
+                    'MonsterMatkPercent', 'ElementalMatkPercent', 'ElementalMagicPercent']) factors[key] = pct(a[key]);
+            } else {
+                // 估算後段在合併後所佔比例。ATK% 走額外分支，不乘種族、體型等加成。
+                const total = mean(raw, 'atkc5'), rear = mean(raw, 'atkc4');
+                const element = Number(input.skilloption?.ElementalPercent ?? 100) / 100;
+                const weight = total > 0 && Number.isFinite(rear) ? Math.max(0, Math.min(1, rear * element / total)) : 0;
+                const equip = mean(raw, 'atkequip'), branch = mean(raw, 'atkbranch');
+                const share = equip + branch > 0 ? Math.max(0, Math.min(1, equip / (equip + branch))) : 1;
+                rearShare = weight * share;
+                for (const key of ['RaceAtkPercent', 'SizeAtkPercent', 'ElementalAtkPercent', 'LevelAtkPercent',
+                    'MonsterAtkPercent', ...(sk.ranged ? ['WeaponRangedDamagePercent'] : [])]) factors[key] = pct(a[key]);
+                // 固定基準下比較 ATK% 的額外分支，避免種族增傷變動被算進 ATK%。
+                const weapon = mean(raw, 'weaponatk');
+                factors.branch = pct(a.ATKP);
+                branchScale = equip > 0 && weapon > 0 ? weapon / equip : 0;
+                factors.range = pct(sk.ranged ? a.RNGDP : a.MELDP);
+                factors.patk = pct(a.PATK);
+                const chance = sk.critical ? Math.min(1, Math.max(0, (Number(metrics.skillCrit) || 0) / 100)) : 0;
+                factors.crit = chance * pct(Number(a.CRIDP) / 2);
+                factors.hit = noHit.has(sk.id) ? 0 : (1 - chance) * pct(a.HITAtkDP);
+            }
+            // 使用伺服器回傳的防禦倍率。半無視等沒有倍率的分支僅保留穿透方向。
+            const ignored = magic ? opt.IgnoreMDEF : opt.IgnoreDEF;
+            if (!ignored) {
+                const multiplier = Number(magic ? raw.enemymdef : raw.enemydef);
+                const pierce = Math.min(100, Number(magic ? a.BYPASSMDEF : a.BYPASSDEF) || 0);
+                if (multiplier > 0 || pierce >= 100) factors.def = multiplier > 0 ? Math.log(multiplier / 100) : 0;
+                resources.pierce = pierce;
+            }
+            return { factors, resources, rearShare, branchScale };
+        };
+    }
+
+    const rearKeys = new Set(['RaceAtkPercent', 'SizeAtkPercent', 'ElementalAtkPercent', 'LevelAtkPercent',
+        'MonsterAtkPercent', 'WeaponRangedDamagePercent']);
+    // 同一輪用同一基準的前後段比例，避免僅改動前 ATK 就把其他乘區全視為變動。
+    function factorDelta(p, base, key) {
+        const value = p.factors[key], before = base.factors[key];
+        if (value == null || before == null) return 0;
+        if (key === 'branch') return base.rearShare * base.branchScale * (Math.exp(value) - Math.exp(before));
+        return (value - before) * (rearKeys.has(key) ? base.rearShare : 1);
+    }
+
+    function hasNewPotential(profile, base) {
+        if (!profile || !base) return false;
+        const { boost, reserve } = marginal(profile, base);
+        return boost > 0 || reserve > 0;
+    }
+
+    // 不同乘區使用對數差比較相對提升。保留兩種方向，讓單換暫時吃虧的裝備有配對機會。
+    function marginal(profile, base) {
+        if (!profile || !base) return { boost: 0, reserve: 0 };
+        let boost = 0, reserve = 0;
+        for (const k in profile.factors) {
+            const change = factorDelta(profile, base, k);
+            boost += Math.max(0, change);
+            if (k === 'rate' || k === 'def') reserve = Math.max(reserve, change);
+        }
+        for (const k in profile.resources) {
+            const before = base.resources[k] || 0;
+            reserve = Math.max(reserve, (profile.resources[k] - before) / Math.max(k === 'pierce' ? 100 : 1, Math.abs(before)));
+        }
+        return { boost, reserve };
+    }
+
+    // 以目前第一名重新計算邊際效益。先取各部位各方向的代表，再找互補或一起跨門檻的配對。
+    function multiplierPlans(best, changes) {
+        if (!best.profile) return [];
+        const base = best.profile, groups = new Map();
+        for (const move of changes) {
+            const p = move.r.profile;
+            if (!p) continue;
+            const { boost, reserve } = marginal(p, base);
+            if (!(boost > 0 || reserve > 0)) continue;
+            const byAxis = groups.get(move.part) || new Map();
+            groups.set(move.part, byAxis);
+            for (const type of ['factors', 'resources']) for (const key in p[type]) {
+                const delta = p[type][key] - base[type][key];
+                if (!(delta > 0)) continue;
+                const old = byAxis.get(key);
+                if (!old || delta > old.delta || (delta === old.delta && move.r.score > old.move.r.score)) {
+                    byAxis.set(key, { delta, move });
+                }
+            }
+        }
+        const reps = Array.from(groups.values(), g => [...new Set(Array.from(g.values(), v => v.move))]);
+        const plans = [];
+        for (let i = 0; i < reps.length; i++) for (let j = i + 1; j < reps.length; j++) {
+            for (const a of reps[i]) for (const b of reps[j]) {
+                const x = a.r.profile, y = b.r.profile;
+                let balance = 0, threshold = 0;
+                for (const key in base.factors) {
+                    const dx = factorDelta(x, base, key), dy = factorDelta(y, base, key);
+                    if (dx * dy < 0) balance += Math.min(Math.abs(dx), Math.abs(dy)) ** 2;
+                }
+                for (const key in base.resources) {
+                    const v = base.resources[key], dx = x.resources[key] - v, dy = y.resources[key] - v;
+                    if (dx > 0 && dy > 0) threshold = Math.max(threshold, Math.min(dx, dy) / Math.max(1, Math.abs(v)));
+                }
+                if (!balance && !threshold) continue;
+                const relative = r => Math.max(0.001, r.value / Math.max(1, best.value));
+                const merit = Math.log(relative(a.r)) + Math.log(relative(b.r)) + balance + threshold;
+                plans.push({ a, b, merit });
+            }
+        }
+        return plans.sort((a, b) => b.merit - a.merit);
+    }
+
     // ================= 搜尋 =================
 
-    // 預篩保留數：分數前幾名 + 全段增傷多的另外 2 個。實測（RK 重擊／WL 火箭術 DPS／RA 狙擊）6/4/6 與 4/3/5 最佳結果相同、後者快約 25%；
+    // 預篩保留數：分數前幾名 + 乘區或技能候選至多 2 個。實測（RK 重擊／WL 火箭術 DPS／RA 狙擊）6/4/6 與 4/3/5 最佳結果相同、後者快約 25%；
     // 3/2/4 狙擊會掉、也沒有比較快
     const DEFAULTS = { topItems: 4, topSlots: 3, beam: 5, rounds: 6, polish: 10, refine: 5, results: 100, minorDiff: 2, maxRefine: 12 }; // 結果一律留 100 組，介面切換顯示 10／20／50／100
 
@@ -202,7 +334,7 @@
 
         // ----- 評估（含快取） -----
         // 鎖住的部位仍要參與每一組的套裝與詞條計算，避免以 200 組滿載起跑。
-        const trial = new Trial(vm, { fullHpSp: true, equipBatch: 48, computeBatch: 96 }); // 目前 HP/SP 一律當全滿（例：阿修羅霸凰拳看目前 SP）
+        const trial = new Trial(vm, { fullHpSp: true, equipBatch: 48, computeBatch: 96, damageProfile: makeDamageProfile(vm.skill) }); // 目前 HP/SP 一律當全滿（例：阿修羅霸凰拳看目前 SP）
         const cache = new Map(); // sig → { state, score, metrics }
         let evaluated = 0;
         const rawOf = (m) => (o.target === 'dps' && m.dps != null ? m.dps : m.primary.avg);
@@ -210,37 +342,24 @@
         const mins = Object.entries(o.minStats || {}).filter(([, v]) => v != null && v !== '' && Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)]);
         const shortfall = (m) => mins.reduce((t, [k, v]) => t + Math.max(0, (v - (Number(m[k]) || 0)) / Math.max(Math.abs(v), 1)), 0);
         const scoreOf = (m) => { const sf = mins.length ? shortfall(m) : 0; return sf > 0 ? rawOf(m) - sf * 1e12 : rawOf(m); };
-        // ----- 全段增傷（使用者指定的優先項目）-----
-        // 物理：技能增傷、近傷或遠傷（看技能）、暴傷（技能能暴擊才算）、命中傷；魔法：所有增傷都是全段。
-        // 指定對象的（種族／體型／屬性／階級／技能）要打得到目前的敵人、技能才算。
-        // 預篩時除了分數前幾名，另外保留全段增傷最多的：這類效果單獨試算常吃虧（例：暴傷要等暴擊堆上去），先留著讓後面組合試
-        const magic = Number(vm.skill.DamageTypeIdx) === 1;
-        const FULL_STAGE = magic
-            ? ['MatkPercent', 'SizeMatkPercent', 'RaceMatkPercent', 'ElementalMatkPercent', 'ElementalMagicPercent', 'LevelMatkPercent', 'MonsterMatkPercent', 'SkillDamagePercent']
-            : ['SkillDamagePercent', 'HitAtkDamagePercent', ...(vm.skill.ranged ? ['RangedDamagePercent', 'WeaponRangedDamagePercent'] : ['MeleeDamagePercent']),
-                ...(vm.skill.critical ? ['CriDamagePercent'] : [])];
-        const linkedSkills = new Set(vm.currentLinkedSkillIds ? vm.currentLinkedSkillIds() : [vm.skill.id]);
-        const en = vm.enemyattribute || {};
-        const targetHits = (id, t) => {
-            if (!t) return true;
-            const [k, v] = String(t).split(':');
-            const n = Number(v);
-            if (k === 'size') return n === Number(en.size);
-            if (k === 'race') return n === Number(en.race);
-            if (k === 'level') return n === Number(en.leveltype);
-            if (k === 'element') return id === 'ElementalMagicPercent' ? n === Number(vm.skilloption.AttackElementalIdx) : n === Number(en.elemental);
-            return linkedSkills.has(t); // 技能增傷：目前技能（含連動技能）
-        };
-        function fullStage(fx) {
-            if (!fx) return 0;
-            let sum = 0;
-            for (const id of FULL_STAGE) sum += Number(fx.totals[id]) || 0;
-            for (const t of fx.targeted) if (FULL_STAGE.includes(t.id) && targetHits(t.id, t.targetId)) sum += Number(t.value) || 0;
-            return sum;
+        function bonusExtras(ranked, picked, baseline) {
+            const rest = ranked.filter(x => x && x.profile && !picked.includes(x))
+                .map(x => ({ x, ...marginal(x.profile, baseline?.profile) }));
+            const extras = [];
+            for (const key of ['reserve', 'boost', 'boost']) {
+                let winner;
+                for (const row of rest) {
+                    if (row[key] > 0 && !extras.includes(row.x) && (!winner || row[key] > winner[key])) winner = row;
+                }
+                if (winner) extras.push(winner.x);
+                if (extras.length >= 2) break;
+            }
+            return extras;
         }
-        // 從排好的清單 ranked（[{fs, ...}]）裡，挑出全段增傷比基準高、而且不在 picked 裡的前 n 個
-        const fullStageExtras = (ranked, picked, n, baseFs) => ranked.filter(x => x && x.fs > baseFs && !picked.includes(x))
-            .sort((a, b) => b.fs - a.fs).slice(0, n);
+        function addSlotExtras(list, top, baseline) {
+            const extra = bonusExtras(list.map(x => x[2]), top.map(x => x[2]), baseline);
+            for (const r of extra) top.push(list.find(x => x[2] === r));
+        }
         // 同理，挑單下傷害（primary.avg）比基準高、不在 picked 裡的前 n 個（base 為 null = 不比基準）
         const avgOf = (x) => (x && x.metrics ? Number(x.metrics.primary.avg) || 0 : -Infinity);
         const avgExtras = (ranked, picked, n, base) => ranked.filter(x => x && x.metrics && !picked.includes(x) && (!base || avgOf(x) > avgOf(base)))
@@ -278,7 +397,7 @@
                     batch.forEach((r, i) => {
                         const [k, s] = todo[offset + i];
                         cache.set(k, r.error ? { state: s, score: -Infinity, error: r.error }
-                            : { state: s, score: scoreOf(r.metrics), value: rawOf(r.metrics), ok: !mins.length || shortfall(r.metrics) === 0, metrics: r.metrics, fs: fullStage(r.fx) });
+                            : { state: s, score: scoreOf(r.metrics), value: rawOf(r.metrics), ok: !mins.length || shortfall(r.metrics) === 0, metrics: r.metrics, profile: r.profile });
                     });
                     evaluated += batch.length;
                 });
@@ -412,7 +531,7 @@
                 add('fixedPercent', Math.min(100, m.fixedPercent), 'castTime');
                 add('gcdReduction', Math.min(100, m.gcdReduction), 'delayTime');
             }
-            if ((!axes.length && !o.deep) || !(avgOf(best) > 0)) return;
+            if ((!axes.length && !o.deep && !best.profile) || !(avgOf(best) > 0)) return;
 
             // 同一基準下只變更一個部位，包含未進入前幾名的精修候選。
             const changes = [];
@@ -477,6 +596,8 @@
             }
             const queues = axes.map(axis => plansFor(axis).values());
             const todo = [], seen = new Set(), budget = o.deep ? 72 : 24;
+            const balance = multiplierPlans(best, changes);
+            if (balance.length) queues.push(balance.values());
             let added;
             do {
                 added = false;
@@ -496,7 +617,7 @@
                 }
             } while (added && todo.length < budget);
             pairStats.trades = todo.length;
-            if (todo.length) await evalStates(todo, '攻速、詠唱、延遲與暴擊互換');
+            if (todo.length) await evalStates(todo, '乘區與技能門檻互換');
             if (o.deep) await exploreValley(best, changes, budget - todo.length);
         }
 
@@ -567,7 +688,7 @@
                 // 有詞條池的裝備預篩時還沒有詞條，分數偏低；每個部位額外保留前 2 件有詞條池的
                 const top = ranked.slice(0, o.topItems);
                 for (const x of ranked.filter(x => poolsOf(pi, x.state[pi].id).length).slice(0, 2)) if (!top.includes(x)) top.push(x);
-                for (const x of fullStageExtras(ranked, top, 2, baseScore.fs)) top.push(x); // 全段增傷多的另外保留 2 件
+                for (const x of bonusExtras(ranked, top, baseScore)) top.push(x); // 依乘區及技能需求額外保留至多 2 件
                 // 有條件時：名單可能被「只加 FLEE/HP 的裝備」佔滿，另外保留傷害最高的 2 件
                 if (mins.length) for (const x of ranked.filter(x => !top.includes(x)).sort((a, b) => b.value - a.value).slice(0, 2)) top.push(x);
                 // DPS：單下傷害最高的另外保留 2 件。攻速剛好卡在門檻時，增傷但掉攻速的裝備（例：敏捷戰靴→智慧戰靴）
@@ -605,22 +726,20 @@
             // 效果指紋：分數、單下傷害、攻速、詠唱、延遲（有條件時再加條件數值）。跟空洞一樣 = 這個卡/附魔對目前配裝沒有作用
             // （例：已有二刀連擊石 Lv3 時，黑蛇卡的二刀連擊 Lv1 不會生效），不列入候選，免得結果出現沒意義的換卡
             const effSig = (r) => (r && r.metrics ? [r.score, r.metrics.primary.avg, r.metrics.aspd, r.metrics.castTime, r.metrics.delayTime, ...mins.map(([k]) => r.metrics[k])].join('|') : '');
-            const hostSig = {};
-            hostKinds.forEach((k, i) => { hostSig[k] = effSig(hostRes[i]); });
+            const hostSig = {}, hostRows = {};
+            hostKinds.forEach((k, i) => { hostRows[k] = hostRes[i]; hostSig[k] = effSig(hostRes[i]); });
             slotJobs.forEach(([kind, , id], i) => {
                 const r = slotRes[i];
-                if (r && hostSig[kind] && effSig(r) === hostSig[kind]) return; // 插了等於沒插
-                (topSlot[kind] = topSlot[kind] || []).push([id, r ? r.score : -Infinity, r ? r.fs : 0, r]);
+                if (r && hostSig[kind] && effSig(r) === hostSig[kind] && !hasNewPotential(r.profile, hostRows[kind].profile)) return;
+                (topSlot[kind] = topSlot[kind] || []).push([id, r ? r.score : -Infinity, r]);
             });
             for (const k of Object.keys(topSlot)) {
                 const list = topSlot[k].sort((a, b) => b[1] - a[1]);
                 const top = list.slice(0, o.topSlots);
-                // 全段增傷多的另外保留 2 個（以這種洞的空洞狀態為基準）
-                const baseFs = Math.min(...list.map(x => x[2]));
-                for (const x of list.filter(x => x[2] > baseFs && !top.includes(x)).sort((a, b) => b[2] - a[2]).slice(0, 2)) top.push(x);
+                addSlotExtras(list, top, hostRows[k]);
                 if (o.target === 'dps') { // 同上：單下傷害最高的另外保留 2 個
-                    const ex = avgExtras(list.map(x => x[3]).filter(Boolean), top.map(x => x[3]), 2, null);
-                    for (const r of ex) top.push(list.find(x => x[3] === r));
+                    const ex = avgExtras(list.map(x => x[2]).filter(Boolean), top.map(x => x[2]), 2, null);
+                    for (const r of ex) top.push(list.find(x => x[2] === r));
                 }
                 topSlot[k] = top.map(x => x[0]);
             }
@@ -649,12 +768,11 @@
                 }
                 const res = await evalStates(jobs.map(x => x[2]), '詞條預篩');
                 const acc = {};
-                jobs.forEach(([kind, idx], i) => { (acc[kind] = acc[kind] || []).push([idx, res[i] ? res[i].score : -Infinity, res[i] ? res[i].fs : 0]); });
+                jobs.forEach(([kind, idx], i) => { (acc[kind] = acc[kind] || []).push([idx, res[i] ? res[i].score : -Infinity, res[i]]); });
                 for (const [kind, list] of Object.entries(acc)) {
                     list.sort((a, b) => b[1] - a[1]);
                     const top = list.slice(0, o.topSlots);
-                    const baseFs = Math.min(...list.map(x => x[2]));
-                    for (const x of list.filter(x => x[2] > baseFs && !top.includes(x)).sort((a, b) => b[2] - a[2]).slice(0, 2)) top.push(x);
+                    addSlotExtras(list, top, baseScore);
                     topAff[kind] = top.map(x => x[0]);
                     topAffScore[kind] = list.length ? list[0][1] : -Infinity;
                 }

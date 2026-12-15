@@ -383,7 +383,11 @@
                         const i = scored++, r = runs[i], e = eq[i] || {};
                         const bad = resultsBy[i].find(x => x && x.error);
                         if (r.error || bad) { out.push({ combo: chunk[i], error: r.error || bad.error }); continue; }
-                        try { out.push({ combo: chunk[i], metrics: this.score(r, resultsBy[i]), fx: { totals: e.totals || {}, targeted: e.targeted || [] } }); }
+                        try {
+                            const metrics = this.score(r, resultsBy[i]);
+                            const profile = this.opt.damageProfile?.(r, resultsBy[i][1], metrics);
+                            out.push({ combo: chunk[i], metrics, profile, fx: { totals: e.totals || {}, targeted: e.targeted || [] } });
+                        }
                         catch (err) { out.push({ combo: chunk[i], error: String(err && err.message || err) }); }
                     }
                     if (onBatch) onBatch(out.slice(offset), offset);
