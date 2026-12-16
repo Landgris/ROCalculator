@@ -46,16 +46,28 @@
     function writeAffix(vm, pi, affix) {
         const ai = affixIndexOf(vm, pi);
         if (ai < 0 || !vm.equipspartlist[ai]) return;
-        vm.equipspartlist[ai].effectlist = (affix || []).filter(Boolean).map(o => ({
-            EffectType: vm.effecttypelist.find(x => x.id === o.id) || { id: o.id, label: o.id },
-            EffectNumber: o.value, targetId: o.targetId || null, Enable: !o.off, // 鎖住保留的那條如果原本停用，維持停用
-        }));
+        // 例如影子箱前兩欄只有抗性，第三欄才有可計算效果。保留原欄位，避免下次搜尋錯鎖。
+        const effects = [];
+        (affix || []).forEach((o, k) => {
+            if (!o) return;
+            effects.push({
+                EffectType: vm.effecttypelist.find(x => x.id === o.id) || { id: o.id, label: o.id },
+                EffectNumber: o.value, targetId: o.targetId || null, Enable: !o.off,
+                ...(k !== effects.length && k < 5 ? { affixLine: k } : {})
+            });
+        });
+        vm.equipspartlist[ai].effectlist = effects;
     }
-    // 「詞條」欄目前的效果 → 詞條列（停用的也算在位置上，維持第幾條的對應）
     function readAffix(vm, pi) {
         const ai = affixIndexOf(vm, pi);
         const list = ai > -1 && vm.equipspartlist[ai] ? vm.equipspartlist[ai].effectlist || [] : [];
-        return list.map(e => (e && e.EffectType ? { id: e.EffectType.id, targetId: e.targetId || null, value: Number(e.EffectNumber) || 0, off: e.Enable === false } : null));
+        const result = [];
+        for (const e of list) {
+            const k = e?.affixLine;
+            if (Number.isInteger(k) && k < 5) while (result.length < k) result.push(null);
+            result.push(e && e.EffectType ? { id: e.EffectType.id, targetId: e.targetId || null, value: Number(e.EffectNumber) || 0, off: e.Enable === false } : null);
+        }
+        return result;
     }
     const shallow = (o) => Object.assign({}, o);
 

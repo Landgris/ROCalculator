@@ -71,7 +71,8 @@ window.ShareDict = {
   "SPRegenPercent",
   "SPConsume",
   "WeaponPerfection",
-  "WeaponOccult"
+  "WeaponOccult",
+  "GuideAttackChance"
  ],
  "support": [
   "SM_SWORD",

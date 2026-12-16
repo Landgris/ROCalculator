@@ -564,3 +564,90 @@ test('正式服以各洞 GRF 清單試算，遵守精煉下限與鎖定，保留
     assert.equal(app.equipspartlist[35].gameItem.id, 20595);
     assert.deepEqual(Array.from(app.equipspartlist[35].gameItem.slots), [29056, 310661, 0, 0]);
 });
+
+function roAffixTrial({ chances = [100,100,10,30,33], refine = 12, count = 1 } = {}) {
+    const options = {
+        items: { 1: ['pool'] }, lineChance: { pool: chances }, minRefine: { pool: 9 },
+        pools: { pool: chances.map((_, i) => [{ id: 'STR', max: i+1, chance: 0.01 }]) }
+    };
+    const { app, AutoEquip, trial } = setup((url, body) => {
+        if (url === '/slot-pool') return { revision: 'test', pool: { items: {}, cards: {}, costume: {}, options } };
+        if (url === '/equip-sets') return {sets: []};
+        return ok(body);
+    });
+    app.gameEquipVersion = 'twro';
+    app.gameItemNames = combos(count).map(x => [x[5].id, 'test', [6]]);
+    app.loadGameItemDesc = () => Object.fromEntries(app.gameItemNames.map(([id]) => [id, ['裝備：全職業']]));
+    app.equipspartlist[5].gameItem = {id: 1, refine, slots: [0,0,0,0]};
+    app.affixPartIndex = pi => pi === 5 ? 19 : -1;
+    app.effecttypelist = [{id: 'STR'}];
+    app.equipspartlist[19].effectlist = [];
+    trial.constructor.prototype.runOne = c => {
+        const value = (c[5].affix || []).reduce((v, a) => v + (a?.value || 0), 0);
+        return { aspd: {}, atk: {}, m: {primary:{avg: 100 + value}} };
+    };
+    trial.constructor.prototype.score = r => r.m;
+    const lockItem = Object.fromEntries(AutoEquip.SEARCH_PARTS.map(pi => [pi, pi !== 5 || count === 1]));
+    return { app, run: opt => AutoEquip.search(app, { debug:true, maxRefine:refine, lockItem, ...opt }) };
+}
+
+test('RO 以整欄機率過濾，保留固定欄中的稀有效果與原索引', async () => {
+    const { run } = roAffixTrial();
+    const all = await run({skipRare:false});
+    assert.equal(all.results[0].score,115);
+    const filtered = await run({});
+    assert.equal(filtered.results[0].score,108);
+    assert.ok(filtered.debug.all.every(r => !r.state[5].affix?.[2] && !r.state[5].affix?.[3]));
+    assert.equal((await run({rareLimit:33})).results[0].score,103);
+    assert.equal((await run({rareLimit:100})).results[0].score,103);
+});
+
+test('RO 詞條門檻、未註明機率與已鎖定第三條', async () => {
+    assert.equal((await roAffixTrial({refine:8}).run({})).results[0].score,100);
+    assert.equal((await roAffixTrial({refine:9,chances:[100,100,null,70]}).run({})).results[0].score,110);
+    const {app,run} = roAffixTrial();
+    app.equipspartlist[19].effectlist = [1,2,9].map(EffectNumber => ({ EffectNumber, EffectType:{id:'STR'}, Enable:true }));
+    const locked = await run({lockAffix:{5:[false,false,true]}});
+    assert.equal(locked.results[0].state[5].affix[2].value,9);
+    const free = await run({});
+    assert.ok(free.results.every(x => x.state[5].affix && !x.state[5].affix[2]));
+    assert.equal(app.equipspartlist[19].effectlist[2].EffectNumber,9);
+});
+
+test('RO 詞條快速搜尋縮減備選，未勾選仍預篩全部', async () => {
+    const { run } = roAffixTrial({count:50});
+    const ids = out => new Set(out.debug.all.map(r=>r.state[5].id));
+    assert.equal(ids(await run({})).size,50);
+    const fast = ids(await run({quickAffix:true}));
+    assert.ok(fast.has(1));
+    assert.equal(fast.size,25);
+});
+
+test('有空欄時套用後保留第三欄位置，關閉低機率搜尋時不把它視為第一欄', () => {
+    const {app,EquipTrial} = setup(ok);
+    app.affixPartIndex = () => 19;
+    app.effecttypelist = [{id:'STR'}];
+    EquipTrial.writeAffix(app,5,[null,null,{id:'STR',value:7}]);
+    assert.equal(app.equipspartlist[19].effectlist.length,1);
+    const line = EquipTrial.readAffix(app,5);
+    assert.equal(line[0],null);
+    assert.equal(line[2].value,7);
+});
+
+test('Zero 第三欄 20% 依門檻切換，其他欄不受影響', async () => {
+    const {app,run} = roAffixTrial({chances:[100,100,20]});
+    app.gameEquipVersion='twroz';
+    assert.equal((await run({skipRare:false})).results[0].score,106);
+    assert.equal((await run({rareLimit:20})).results[0].score,103);
+    assert.equal((await run({rareLimit:19})).results[0].score,106);
+    assert.equal((await run({})).results[0].score,103);
+});
+
+test('RO 不推薦被侵蝕武器，已鎖定的裝備保留', async () => {
+    const {app,run} = roAffixTrial({count:3});
+    app.gameItemNames[0] = [1,'被侵蝕的劍',[6,4]];
+    const unlocked = await run({});
+    assert.ok(unlocked.results.length && unlocked.results.every(x => x.state[5].id !== 1));
+    const locked = await run({lockItem:{5:true}});
+    assert.equal(locked.results[0].state[5].id,1);
+});

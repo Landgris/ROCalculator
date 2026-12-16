@@ -75,7 +75,8 @@
         (list || []).forEach(e => {
             if (!e || !e.EffectType) return;
             const value = Number(e.EffectNumber) || 0;
-            const flag = (e.Enable ? 0 : 1);
+            // 低位仍為停用旗標，額外欄號只在隨機詞條有空欄時使用。
+            const flag = (e.Enable ? 0 : 1) | (Number.isInteger(e.affixLine) && e.affixLine > 0 && e.affixLine < 5 ? e.affixLine << 1 : 0);
             const target = e.targetId == null ? '' : String(e.targetId);
             const opt = optionOf(e.EffectType.id, target, value);
             const i = ShareDict.effects.indexOf(e.EffectType.id);
@@ -91,6 +92,7 @@
         const add = (id, value, target, flag) => {
             if (!vm.effecttypelist.some(x => x.id === id)) return;
             const r = { EffectNumber: value, EffectType: { id }, Enable: !(flag & 1), targetId: vm.normalizeTargetId(target) };
+            if (flag >= 2 && flag < 10) r.affixLine = flag >> 1;
             out.push(r);
         };
         for (let i = 0; i < a.length; i++) {

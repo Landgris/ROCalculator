@@ -296,6 +296,38 @@
      * exclude：不列入候選的裝備／卡片／附魔／服飾石；目前身上有、又沒鎖住的，從起點就拿掉
      * 回傳 { base, results: [{ state, score, metrics }], evaluated }
      */
+    // 只按整欄出現率過濾，保留空陣列使第五欄和鎖定索引不位移。
+    function affixPolicy(options, skipRare, limit) {
+        const { items = {}, pools = {}, lineChance = {}, minRefine = {} } = options || {};
+        const rare = (name, k) => {
+            const rate = lineChance[name]?.[k];
+            return rate === 0 || (skipRare && Number.isFinite(rate) && rate < 100 && rate <= limit);
+        };
+        const usable = {};
+        for (const [name, lines] of Object.entries(pools)) {
+            usable[name] = lines.map((line, k) => {
+                if (rare(name, k)) return [];
+                // 同一欄多個機率區間只試同效果最大值一次。機率不參與評分。
+                const unique = new Map();
+                for (const op of line) unique.set(JSON.stringify([op.id, op.target, op.max]), op);
+                return [...unique.values()];
+            });
+        }
+        const available = (id, refine) => (items[id] || []).filter(n => usable[n] && (minRefine[n] || 0) <= refine);
+        return { pools: usable, available, rare };
+    }
+    function prioritize(ids, current, hasPool, quick, rank) {
+        const primary = [], fallback = [];
+        for (const id of ids) (hasPool(id) ? primary : fallback).push(id);
+        if (!primary.length) return ids;
+        if (!quick) return primary.concat(fallback);
+        // 只縮減有詞條池的部位。保留目前裝備與其他可升階、新道具供比較。
+        const scores = new Map(fallback.map(id => [id, rank(id)]));
+        fallback.sort((a,b) => Number(b === current) - Number(a === current) ||
+            scores.get(b) - scores.get(a) || b - a);
+        return primary.concat(fallback.slice(0, 24));
+    }
+
     async function search(vm, opt) {
         const o = Object.assign({}, DEFAULTS, opt || {});
         const lockItem = Object.assign({}, o.lockItem, fixedCostumes()), lockHole = o.lockHole || {}, lockAffix = o.lockAffix || {};
@@ -319,9 +351,43 @@
         const sigOf = (s) => SEARCH_PARTS.map(pi => { const g = s[pi]; return g.id + ':' + g.refine + ':' + g.grade + ':' + g.slots.join(',') + ':' + affixSig(g.affix); }).join('|');
         // ----- 詞條 -----
         // 詞條池（random-options.json）：items 裝備 id → 池名（多個 = 擇一）；pools 池名 → 每一條的候選 {name, id, target, min, max}
-        const optPools = (pool.options && pool.options.pools) || {};
-        const optItems = (pool.options && pool.options.items) || {};
-        const poolsOf = (pi, id) => COSTUME_PARTS.includes(pi) ? [] : (optItems[id] || []).filter(n => optPools[n] && optPools[n].length);
+        const ro = version === 'twro';
+        // 暫不考慮被侵蝕武器。沿用排除機制，已鎖定的現有裝備保留。
+        if (ro) for (const row of rows) {
+            if (row[2].includes(4) && /^被侵蝕的/.test(row[1])) excluded.add(row[0]);
+        }
+        const quick = ro && !!o.quickAffix;
+        const skipRare = (ro || version === 'twroz') && o.skipRare !== false;
+        const limit = Math.min(100, Math.max(0, Number(o.rareLimit ?? 30)));
+        const policyKey = JSON.stringify([quick, skipRare, limit, quick && o.exclude, quick && lockItem, quick && lockHole]);
+        const policy = affixPolicy(pool.options, skipRare, limit);
+        // 快速模式只用道具說明挑選備選，最終排名仍用實際試算。
+        function fallbackRank(id) {
+            const text = (desc[id] || []).map(cleanLine).join(' ');
+            const magic = Number(vm.skill.DamageTypeIdx) === 1;
+            const related = magic ? /S[.]?MATK|MATK|魔法傷害|SPL/gi : /P[.]?ATK|(?:^|[^M])ATK|物理傷害|POW/gi;
+            const specific = vm.skill.name && text.includes(vm.skill.name.split('(')[0]);
+            const slots = Object.keys(pool.items?.[id]?.slots || {}).length;
+            return (specific ? 20 : 0) + (rowOf.get(id)?.[3] === 1 ? 6 : 0) +
+                Math.min(3, slots) * 2 + Math.min(10, (text.match(related) || []).length);
+        }
+        const optPools = policy.pools;
+        // 只排除確定不對應目前魔物的候選。施法屬性可能隨配裝變更，仍保留。
+        if (ro && vm.enemyattribute) {
+            const e = vm.enemyattribute;
+            const targets = { race: e.race, size: e.size, level: e.leveltype, element: e.elemental };
+            for (const lines of Object.values(optPools)) lines.forEach((line, i) => {
+                lines[i] = line.filter(op => {
+                    if (!op.target || op.id === 'ElementalMagicPercent') return true;
+                    const [kind, id] = op.target.split(':');
+                    const value = targets[kind];
+                    return value == null || value === '' || Number(value) === Number(id);
+                });
+            });
+        }
+        const available = (pi, id) => COSTUME_PARTS.includes(pi) ? [] : policy.available(id,
+            lockItem[pi] ? base[pi].refine : refineFor(pi, desc[id], Number(o.maxRefine)));
+        const poolsOf = (pi, id) => available(pi, id).filter(n => optPools[n].some(line => line.length));
         const baseAffix = {};
         for (const pi of SEARCH_PARTS) baseAffix[pi] = readAffix(vm, pi);
         // 第 k 條詞條鎖住：只有裝備也鎖住時有效（介面規定），保留頁面上原本那一條
@@ -336,8 +402,19 @@
             : holeLocked(pi, h) && (h === 0 || itemId === base[pi].id);
         // 排除清單裡、又沒鎖住的：裝備換成空、洞清空。搜尋從這個起點開始，結果也不會再出現
         const keptByLock = (s, pi, h) => (h == null ? !!lockItem[pi] : holeFixed(pi, s[pi].id, h));
-        const hasExcluded = (s) => SEARCH_PARTS.some(pi => (excluded.has(s[pi].id) && !keptByLock(s, pi) && !COSTUME_PARTS.includes(pi))
+        const hasExcluded = (s) => SEARCH_PARTS.some(pi => (sanitized[pi] && s[pi].id === base[pi].id && !s[pi].affix) || (excluded.has(s[pi].id) && !keptByLock(s, pi) && !COSTUME_PARTS.includes(pi))
             || s[pi].slots.some((id, h) => excluded.has(id) && !keptByLock(s, pi, h)));
+        // 保留畫面基準作比較。僅搜尋起點排除現有未鎖、確定為低機率的欄。
+        const sanitized = {};
+        if (skipRare) for (const pi of SEARCH_PARTS) {
+            const id = base[pi].id, pools = available(pi, id);
+            const clean = baseAffix[pi].map((op,k) => {
+                if (!op || affixLocked(pi, id, k)) return op;
+                const sources = pools.filter(n => optPools[n][k]);
+                return sources.length && sources.every(n => policy.rare(n, k)) ? null : op;
+            });
+            if (clean.some((op,k) => op !== baseAffix[pi][k])) sanitized[pi] = clean;
+        }
         const start = {};
         for (const pi of SEARCH_PARTS) {
             let g = cloneItem(base[pi]);
@@ -345,6 +422,7 @@
             // 沒鎖住的裝備精煉改成設定值（跟換上的裝備一樣）；鎖住的維持頁面上的精煉
             if (g.id && !lockItem[pi]) g.refine = refineFor(pi, desc[g.id], Number(o.maxRefine));
             g.slots = g.slots.map((id, h) => (excluded.has(id) && !holeFixed(pi, g.id, h) ? 0 : id));
+            if (g.id && sanitized[pi]) g.affix = sanitized[pi].slice();
             start[pi] = g;
         }
 
@@ -364,7 +442,7 @@
             return true;
         }
         // 完全相同的搜尋維持同一批起點，避免第二次失去從一般模式帶入的最佳組合。
-        const warm = context && context.refine === Number(o.maxRefine)
+        const warm = context && context.policyKey === policyKey && context.refine === Number(o.maxRefine)
             ? (context.searchKey === searchKey ? context.starts : context.seeds).filter(compatible) : [];
         let warmCount = 0;
         // ----- 候選裝備 -----
@@ -517,6 +595,7 @@
         const mkItem = (pi, id) => {
             const g = { id, refine: refineFor(pi, desc[id], Number(o.maxRefine)), grade: GameEquip.itemHasGrade(vm.gameItemNames, id) ? 4 : 0,
                 slots: [holeFixed(pi, id, 0) ? base[pi].slots[0] : 0, 0, 0, 0], runeOpen: 0 }; // 第 1 洞鎖住的卡跟著換上的裝備
+            if (id === base[pi].id && sanitized[pi]) g.affix = sanitized[pi].slice();
             if (id !== base[pi].id) g.affix = []; // 換成別件：原本的詞條是舊裝備的，先清空（之後依詞條池補）
             return g;
         };
@@ -763,6 +842,7 @@
             const candidates = [];
             const results = pickDiverse(all, o.results, candidates);
             if (context && results.length) {
+                context.policyKey = policyKey;
                 context.searchKey = searchKey;
                 context.refine = Number(o.maxRefine);
                 context.starts = warm.slice();
@@ -784,7 +864,9 @@
             const partCands = {};    // 部位 → 全部候選裝備 id（套裝替換用）
             const itemJobs = [];
             for (const pi of SEARCH_PARTS) {
-                const cands = itemCandidates(pi);
+                const ids = itemCandidates(pi);
+                const cands = ro ? prioritize(ids, base[pi].id, id => poolsOf(pi,id).length, quick,
+                    fallbackRank) : ids;
                 partCands[pi] = new Set(cands);
                 for (const id of cands) {
                     const r = rowOf.get(id);
@@ -1263,7 +1345,7 @@
     Vue.component('auto-equip-dialog', {
         props: { visible: Boolean, app: { type: Object, required: true } },
         data: () => ({
-            target: 'damage', deep: false, lockItem: fixedCostumes(), lockHole: {}, lockAffix: {}, exclude: [], running: false, stopFlag: false,
+            target: 'damage', deep: false, quickAffix: false, skipRare: true, rareLimit: 30, lockItem: fixedCostumes(), lockHole: {}, lockAffix: {}, exclude: [], running: false, stopFlag: false,
             showCount: 10, maxRefine: 12, // 顯示組數；換上的裝備精煉值（影子、可精煉飾品最多 +10）
             exVisible: false, exQuery: '', // 排除清單視窗
             setVisible: false, // 目標設定視窗（目標、深度搜尋、條件）
@@ -1279,7 +1361,7 @@
                     const p = a.equipspartlist[pi];
                     const g = p.gameItem || emptyItem();
                     const ai = affixIndexOf(a, pi);
-                    const affix = ai > -1 && a.equipspartlist[ai] ? (a.equipspartlist[ai].effectlist || []) : null;
+                    const affix = ai > -1 && a.equipspartlist[ai] ? readAffix(a, pi) : null;
                     return { pi, label: a.t(p.id, p.label), item: g, costume: COSTUME_PARTS.includes(pi), shadow: SHADOW_PARTS.includes(pi), affix };
                 });
             },
@@ -1455,7 +1537,7 @@
                 try {
                     const target = this.target;
                     this.out = await search(this.app, {
-                        target: this.target, deep: this.deep, maxRefine: this.maxRefine, lockItem: this.lockItem, lockHole: this.lockHole, lockAffix: this.lockAffix, exclude: this.exclude,
+                        target: this.target, deep: this.deep, quickAffix: this.quickAffix, skipRare: this.skipRare, rareLimit: this.rareLimit, maxRefine: this.maxRefine, lockItem: this.lockItem, lockHole: this.lockHole, lockAffix: this.lockAffix, exclude: this.exclude,
                         minStats: this.minStats(),
                         onProgress: (phase, done, total) => { this.phase = phase; this.done = done; this.total = total; },
                         shouldStop: () => this.stopFlag,
@@ -1500,6 +1582,8 @@
       <span>{{ t('ui.autoequip.target', '目標') }} <b>{{ target === 'dps' ? 'DPS' : t('ui.autoequip.damage', '單下最大傷害') }}</b></span>
       <span>· {{ t('ui.autoequip.refineshort', '精煉') }} +{{ maxRefine }}</span>
       <span v-if="app.gameEquipVersion === 'twro'">· 換裝以可升階者 A 階試算</span>
+      <span v-if="['twro','twroz'].includes(app.gameEquipVersion) && skipRare">· 略過 ≤{{ rareLimit }}% 詞條欄</span>
+      <span v-if="app.gameEquipVersion === 'twro' && quickAffix">· 詞條裝快速搜尋</span>
       <span v-if="deep">· {{ t('ui.autoequip.deepshort', '深度搜尋') }}</span>
       <span v-for="ck in activeConds()" :key="ck[0]">· {{ ck[1] }} ≥ {{ statText(ck[0], cond[ck[0]].v) }}</span>
     </div>
@@ -1607,6 +1691,16 @@
       <el-radio-button label="damage">{{ t('ui.autoequip.damage', '單下最大傷害') }}</el-radio-button>
       <el-radio-button label="dps">DPS</el-radio-button>
     </el-radio-group>
+    <div v-if="['twro','twroz'].includes(app.gameEquipVersion)">
+      <div class="ae-side-title">隨機詞條</div>
+      <el-checkbox v-model="skipRare" :disabled="running">不考慮低機率詞條</el-checkbox>
+      <div v-if="skipRare" style="margin:6px 0">整欄出現率 ≤ <el-input-number v-model="rareLimit" :min="0" :max="100" :precision="0" size="mini" :disabled="running" @change="v => { if (v == null) rareLimit = 30 }"></el-input-number> %</div>
+      <div class="ae-sub">只看整欄出現率。固定欄、未標示機率及已鎖定的詞條保留。</div>
+    </div>
+    <div v-if="app.gameEquipVersion === 'twro'">
+      <el-checkbox v-model="quickAffix" :disabled="running">詞條裝快速搜尋</el-checkbox>
+      <div class="ae-sub">有詞條裝的部位保留全部詞條裝，另選最多 24 件其他裝備，可能漏掉部分套裝。未勾選時完整預篩。</div>
+    </div>
     <el-checkbox v-model="deep" size="mini">{{ t('ui.autoequip.deep', '深度搜尋（較慢）') }}</el-checkbox>
     <div class="ae-sub">{{ t('ui.autoequip.deepwalk', '保留更多候選，試算三件組合與暫時降低分數的換法，可能需要較長時間') }}</div>
     <div class="ae-side-title">{{ t('ui.autoequip.maxrefine', '最大精煉值') }}</div>

@@ -1311,7 +1311,19 @@
                                     </el-col>
                                 </el-row>
 
-                                <el-row :class="PreviewETL[GetETLIndex('FLEE')].totalvalue!=0?'previeweffectbox2':''" :gutter="6" type="flex" align="middle">
+                                <el-row :class="PreviewETL[GetETLIndex('GuideAttackChance')].totalvalue!=0?'previeweffectbox2':''" :gutter="6" type="flex" align="middle">
+                                            <el-col class="textcenter" :span="12">
+                                                {{ t('GuideAttackChance', '誘導攻擊 %') }}
+                                            </el-col>
+                                            <el-col class="textcenter" :span="12">
+                                                <el-input v-if="PreviewETL[0]"
+                                                    v-model="PreviewETL[GetETLIndex('GuideAttackChance')].totalvalue"
+                                                    v-on:keyup.enter.native="OnEditEquipEffect('GuideAttackChance')" placeholder="效果參數">
+                                                </el-input>
+                                            </el-col>
+                                        </el-row>
+
+                                        <el-row :class="PreviewETL[GetETLIndex('FLEE')].totalvalue!=0?'previeweffectbox2':''" :gutter="6" type="flex" align="middle">
                                     <el-col class="textcenter" :span="12">
                                         FLEE
                                     </el-col>
@@ -2627,6 +2639,14 @@
                                     <el-col :span="6">
                                         <el-input v-model="EnemyEditForm.VIT" placeholder="VIT"></el-input>
                                     </el-col>
+                                </el-row>
+                                <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                                    <el-col class="textcenter" :span="6">AGI</el-col>
+                                    <el-col :span="6">
+                                        <el-input-number v-model="EnemyEditForm.AGI" :min="0" :precision="0" :controls="false" size="small" style="width:100%"></el-input-number>
+                                    </el-col>
+                                    <el-col class="textcenter" :span="6">FLEE</el-col>
+                                    <el-col class="textcenter" :span="6">{{ monsterFlee(EnemyEditForm) }}</el-col>
                                 </el-row>
                                 <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
                                     <el-tooltip class="item" effect="dark" :content="t('ui.enemy.defformula', '(魔物等級+VIT)/2')" placement="bottom-start">
@@ -4036,6 +4056,14 @@
                                                     </el-input>
                                                 </el-col>
                                             </el-row>
+                                            <el-row class="statusbox bg-purple-light" :gutter="4" type="flex" align="middle">
+                                                <el-col class="textcenter" :span="6">AGI</el-col>
+                                                <el-col :span="6">
+                                                    <el-input-number v-model="enemyattribute.AGI" :min="0" :precision="0" :controls="false" size="small" style="width:100%"></el-input-number>
+                                                </el-col>
+                                                <el-col class="textcenter" :span="6">FLEE</el-col>
+                                                <el-col class="textcenter" :span="6">{{ monsterFlee(enemyattribute) }}</el-col>
+                                            </el-row>
 
                                             <el-row class="statusbox bg-purple-light" :gutter="4" type="flex"
                                                 align="middle">
@@ -4168,6 +4196,10 @@
                                                 {{enemyattribute.VIT}}
                                             </el-col>
                                         </el-row>
+                                            <el-row class="statusbox" type="flex" align="middle" style="padding: 0% 5%;" :gutter="4">
+                                                <el-col class="textcenter">AGI</el-col><el-col>{{ enemyattribute.AGI }}</el-col>
+                                                <el-col class="textcenter">FLEE</el-col><el-col>{{ enemyFlee }}</el-col>
+                                            </el-row>
                                         <el-row class="statusbox" type="flex" align="middle" style="padding: 0% 5%;" :gutter="4">
                                             <el-col style="text-align: left;">
                                                 DEF {{enemyattribute.StatusDEF}}({{ t('ui.common.subtracted','減') }}) + {{enemyattribute.WeaponDEF}}({{ t('ui.common.multiplied','乘') }})
@@ -5632,6 +5664,60 @@
                                                 </div>
                                             </div>
                                         </el-collapse-transition>
+                                        <div class="dmg-trace dmg-result-card physical-hit-card">
+                                            <div class="dmg-trace-sec">{{ t('ui.guide.title', '物理命中率（非暴擊）') }}</div>
+                                            <el-row class="statusbox" type="flex" align="middle" justify="space-around" style="min-height:36px">
+                                                <el-col :span="10" style="text-align:right">HIT</el-col>
+                                                <el-col class="textcenter" :span="10">{{ attritube.HIT }}</el-col>
+                                            </el-row>
+                                            <el-row class="statusbox" type="flex" align="middle" justify="space-around" style="min-height:36px">
+                                                <el-col :span="10" style="text-align:right">{{ t('ui.guide.flee', '敵方 FLEE') }}</el-col>
+                                                <el-col class="textcenter" :span="10">{{ enemyFlee }}</el-col>
+                                            </el-row>
+                                            <el-row class="statusbox" type="flex" align="middle" justify="space-around" style="min-height:36px">
+                                                <el-col :span="10" style="text-align:right">{{ t('ui.guide.base', '基礎命中率') }}</el-col>
+                                                <el-col class="textcenter" :span="10">{{ physicalHit.base }}%</el-col>
+                                            </el-row>
+                                            <el-row v-if="physicalHit.bow" class="statusbox" type="flex" align="middle" justify="space-around" style="min-height:36px">
+                                                <el-col :span="10" style="text-align:right">{{ t('ui.guide.bow','蒼鷹之眼') }}</el-col>
+                                                <el-col class="textcenter" :span="10">+{{ physicalHit.bow }}%</el-col>
+                                            </el-row>
+                                            <el-row v-if="physicalHit.flat || physicalHit.percent || physicalHit.unknown" class="statusbox" type="flex" align="middle" justify="space-around" style="min-height:36px">
+                                                <el-col :span="10" style="text-align:right">{{ t('ui.guide.skill','技能命中補正') }}</el-col>
+                                                <el-col class="textcenter" :span="10"><span v-if="physicalHit.unknown">{{ t('ui.guide.unknown','補正值待確認') }}</span>
+                                                    <span v-else-if="physicalHit.percent">+{{ physicalHit.percent }}%</span>
+                                                    <span v-else>{{ physicalHit.flat > 0 ? '+' : '' }}{{ physicalHit.flat }} HIT</span></el-col>
+                                            </el-row>
+                                            <el-row v-if="physicalHit.flat || physicalHit.percent" class="statusbox" type="flex" align="middle" justify="space-around" style="min-height:36px">
+                                                <el-col :span="10" style="text-align:right">{{ t('ui.guide.corrected','技能補正後') }}</el-col>
+                                                <el-col class="textcenter" :span="10">{{ physicalHit.beforeGuide }}%</el-col>
+                                            </el-row>
+                                            <el-row class="statusbox guide-attack-row" type="flex" align="middle" justify="space-around" style="min-height:40px">
+                                                <el-col :span="10" style="text-align:right">
+                                                    {{ t('GuideAttackChance', '誘導攻擊 %') }}
+                                                    <el-popover placement="top" trigger="click" width="310" popper-class="dps-explain-pop guide-attack-pop">
+                                                        <div class="dps-explain">
+                                                            <div>{{ t('ui.guide.help', '原本會 MISS 的攻擊有機會改為命中。這裡的試算不改變傷害或 DPS。') }}</div>
+                                                            <div v-for="item in getEquipEffectItems('GuideAttackChance', null)" :key="item.source">{{ item.source }} {{ item.value }}%</div>
+                                                                                                                </div>
+                                                        <i slot="reference" class="el-icon-question dps-help" :title="t('GuideAttackChance', '誘導攻擊 %')"></i>
+                                                    </el-popover>
+                                                </el-col>
+                                                <el-col class="textcenter" :span="10"><span>{{ guideAttackChance }}%</span></el-col>
+                                            </el-row>
+                                            <el-row class="statusbox" type="flex" align="middle" justify="space-around" style="min-height:36px">
+                                                <el-col :span="10" style="text-align:right">{{ t('ui.guide.normal','普攻命中率') }}</el-col>
+                                                <el-col class="textcenter" :span="10"><b>{{ physicalHit.normal }}%</b></el-col>
+                                            </el-row>
+                                            <el-row v-if="physicalHit.double" class="statusbox" type="flex" align="middle" justify="space-around" style="min-height:36px">
+                                                <el-col :span="10" style="text-align:right">{{ t('ui.guide.double','二刀連擊命中率') }}</el-col>
+                                                <el-col class="textcenter" :span="10">{{ physicalHit.doubleHit }}% (+{{ physicalHit.double }}%)</el-col>
+                                            </el-row>
+                                            <el-row v-if="skill.id && Number(skill.DamageTypeIdx) === 0" class="statusbox skill-hit-result" type="flex" align="middle" justify="space-around" style="min-height:36px">
+                                                <el-col :span="10" style="text-align:right">{{ t('ui.guide.final','技能命中率') }}</el-col>
+                                                <el-col class="textcenter" :span="10"><b v-if="physicalHit.ignoreFlee">{{ t('ui.guide.sure','100% 必中（無視 FLEE）') }}</b><b v-else-if="!physicalHit.unknown">{{ physicalHit.final }}%</b><span v-else>—</span></el-col>
+                                            </el-row>
+                                        </div>
                                     </div>
                                     <div v-show="UIPanel['MATKPanel']" v-loading="apiLoading.matk">
                                         <el-alert v-if="apiError.matk" :title="t('ui.panel.apierror','連線失敗，請稍後再試')" type="error" show-icon :closable="false" style="margin-bottom:8px;"></el-alert>
@@ -5841,6 +5927,10 @@
                                                 <el-button size="mini" icon="el-icon-s-data" v-on:click="openDamageTrace('misc')">{{ t('ui.dmgtrace.open', '查看計算過程') }}</el-button>
                                             </div>
                                         </template>
+                                        <el-row v-if="physicalHit.ignoreFlee" class="statusbox dragon-hit-result" type="flex" align="middle" justify="space-around" style="min-height:36px">
+                                            <el-col :span="10" style="text-align:right">{{ t('ui.guide.final','技能命中率') }}</el-col>
+                                            <el-col class="textcenter" :span="10"><b>{{ t('ui.guide.sure','100% 必中（無視 FLEE）') }}</b></el-col>
+                                        </el-row>
                                     </div>
                                     <div v-show="UIPanel['FalconPanel']" v-loading="apiLoading.falcon">
                                         <el-alert v-if="apiError.falcon" :title="t('ui.panel.apierror','連線失敗，請稍後再試')" type="error" show-icon :closable="false" style="margin-bottom:8px;"></el-alert>
@@ -6818,17 +6908,18 @@
     <script src="js/ai_equip_parser.js?v=32"></script>
     <script src="js/stat_change_flash.js?v=4"></script>
     <script src="js/quick_compare.js?v=5"></script>
-    <script src="js/equip_trial.js?v=6"></script>
+    <script src="js/equip_trial.js?v=7"></script>
     <script src="js/equip_try.js?v=1"></script>
-    <script src="js/auto_equip.js?v=48"></script>
+    <script src="js/auto_equip.js?v=51"></script>
     <script src="js/lua51_bytecode.js?v=1"></script>
     <script src="js/loader_runner_data.js?v=1"></script>
     <script src="js/game_equip.js?v=42"></script>
     <script src="js/rune_tablet.js?v=2"></script>
     <script src="js/char_import.js?v=12"></script>
-    <script src="js/share_dict.js?v=2"></script>
-    <script src="js/share_compact.js?v=5"></script>
+    <script src="js/share_dict.js?v=3"></script>
+    <script src="js/share_compact.js?v=6"></script>
     <script src="js/custom_skill.js?v=1"></script>
+    <script src="js/physical_hit.js?v=2"></script>
     <script src="js/damage_trace_view.js?v=10"></script>
     <script src="js/skill_compare.js?v=3"></script>
     <script src="js/share_link.js?v=3"></script>
@@ -6968,6 +7059,7 @@
                 availableSupportSkillFiles: ['supportskills_zero.json', 'supportskills.json'], // 可用的支援技能檔案列表
 
                 // Zero模式標記
+                bowHitLevel: 0,
                 isZeroMode: false, // 是否處於Zero模式
                 // Zero模式官方詠唱延遲資料：{skid: {fixedDelay[], statDelay[], singlePostDelay[], globalPostDelay[]}}，
                 // 單位ms，index 0對應Lv1。從 data/grf/{zero|standard}/skilldelaylist.lua 即時解析，見 LoadDB()/ApplyOfficialSkillDelay()。
@@ -7247,6 +7339,7 @@
                     { label: '對屬性敵人 %', id: 'ElementalAtkPercent', totalvalue: '0', opersymbol: '\+', suffixsymbol: '\%' },
                     { label: '武器遠傷 %', id: 'WeaponRangedDamagePercent', totalvalue: '0', opersymbol: '\+', suffixsymbol: '\%' },
                     { label: '特定魔物 %', id: 'MonsterAtkPercent', totalvalue: '0', opersymbol: '\+', suffixsymbol: '\%' },
+                    { label: '誘導攻擊 %', id: 'GuideAttackChance', totalvalue: '0', opersymbol: '\+', suffixsymbol: '\%' },
                     { label: '命中傷 %', id: 'HitAtkDamagePercent', totalvalue: '0', opersymbol: '\+', suffixsymbol: '\%' },
                     { label: '暴傷 %', id: 'CriDamagePercent', totalvalue: '0', opersymbol: '\+', suffixsymbol: '\%' },
                     { label: '近傷 %', id: 'MeleeDamagePercent', totalvalue: '0', opersymbol: '\+', suffixsymbol: '\%' },
@@ -7607,7 +7700,7 @@
                 ],
                 enemyattribute: {
                     name: '',
-                    level: 0, hp: 0, VIT: 0, INT: 0, LUK: 0,
+                    level: 0, hp: 0, AGI: 0, VIT: 0, INT: 0, LUK: 0,
                     elemental: 0, elementallevel: 1, size: '', leveltype: 0, race: 0,
                     StatusDEF: 0, WeaponDEF: 0,
                     StatusMDEF: 0, WeaponMDEF: 0,
@@ -7624,11 +7717,11 @@
                 },
                 // 通用測試/預設資料，兩種模式共用；各版本專屬頭目資料另由 loadEnemyListFromJSON() 從 enemylist.json / enemylist_zero.json 非同步載入後附加進來。
                 enemylist: [
-                    { id: 0, name: '自訂', level: 1, hp: 0, LUK: 0, VIT: 0, elemental: 0, elementallevel: 1, size: 0, StatusDEF: 0, WeaponDEF: 0, StatusMDEF: 0, WeaponMDEF: 0, RES: 0, MRES: 0, sizeResist: 0, levelResist: 0, elementalResist: 0, moneletResist: 0, rangedResist: 0, raceResist: 0, criResist: 0, doram: false },
-                    { id: 2408, name: '蛋(10)', level: 10, hp: 0, LUK: 0, VIT: 0, elemental: 0, elementallevel: 1, size: 1, StatusDEF: 5, WeaponDEF: 0, StatusMDEF: 2, WeaponMDEF: 0, RES: 0, MRES: 0, sizeResist: 0, levelResist: 0, elementalResist: 0, moneletResist: 0, rangedResist: 0, raceResist: 0, criResist: 0, doram: false },
-                    { id: 21064, name: '測試用魔物(小)', level: 100, hp: 2000000000, LUK: 0, VIT: 0, elemental: 0, elementallevel: 1, size: 0, leveltype: 1, StatusDEF: 50, WeaponDEF: 0, StatusMDEF: 25, WeaponMDEF: 0, RES: 0, MRES: 0, sizeResist: 0, levelResist: 0, elementalResist: 0, moneletResist: 0, rangedResist: 0, raceResist: 0, criResist: 0, doram: false },
-                    { id: 21065, name: '測試用魔物(中)', level: 100, hp: 2000000000, LUK: 0, VIT: 0, elemental: 0, elementallevel: 1, size: 1, leveltype: 1, StatusDEF: 50, WeaponDEF: 0, StatusMDEF: 25, WeaponMDEF: 0, RES: 0, MRES: 0, sizeResist: 0, levelResist: 0, elementalResist: 0, moneletResist: 0, rangedResist: 0, raceResist: 0, criResist: 0, doram: false },
-                    { id: 21066, name: '測試用魔物(大)', level: 100, hp: 2000000000, LUK: 0, VIT: 0, elemental: 0, elementallevel: 1, size: 2, leveltype: 1, StatusDEF: 50, WeaponDEF: 0, StatusMDEF: 25, WeaponMDEF: 0, RES: 0, MRES: 0, sizeResist: 0, levelResist: 0, elementalResist: 0, moneletResist: 0, rangedResist: 0, raceResist: 0, criResist: 0, doram: false },
+                    { id: 0, name: '自訂', level: 1, hp: 0, AGI: 0, LUK: 0, VIT: 0, elemental: 0, elementallevel: 1, size: 0, StatusDEF: 0, WeaponDEF: 0, StatusMDEF: 0, WeaponMDEF: 0, RES: 0, MRES: 0, sizeResist: 0, levelResist: 0, elementalResist: 0, moneletResist: 0, rangedResist: 0, raceResist: 0, criResist: 0, doram: false },
+                    { id: 2408, name: '蛋(10)', level: 10, hp: 0, AGI: 0, LUK: 0, VIT: 0, elemental: 0, elementallevel: 1, size: 1, StatusDEF: 5, WeaponDEF: 0, StatusMDEF: 2, WeaponMDEF: 0, RES: 0, MRES: 0, sizeResist: 0, levelResist: 0, elementalResist: 0, moneletResist: 0, rangedResist: 0, raceResist: 0, criResist: 0, doram: false },
+                    { id: 21064, name: '測試用魔物(小)', level: 100, hp: 2000000000, AGI: 0, LUK: 0, VIT: 0, elemental: 0, elementallevel: 1, size: 0, leveltype: 1, StatusDEF: 50, WeaponDEF: 0, StatusMDEF: 25, WeaponMDEF: 0, RES: 0, MRES: 0, sizeResist: 0, levelResist: 0, elementalResist: 0, moneletResist: 0, rangedResist: 0, raceResist: 0, criResist: 0, doram: false },
+                    { id: 21065, name: '測試用魔物(中)', level: 100, hp: 2000000000, AGI: 0, LUK: 0, VIT: 0, elemental: 0, elementallevel: 1, size: 1, leveltype: 1, StatusDEF: 50, WeaponDEF: 0, StatusMDEF: 25, WeaponMDEF: 0, RES: 0, MRES: 0, sizeResist: 0, levelResist: 0, elementalResist: 0, moneletResist: 0, rangedResist: 0, raceResist: 0, criResist: 0, doram: false },
+                    { id: 21066, name: '測試用魔物(大)', level: 100, hp: 2000000000, AGI: 0, LUK: 0, VIT: 0, elemental: 0, elementallevel: 1, size: 2, leveltype: 1, StatusDEF: 50, WeaponDEF: 0, StatusMDEF: 25, WeaponMDEF: 0, RES: 0, MRES: 0, sizeResist: 0, levelResist: 0, elementalResist: 0, moneletResist: 0, rangedResist: 0, raceResist: 0, criResist: 0, doram: false },
                 ],
                 consumablelist: [],
                 KeywordReplaceList: [],
@@ -8386,6 +8479,7 @@
                         'LevelAtkPercent',
                         'ElementalAtkPercent',
                         'MonsterAtkPercent',
+                        'GuideAttackChance',
                         'HitAtkDamagePercent',
                         'CriDamagePercent',
                         'MeleeDamagePercent',
@@ -8494,6 +8588,7 @@
                             { effectId: 'BowDamagePercent', targetKind: 'all' },
                             { effectId: 'WeaponRangedDamagePercent', targetKind: 'all' },
                             { effectId: 'MeleeDamagePercent', targetKind: 'all' },
+                            { effectId: 'GuideAttackChance', targetKind: 'all' },
                             { effectId: 'HitAtkDamagePercent', targetKind: 'all' },
                             { effectId: 'Cri', targetKind: 'all' },
                             { effectId: 'CriDamagePercent', targetKind: 'all' },
@@ -11891,8 +11986,8 @@
                         if (this.trialFullHpSp) { this.status.HP = _MaxHP; this.status.SP = _MaxSP; }
 
                         // 計算新增的5個屬性
-                        // HIT = 175 + BaseLv + DEX + Floor(LUK / 3) + Bonus
-                        this.attritube['HIT'] = 175 + this.status.Level + this.status_total.DEX + Math.floor(this.status_total.LUK / 3) + this.attritube['HIT'];
+                        // HIT = 175 + BaseLv + DEX + Floor(LUK / 3) + 2 × CON + Bonus
+                        this.attritube['HIT'] = 175 + Number(this.status.Level) + Number(this.status_total.DEX) + Math.floor(this.status_total.LUK / 3) + 2 * (Number(this.status_total.CON) || 0) + this.attritube['HIT'];
                         
                         // FLEE = 100 + BaseLv + AGI + Floor(LUK / 5) + Bonus
                         this.attritube['FLEE'] = 100 + this.status.Level + this.status_total.AGI + Math.floor(this.status_total.LUK / 5) + this.attritube['FLEE'];
@@ -12762,6 +12857,10 @@
                     _DPS = Math.floor(_DPS * this.computeattribute.HitperSec * 100) / 100;
                     return _DPS;
                 },
+                monsterFlee(enemy) {
+                    const stat = value => Math.max(0, Math.trunc(Number(value) || 0));
+                    return 100 + stat(enemy.level) + stat(enemy.AGI);
+                },
                 onChangeEnemyStatus() {
 
                 },
@@ -12780,13 +12879,17 @@
                 // ===== 自訂敵方：儲存/編輯（參考裝備的 StoreDB_Equip 流程） =====
                 // 數值欄位：el-input 拿到的是字串，存檔/套用時統一轉成數字
                 enemyNumericFields() {
-                    return ['level', 'hp', 'LUK', 'VIT', 'elemental', 'elementallevel', 'size', 'leveltype', 'race',
+                    return ['level', 'hp', 'AGI', 'LUK', 'VIT', 'elemental', 'elementallevel', 'size', 'leveltype', 'race',
                         'StatusDEF', 'WeaponDEF', 'StatusMDEF', 'WeaponMDEF', 'RES', 'MRES',
                         'sizeResist', 'levelResist', 'elementalResist', 'moneletResist', 'rangedResist', 'raceResist', 'criResist',
                         'NormalAtkReduce', 'RangedNormalAtkReduce', 'SkillReduce', 'StarDefense'];
                 },
                 // 減傷類欄位：舊資料（內建頭目 JSON / 舊配置 / 舊自訂敵方）沒有這些欄位時補預設值
                 fillEnemyReduceDefaults(enemy) {
+                    if (enemy.AGI == null) {
+                        const preset = this.enemylist.find(item => item.id == enemy.id && !item.isCustom);
+                        this.$set(enemy, 'AGI', preset?.AGI ?? 0);
+                    }
                     if (enemy.NormalAtkReduce == null) this.$set(enemy, 'NormalAtkReduce', 0);
                     if (enemy.RangedNormalAtkReduce == null) this.$set(enemy, 'RangedNormalAtkReduce', 0);
                     if (enemy.SkillReduce == null) this.$set(enemy, 'SkillReduce', 0);
@@ -13383,6 +13486,7 @@
                 onOption() {
                     // 試算模式（buildSkillContext）：只算數值，不自動暫存、不重算遊戲道具、不送 Worker
                     if (!this.__skillDryRun) {
+                        this.bowHitLevel = this.weapon?.type?.id === 'Bows' ? (this.skillTreeLevels().AC_VULTURE || 0) : 0;
                         // 技能比較：主畫面穩定後再重算（元件自己 debounce）
                         if (this.$refs.skillCompare) this.$refs.skillCompare.schedule();
                         // 所有設定變動最後都會走到這裡重算，順便排一次自動暫存（有 debounce，連續變動只會存一次）
@@ -18910,6 +19014,23 @@
                 // 主手是雙手武器（弓、拳刃、雙手劍…）→ 副手被佔用
                 isTwoHandOccupied() {
                     return !!(this.weapon && this.weapon.type && this.weapon.type.isTwohand);
+                },
+                guideAttackChance() {
+                    return this.clamp(this.getAllEffectValue('GuideAttackChance'), 0, 100);
+                },
+                // https://irowiki.org/wiki/Stats#HIT  魔物滿命中所需 HIT = 200 + Lv + AGI
+                enemyFlee() {
+                    return this.monsterFlee(this.enemyattribute);
+                },
+                physicalHit() {
+                    const rule = PhysicalHit.ruleFor(this.DefaultDB_Skill, this.skill.id);
+                    return PhysicalHit.calculate({
+                        hit: this.attritube.HIT, flee: this.enemyFlee, guide: this.guideAttackChance,
+                        rule, level: this.skill.level,
+                        supportActive: rule.requires && this.IsSupportActive(rule.requires),
+                        bowLevel: this.weapon?.type?.id === 'Bows' ? this.bowHitLevel : 0,
+                        doubleLevel: this.computeattribute.DoubleAttackLv
+                    });
                 },
                 autoEquipEnabled() {
                     return this.gameItemEnabled && ['twro', 'twroz'].includes(this.gameEquipVersion);

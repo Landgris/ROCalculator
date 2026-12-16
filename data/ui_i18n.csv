@@ -52,6 +52,19 @@ LevelAtkPercent,階級 %,Level ATK %,Nivel ATK %,Stufe ATK %,ระดับ ATK
 ElementalAtkPercent,對屬性敵人 %,Element Target %,Objetivo elemental %,Elementziel %,เป้าหมายธาตุ %,Cible élémentaire %
 WeaponRangedDamagePercent,武器遠傷 %,Weapon Ranged DMG %,Weapon DMG a distancia %,Weapon Fernkampf-DMG %,Weapon DMG ระยะไกล %,Weapon DMG à distance %
 MonsterAtkPercent,特定魔物 %,Specific Monster %,Monstruo específico %,Bestimmtes Monster %,มอนสเตอร์เฉพาะ %,Monstre spécifique %
+GuideAttackChance,誘導攻擊 %,Guided Attack %,Ataque guiado %,Gelenkter Angriff %,โจมตีนำวิถี %,Attaque guidée %
+ui.guide.help,原本會 MISS 的攻擊有機會改為命中。這裡的試算不改變傷害或 DPS。,A miss can turn into a hit. This estimate does not change damage or DPS.,,,,
+ui.guide.title,物理命中率（非暴擊）,Physical hit chance (non-critical),,,,
+ui.guide.flee,敵方 FLEE,Enemy FLEE,,,,
+ui.guide.base,基礎命中率,Base hit chance,,,,
+ui.guide.bow,蒼鷹之眼,Vulture's Eye,,,,
+ui.guide.skill,技能命中補正,Skill accuracy modifier,,,,
+ui.guide.corrected,技能補正後,Before Guided Attack,,,,
+ui.guide.normal,普攻命中率,Normal hit chance,,,,
+ui.guide.double,二刀連擊命中率,Double Attack hit chance,,,,
+ui.guide.final,技能命中率,Skill hit chance,,,,
+ui.guide.sure,100% 必中（無視 FLEE）,100% (ignores FLEE),,,,
+ui.guide.unknown,補正值待確認,Bonus unknown,,,,
 HitAtkDamagePercent,命中傷 %,On-Hit DMG %,On-Hit DMG %,On-Hit DMG %,On-Hit DMG %,On-Hit DMG %
 CriDamagePercent,暴傷 %,Critical DMG %,DMG crítico %,Krit-DMG %,DMG คริติคอล %,DMG critique %
 MeleeDamagePercent,近傷 %,Melee DMG %,DMG cuerpo a cuerpo %,Nahkampf-DMG %,DMG ระยะประชิด %,DMG corps à corps %
