@@ -111,3 +111,22 @@ node tools/smoke-all-items.mjs twro
 ```
 
 前端 index.html 的 dataPath 需同步更新 item_names、item_desc、item_meta 的 twro 版本參數。正式後端與 GitHub Pages 分開部署，先驗證相容性。此次重建效果 13,924 筆、套裝 4,998 組，名稱 13,424 筆、說明 13,375 筆。新增效果 106 筆，既有 300994 更新，新增套裝 36 組。新增的 491148、491149 缺 iteminfo，且腳本使用未支援的 GetBuffValue，未補猜測名稱或效果。舊版 2000001121 至 2000001124 仍缺 18001 至 18004。未改動 Zero 與 Global 資料。
+
+## 2026-12-16　RO 版開放自動配裝
+
+v48，基準 81fb7b3。index.html 的 autoEquipEnabled 控制按鈕與對話框，台服 RO（twro）和台服 Zero（twroz）各用自己的候選表。Global Zero 未建表，維持關閉。既有物理、魔法及至少鎖一件核心裝備的條件不變。正式服增加三、四轉職業名稱與特殊服飾多洞支援，新增可升階的裝備沿用 A 階試算。鎖住的裝備保留原精煉及階級。
+
+### 重新匯入正式服附魔
+
+從正式服 data.grf 的 data/luafiles514/lua files/ 取出 enchant/enchantlist.lub 與 itemdbnametbl.lub，使用 tools/loader_runner/grf.py 的 open_grf 及 read_entry。把兩個檔案放入本機 worker/data-src/standard/。另留 enchant/enchantlist_f.lub 供核對介面函式，建表讀的是前兩個檔案。先完成名稱、說明與效果更新，再從 worker 目錄執行下列指令。
+
+```powershell
+node tools/build-costume-stones.mjs --version twro --iteminfo ../data/grf/standard/iteminfo_new.lub
+node tools/build-enchant-list.mjs --version twro --enchant data-src/standard/enchantlist.lub --dbname data-src/standard/itemdbnametbl.lub
+node --test test/twro-pool.test.mjs
+wrangler deploy --dry-run
+```
+
+worker/src/equip/versions.mjs 載入獨立 enchant-twro.json.txt。先部署 Worker，確認 /slot-pool 的版本與資料再發布前端。GRF、轉換產物與私有測試都留在 worker 目錄。此次 202 表、877 件、2,093 個洞，內部名稱全數轉換成功。30 件需精煉 +7，6 件需 +9。只搜尋有名稱與部位資料的附魔，42 筆只有名稱缺少效果。舊 NPC 附魔與伺服器隨機詞條池未含在新表內，不套用 Zero 清單。服飾石另從道具說明推定，未確認的對照不臆測。
+
+91 項離線測試通過。Chromium 以正式 Worker、台服 RO 盧恩騎士、+9 A 階星雲威力鎧甲 450169、鎖住本體與第 1 洞測試。其餘部位與洞全部鎖住。102 組結果選到第 3 洞 310729、第 4 洞 4704，套用前後傷害均為 32,775。此例用來驗證流程，非所有玩家的預期傷害。

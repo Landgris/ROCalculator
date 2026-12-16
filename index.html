@@ -2032,7 +2032,7 @@
         <!-- 符文石碑：照遊戲分頁選石碑、勾符文（js/rune_tablet.js） -->
         <rune-tablet-dialog v-if="gameItemEnabled" ref="runeTablet" :app="$root"></rune-tablet-dialog>
         <!-- 裝備查詢：搜尋道具/套裝，「穿上」直接填進對應部位 -->
-        <auto-equip-dialog v-if="gameItemEnabled && gameEquipVersion === 'twroz'" :visible.sync="autoEquipVisible" :app="$root"></auto-equip-dialog>
+        <auto-equip-dialog v-if="autoEquipEnabled" :key="gameEquipVersion" :visible.sync="autoEquipVisible" :app="$root"></auto-equip-dialog>
         <game-item-search-dialog v-if="gameItemEnabled" :visible.sync="gameSearchVisible" :items="gameItemNames" :t="t"
             :version="gameEquipVersion" :api-base-url="apiBaseUrl" :item-name="gameItemName"
             :card-parts="gameCardParts" :part-options="gameCardPartOptions" :part-label="buildImagePartLabel" :desc-ready="!!gameItemDesc"
@@ -4829,7 +4829,7 @@
                             <el-button v-if="gameItemEnabled" v-on:click="gameSearchVisible = true" size="mini" type="success" plain icon="el-icon-search">
                                 {{ t('ui.gameitem.searchtitle', '裝備查詢') }}
                             </el-button>
-                            <el-button v-if="gameItemEnabled && gameEquipVersion === 'twroz'" v-on:click="autoEquipVisible = true" size="mini" type="warning" plain icon="el-icon-magic-stick">
+                            <el-button v-if="autoEquipEnabled" v-on:click="autoEquipVisible = true" size="mini" type="warning" plain icon="el-icon-magic-stick">
                                 {{ t('ui.autoequip.title', '自動配裝') }}
                             </el-button>
                             <!-- 角色資料 / AI解析 / 自訂裝備 收進下拉，標題列只留裝備查詢（窄欄也放得下） -->
@@ -6820,7 +6820,7 @@
     <script src="js/quick_compare.js?v=5"></script>
     <script src="js/equip_trial.js?v=6"></script>
     <script src="js/equip_try.js?v=1"></script>
-    <script src="js/auto_equip.js?v=47"></script>
+    <script src="js/auto_equip.js?v=48"></script>
     <script src="js/lua51_bytecode.js?v=1"></script>
     <script src="js/loader_runner_data.js?v=1"></script>
     <script src="js/game_equip.js?v=42"></script>
@@ -7217,7 +7217,7 @@
                 gameLoadLeaving: false,
                 // 「裝備說明」小視窗：[{ key, x, y, z }]；key = '<部位index>:main' / '<部位index>:slot<0~3>' / 'ammo'
                 gameDescWindows: [],
-                autoEquipVisible: false, // 自動配裝對話框（js/auto_equip.js）；只有台服 Zero（twroz）有附魔／卡片資料，其他版本不顯示
+                autoEquipVisible: false, // 自動配裝對話框（js/auto_equip.js）；台服 RO 與台服 Zero 各自使用對應的附魔表
                 gameItemDesc: null,      // { id: [說明行] }，第一次開視窗才載入
                 gameDescZ: 3000,
                 effecttypelist: [
@@ -18910,6 +18910,9 @@
                 // 主手是雙手武器（弓、拳刃、雙手劍…）→ 副手被佔用
                 isTwoHandOccupied() {
                     return !!(this.weapon && this.weapon.type && this.weapon.type.isTwohand);
+                },
+                autoEquipEnabled() {
+                    return this.gameItemEnabled && ['twro', 'twroz'].includes(this.gameEquipVersion);
                 },
                 gameItemEnabled() {
                     return GameEquip.GAME_ITEM_VERSIONS.includes(this.gameEquipVersion);

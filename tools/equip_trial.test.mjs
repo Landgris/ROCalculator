@@ -523,3 +523,44 @@ test('更換敵人、技能、角色、部署版本或缺少版本時不誤用�
         assert.ok(out.evaluated > 0);
     }
 });
+
+test('正式服職業沿用原轉職路線並辨識三、四轉專用裝備', () => {
+    const { AutoEquip } = setup(() => {});
+    const can = (job, title) => AutoEquip.canEquip(job, ['裝備 : ^777777' + title + '^000000'], 'twro');
+    assert.ok(can('RK', '盧恩龍爵') && can('AB', '大主教系列') && can('ME', '機甲神匠'));
+    assert.ok(can('RG', '皇家禁衛隊系列') && can('RA', '風鷹狩獵者'));
+    assert.ok(can('KO', '流浪忍者') && !can('OB', '流浪忍者'));
+    assert.ok(!can('RK', '修羅系列') && !can('ME', '盧恩龍爵'));
+    assert.equal(AutoEquip.canEquip('RK', ['裝備：盧恩龍爵'], 'twroz'), false);
+});
+
+test('正式服以各洞 GRF 清單試算，遵守精煉下限與鎖定，保留服飾本體', async () => {
+    const pool = { cards: { 5: [91] }, costume: { 35: [99] }, items: {
+        450169: { minRefine: 9, slots: { 1: [310674], 2: [310727] } },
+        20595: { minRefine: 0, slots: { 0: [29056], 1: [310661] } },
+    } };
+    const { app, AutoEquip, trial } = setup((url, body) => {
+        if (url === '/slot-pool') return body.version === 'twro' ? { pool } : { status: 400 };
+        if (url === '/equip-sets') return { sets: [] };
+        return ok(body);
+    });
+    app.gameEquipVersion = 'twro';
+    app.gameItemNames = [[450169, '星雲威力鎧甲', [6], 1, 1], [20595, '書包', [44]],
+        ...[91, 99, 310674, 310727, 29056, 310661].map(id => [id, String(id), [-1]])];
+    app.loadGameItemDesc = () => ({});
+    app.equipspartlist[5].gameItem = { id: 450169, grade: 4, refine: 8, slots: [91, 0, 0, 0] };
+    app.equipspartlist[35].gameItem = { id: 20595, slots: [29056, 0, 0, 0] };
+    trial.constructor.prototype.runOne = c => ({ aspd: {}, atk: {}, c });
+    trial.constructor.prototype.score = ({ c }) => ({ primary: { avg: [...c[5].slots, ...c[35].slots].filter(Boolean).length } });
+    const run = () => AutoEquip.search(app, { lockItem: { 5: true }, lockHole: { 5: [true], 35: [true] } });
+    const low = await run();
+    assert.deepEqual(Array.from(low.results[0].state[5].slots), [91, 0, 0, 0]);
+    app.equipspartlist[5].gameItem.refine = 9;
+    const high = await run();
+    const winner = high.results[0].state;
+    assert.deepEqual(Array.from(winner[5].slots), [91, 310674, 310727, 0]);
+    app.onOption = () => {};
+    AutoEquip.applyState(app, winner);
+    assert.equal(app.equipspartlist[35].gameItem.id, 20595);
+    assert.deepEqual(Array.from(app.equipspartlist[35].gameItem.slots), [29056, 310661, 0, 0]);
+});

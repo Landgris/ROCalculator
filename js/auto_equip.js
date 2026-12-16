@@ -66,8 +66,20 @@
         KO: ['忍者'], OB: ['忍者'], RE: ['神槍手', '反叛者'], SE: ['跆拳', '武道家', '拳聖'], SL: ['跆拳', '武道家', '悟靈士', '靈媒'],
         SUM: ['召喚師', '喵族'], SN: ['初學者'],
     };
+    // 正式服說明常只列三轉或四轉名稱。Zero 沿用原本的職業判斷。
+    const RO_CLASSES = {
+        RK: ['盧恩龍爵'], RG: ['皇家禁衛隊', '皇家禁衛軍', '帝國聖衛軍'],
+        GX: ['十字斬首者', '十字影武'], SC: ['魅影追蹤者', '深淵追跡者'],
+        AB: ['大主教', '樞機主教'], SU: ['修羅', '聖裁者'], RA: ['遊俠', '風鷹狩獵者'],
+        MI: ['宮廷樂師', '天籟頌者'], WA: ['浪姬舞者', '樂之舞靈'],
+        WL: ['咒術士', '禁咒魔導士'], SO: ['妖術師', '元素支配者'],
+        ME: ['機械工匠', '機甲神匠'], GE: ['基因學者', '生命締造者'],
+        KO: ['影狼', '日影忍者', '流浪忍者'], OB: ['朧', '月影忍者', '疾風忍者'],
+        RE: ['叛亂者', '夜行使'], SE: ['拳皇', '天帝'], SL: ['獵靈士', '契靈士'],
+        SUM: ['魂靈師'], SN: ['超級初心者', '終極初學者'], DR: ['德魯伊', 'Druid', 'Karnos', 'Alitea'],
+    };
     const cleanLine = (s) => String(s).replace(/<NAVI>.*?<\/NAVI>/g, '').replace(/\^[0-9a-fA-F]{6}/g, '').trim();
-    function canEquip(classid, lines) {
+    function canEquip(classid, lines, version) {
         // 「裝備 :」／「裝載 :」／全形「︰」都有；完全沒寫的多半是拿不到的道具（例：1599 聖錘 十字星），不列入
         const re = /^(裝備|裝載)\s*[:：︰]\s*/;
         const l = (lines || []).map(cleanLine).find(x => re.test(x));
@@ -77,6 +89,12 @@
             if (classid === 'SN' && /初學者(以外|除外)|除了初學者/.test(t)) return false;
             if (classid === 'SUM' && /召喚師/.test(t)) return false;
             return true;
+        }
+        if (version === 'twro') {
+            if ((RO_CLASSES[classid] || []).some(k => t.includes(k))) return true;
+            if (/四轉及二轉上位擴充職業/.test(t)) return classid !== 'DR';
+            // 忍者是兩條分支的共用名稱，不能用子字串誤配專屬職業。
+            if (classid === 'KO' || classid === 'OB') return /忍者/.test(t.replace(/(?:流浪|疾風|日影|月影)忍者/g, ''));
         }
         return (JOB_LINEAGE[classid] || []).some(k => t.includes(k));
     }
@@ -311,9 +329,10 @@
         const optEntry = (o) => ({ id: o.id, targetId: o.target || null, value: o.max }); // 一律取最大值
         const holeLocked = (pi, h) => !!(lockHole[pi] && lockHole[pi][h]);
         // 這個洞在這件裝備上要不要保留原本的東西：
-        // 服飾只搜尋第 1 洞附魔石，本體固定與附魔石鎖定彼此獨立。
+        // 正式服部分服飾有 GRF 明列的多洞附魔；其他服飾沿用第 1 洞石頭。
+        const costumeTable = id => version === 'twro' && pool.items[id]?.slots;
         const holeFixed = (pi, itemId, h) => COSTUME_PARTS.includes(pi)
-            ? h !== 0 || holeLocked(pi, h)
+            ? holeLocked(pi, h) || (costumeTable(itemId) ? !costumeTable(itemId)[h] : h !== 0)
             : holeLocked(pi, h) && (h === 0 || itemId === base[pi].id);
         // 排除清單裡、又沒鎖住的：裝備換成空、洞清空。搜尋從這個起點開始，結果也不會再出現
         const keptByLock = (s, pi, h) => (h == null ? !!lockItem[pi] : holeFixed(pi, s[pi].id, h));
@@ -372,27 +391,37 @@
                 const lockedCard = holeLocked(pi, 0) ? base[pi].slots[0] : 0;
                 if (lockedCard) {
                     const o0 = holeOptions(pi, r[0], 0);
-                    if (!o0 || !o0.kind.startsWith('card:') || !(o0.ids.includes(lockedCard) || excluded.has(lockedCard))) return false;
+                    if (!o0 || (version !== 'twro' && !o0.kind.startsWith('card:')) || !o0.ids.includes(lockedCard)) return false;
                 }
-                return canEquip(classid, desc[r[0]]);
+                return canEquip(classid, desc[r[0]], version);
             }).map(r => r[0]).filter(id => !excluded.has(id));
         }
         // 每個洞能放什麼：card / enchant / costume / null
         const shieldCards = new Set((pool.cards[1] || []).filter(id => !(pool.cards[0] || []).includes(id)));
         function holeOptions(pi, itemId, h) {
-            if (COSTUME_PARTS.includes(pi)) return h === 0 ? { kind: 'costume:' + pi, ids: (pool.costume[pi] || []).filter(id => !excluded.has(id)) } : null;
+            if (COSTUME_PARTS.includes(pi) && !costumeTable(itemId)) return h === 0 ? { kind: 'costume:' + pi, ids: (pool.costume[pi] || []).filter(id => !excluded.has(id)) } : null;
             const r = rowOf.get(itemId);
             // 影子沒有卡片洞，只看附魔表（例：飼養戒指第 1 洞寵物蛋、第 3 洞）
-            const slotCount = SHADOW_PARTS.includes(pi) ? 0 : Math.min(4, (r && r[4]) || 0);
+            const slotCount = SHADOW_PARTS.includes(pi) || COSTUME_PARTS.includes(pi) ? 0 : Math.min(4, (r && r[4]) || 0);
             if (h < slotCount) {
                 let ids = pool.cards[pi] || [];
                 if (pi === 1) ids = r && shieldRow(r) ? ids.filter(id => shieldCards.has(id)) : (pool.cards[0] || []);
-                ids = ids.filter(id => !excluded.has(id));
+                ids = ids.filter(id => !excluded.has(id) || (h === 0 && holeLocked(pi, h) && base[pi].slots[h] === id));
                 return { kind: 'card:' + (pi === 1 && r && !shieldRow(r) ? 0 : pi), ids };
             }
-            const ench = pool.items[itemId] && pool.items[itemId].slots[h];
+            const entry = pool.items[itemId];
+            if (!entry) return null;
+            if (version === 'twro' && entry.minRefine) {
+                const refine = lockItem[pi] ? base[pi].refine : refineFor(pi, desc[itemId], Number(o.maxRefine));
+                if ((Number(refine) || 0) < entry.minRefine) return null;
+            }
+            const ench = entry.slots[h];
             if (ench && ench.length) {
-                const ids = ench.filter(id => !ESSENCE_LV1.test(nameOf(id)) && !excluded.has(id));
+                const ids = ench.filter(id => {
+                    if (h === 0 && holeLocked(pi, h) && base[pi].slots[h] === id) return true;
+                    if (excluded.has(id)) return false;
+                    return version === 'twro' ? !!rowOf.get(id)?.[2].length : !ESSENCE_LV1.test(nameOf(id));
+                });
                 return { kind: 'ench:' + ids.join(','), ids };
             }
             return null;
@@ -903,11 +932,26 @@
             // ----- 套裝：跟候選裝備有關的套裝，整套一次換上（單換一件看不出套裝效果） -----
             {
                 const ids = new Set();
-                for (const pi of SEARCH_PARTS) { for (const id of partCands[pi] || []) ids.add(id); if (base[pi].id) ids.add(base[pi].id); }
+                for (const pi of SEARCH_PARTS) {
+                    const hosts = new Set(partCands[pi]);
+                    hosts.add(base[pi].id);
+                    for (const id of base[pi].slots) if (id) ids.add(id);
+                    for (const id of hosts) {
+                        if (id) ids.add(id);
+                        // 正式服附魔表很大，僅查此輪實際可用的卡片與附魔。
+                        if (version !== 'twro') continue;
+                        for (let h = 0; h < 4; h++) {
+                            if (holeFixed(pi, id, h)) continue;
+                            for (const stone of holeOptions(pi, id, h)?.ids || []) ids.add(stone);
+                        }
+                    }
+                }
                 // 只由卡片／服飾石／附魔組成的套裝（例：近戰石 頭上+頭中+頭下）也要查得到
-                for (const list of Object.values(pool.cards || {})) for (const id of list) ids.add(id);
-                for (const list of Object.values(pool.costume || {})) for (const id of list) ids.add(id);
-                for (const e of Object.values(pool.items || {})) for (const list of Object.values(e.slots || {})) for (const id of list) ids.add(id);
+                if (version !== 'twro') {
+                    for (const list of Object.values(pool.cards || {})) for (const id of list) ids.add(id);
+                    for (const list of Object.values(pool.costume || {})) for (const id of list) ids.add(id);
+                    for (const e of Object.values(pool.items || {})) for (const list of Object.values(e.slots || {})) for (const id of list) ids.add(id);
+                }
                 const list = [...ids], seen = new Set();
                 for (let i = 0; i < list.length; i += 300) {
                     const idsChunk = list.slice(i, i + 300), key = idsChunk.join(',');
@@ -917,7 +961,7 @@
                         group = res.sets || [];
                         remember(setCache, key, group, MAX_SET_BATCHES);
                     }
-                    for (const st of group) if (!seen.has(st.id) && new Set(st.items).size >= 2) { seen.add(st.id); sets.push(st); }
+                    for (const st of group) if (!seen.has(st.id) && new Set(st.items).size >= 2 && (version !== 'twro' || st.items.every(id => ids.has(id)))) { seen.add(st.id); sets.push(st); }
                 }
             }
             const isCardId = (id) => { const r = rowOf.get(id); return !!(r && r[2].includes(-1)); };
@@ -1199,7 +1243,9 @@
             if (COSTUME_PARTS.includes(pi)) {
                 const part = vm.equipspartlist[pi];
                 const current = part.gameItem || emptyItem();
-                if ((current.slots || [])[0] !== g.slots[0]) {
+                if (vm.gameEquipVersion === 'twro' && current.id === g.id) {
+                    part.gameItem = Object.assign({}, current, { slots: g.slots.slice() });
+                } else if ((current.slots || [])[0] !== g.slots[0]) {
                     const slots = (current.slots || [0, 0, 0, 0]).slice();
                     slots[0] = g.slots[0];
                     part.gameItem = Object.assign({}, current, { slots });
@@ -1289,14 +1335,19 @@
                 return a.formatEffectLabelForEffect({ EffectType: et, targetId: e.targetId || null }) + ' ' + (def.opersymbol || '').replace('\\', '') + v + (def.suffixsymbol || '').replace('\\', '');
             },
             itemLockTitle(p) {
+                if (p.costume && this.app.gameEquipVersion === 'twro') return '服飾與詞條固定，附魔依正式服洞位資料搜尋，可分洞鎖定';
                 if (p.costume) return this.t('ui.autoequip.fixedcostume', '服飾本體與詞條固定，附魔石可在第 1 洞單獨鎖定');
                 if (!p.item.id) return this.t('ui.autoequip.lockempty', '鎖住空的 = 這個部位保持空的，不搜裝備');
                 return this.t('ui.autoequip.lockitem', '鎖住這件裝備不替換');
             },
-            // 第 2～4 洞要先鎖裝備才能鎖；服飾只有第 1 洞附魔石可調整
-            holeLockable(p, h) { return h === 0 || (!p.costume && !!this.lockItem[p.pi]); },
+            // 多洞服飾使用正式服資料，Zero 只開放第一洞。
+            holeLockable(p, h) {
+                if (p.costume) return h === 0 || (this.app.gameEquipVersion === 'twro' && !!p.item.id);
+                return h === 0 || !!this.lockItem[p.pi];
+            },
             holeLockTitle(p, h) {
                 if (!this.holeLockable(p, h)) return this.t('ui.autoequip.lockholeneeditem', '要先鎖住裝備，才能鎖第 2～4 洞');
+                if (h === 0 && !p.costume && !this.lockItem[p.pi] && this.app.gameEquipVersion === 'twro') return '換裝時只搜尋能保留第 1 洞卡片或附魔的裝備';
                 if (h === 0 && !p.costume && !this.lockItem[p.pi]) return this.t('ui.autoequip.lockhole1', '鎖住第 1 洞：換裝備時只找有洞、插得下這張卡的裝備，卡片保留');
                 return this.t('ui.autoequip.lockhole', '鎖住這一洞不替換');
             },
@@ -1448,6 +1499,7 @@
     <div class="ae-setsum" @click="!running && (setVisible = true)">
       <span>{{ t('ui.autoequip.target', '目標') }} <b>{{ target === 'dps' ? 'DPS' : t('ui.autoequip.damage', '單下最大傷害') }}</b></span>
       <span>· {{ t('ui.autoequip.refineshort', '精煉') }} +{{ maxRefine }}</span>
+      <span v-if="app.gameEquipVersion === 'twro'">· 換裝以可升階者 A 階試算</span>
       <span v-if="deep">· {{ t('ui.autoequip.deepshort', '深度搜尋') }}</span>
       <span v-for="ck in activeConds()" :key="ck[0]">· {{ ck[1] }} ≥ {{ statText(ck[0], cond[ck[0]].v) }}</span>
     </div>
@@ -1479,13 +1531,13 @@
                 :title="t('ui.autoequip.exclude', '排除：搜尋時不考慮這個道具')"></i>
             </td>
             <td v-for="h in 4" :key="h">
-              <span v-if="!p.costume || h === 1 || p.item.slots[h-1]" class="ae-lock ae-hole" :class="{ on: isLockedHole(p.pi, h-1) }">
-                <i v-if="!p.costume || h === 1" class="ae-lockbtn" :class="[isLockedHole(p.pi, h-1) ? 'el-icon-lock' : 'el-icon-unlock', { disabled: !holeLockable(p, h-1) }]"
+              <span v-if="!p.costume || holeLockable(p, h-1) || p.item.slots[h-1]" class="ae-lock ae-hole" :class="{ on: isLockedHole(p.pi, h-1) }">
+                <i v-if="!p.costume || holeLockable(p, h-1)" class="ae-lockbtn" :class="[isLockedHole(p.pi, h-1) ? 'el-icon-lock' : 'el-icon-unlock', { disabled: !holeLockable(p, h-1) }]"
                   @click="!running && holeLockable(p, h-1) && toggleHole(p.pi, h-1)" :title="holeLockTitle(p, h-1)"></i>
                 <span class="ae-name" :class="{ 'ae-struck': isExcluded(p.item.slots[h-1]), link: p.item.slots[h-1] }" @click="showDesc(p.item.slots[h-1], $event)"
                   :title="p.item.slots[h-1] ? t('ui.autoequip.showdesc', '查看道具說明') : ''">{{ p.item.slots[h-1] ? name(p.item.slots[h-1]) : '' }}</span>
               </span>
-              <i v-if="(!p.costume || h === 1) && p.item.slots[h-1] && !isExcluded(p.item.slots[h-1])" class="el-icon-remove-outline ae-ex" @click="!running && addExclude(p.item.slots[h-1])"
+              <i v-if="(!p.costume || holeLockable(p, h-1)) && p.item.slots[h-1] && !isExcluded(p.item.slots[h-1])" class="el-icon-remove-outline ae-ex" @click="!running && addExclude(p.item.slots[h-1])"
                 :title="t('ui.autoequip.exclude', '排除：搜尋時不考慮這個道具')"></i>
             </td>
             <td v-for="k in 5" :key="'a' + k" class="ae-affcol">
