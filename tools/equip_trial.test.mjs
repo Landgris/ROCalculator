@@ -577,7 +577,7 @@ function roAffixTrial({ chances = [100,100,10,30,33], refine = 12, count = 1 } =
     });
     app.gameEquipVersion = 'twro';
     app.gameItemNames = combos(count).map(x => [x[5].id, 'test', [6]]);
-    app.loadGameItemDesc = () => Object.fromEntries(app.gameItemNames.map(([id]) => [id, ['裝備：全職業']]));
+    app.loadGameItemDesc = () => Object.fromEntries(app.gameItemNames.map(([id]) => [id, ['防具等級：2','裝備：全職業']]));
     app.equipspartlist[5].gameItem = {id: 1, refine, slots: [0,0,0,0]};
     app.affixPartIndex = pi => pi === 5 ? 19 : -1;
     app.effecttypelist = [{id: 'STR'}];
@@ -650,4 +650,57 @@ test('RO 不推薦被侵蝕武器，已鎖定的裝備保留', async () => {
     assert.ok(unlocked.results.length && unlocked.results.every(x => x.state[5].id !== 1));
     const locked = await run({lockItem:{5:true}});
     assert.equal(locked.results[0].state[5].id,1);
+});
+
+async function levelSearch(pi, slot, rows, { version='twro', current=0, locked=false, quick=false }={}) {
+    const { app, ctx, trial, AutoEquip } = setup((url, body) => {
+        if (url === '/slot-pool') return {pool:{items:{},cards:{},costume:{}}};
+        if (url === '/equip-sets') return {sets:[]};
+        return ok(body);
+    });
+    ctx.GameEquip.PART_GAME_SLOT[pi] = slot;
+    app.status.classid='GX';
+    app.gameEquipVersion=version;
+    app.gameItemNames=rows.map(([id,,slots])=>[id,'test',slots || [slot]]);
+    app.loadGameItemDesc=()=>Object.fromEntries(rows.map(([id,level])=>[id,[level,'系列：短劍','裝備：全職業']]));
+    if (current) app.equipspartlist[pi].gameItem={id:current,refine:12,slots:[0,0,0,0]};
+    trial.constructor.prototype.runOne = c => ({aspd:{},atk:{},value:c[pi].id});
+    trial.constructor.prototype.score = r => ({primary:{avg:r.value}});
+    const lockItem=Object.fromEntries(AutoEquip.SEARCH_PARTS.map(p=>[p,locked || p!==pi]));
+    const result=await AutoEquip.search(app,{lockItem,quickAffix:quick,debug:true});
+    assert.equal(result.stopped,false);
+    assert.ok(result.results.length);
+    return result;
+}
+
+test('RO 主手、副手分辨五級武器與二級盾牌，不把要求等級或效果敘述當成等級', async () => {
+    const rows=[[11,'武器等級 : ^7777775^000000',[4,3]],[12,'防具等級：2',[3]],
+        [21,'武器等級：4',[4,3]],[22,'防具等級：1',[3]],[23,'要求等級：5',[4,3]],
+        [24,'裝備武器等級：5 時',[4,3]],[25,'武器等級：6',[4,3]]];
+    for (const [pi,slot,expected] of [[0,4,[11]],[1,3,[11,12]]]) {
+        const out=await levelSearch(pi,slot,rows);
+        const used=new Set(out.debug.all.map(x=>x.state[pi].id).filter(Boolean));
+        assert.deepEqual(used,new Set(expected));
+    }
+});
+
+test('RO 頭上、鎧甲、披肩、鞋只找二級，已穿低等裝僅鎖定時保留', async () => {
+    const rows=[[11,'防具等級︰2'],[21,'防具等級：1'],[22,'要求等級：2'],[23,'防具等級：3']];
+    for (const [pi,slot] of [[2,10],[5,2],[6,5],[7,6]]) {
+        const out=await levelSearch(pi,slot,rows,{current:21,quick:pi===5});
+        assert.equal(out.results[0].state[pi].id,11);
+        assert.ok(out.results.every(x=>![21,22,23].includes(x.state[pi].id)));
+    }
+    assert.equal((await levelSearch(5,2,rows,{current:21,locked:true})).results[0].state[5].id,21);
+});
+
+test('RO 頭中、頭下、飾品、影子及 Zero 不受五武二防限制', async () => {
+    for (const [pi,slot] of [[3,11],[4,12],[8,7],[9,8],[10,30],[36,31],[38,32],[37,33],[39,34],[40,35]]) {
+        const out=await levelSearch(pi,slot,[[31,'防具等級：1']]);
+        assert.equal(out.results[0].state[pi].id,31);
+    }
+    for (const version of ['twroz','roz-global']) {
+        const out=await levelSearch(0,4,[[41,'武器等級：4',[4,3]]],{version});
+        assert.equal(out.results[0].state[0].id,41);
+    }
 });

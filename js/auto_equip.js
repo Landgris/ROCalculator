@@ -356,6 +356,17 @@
         if (ro) for (const row of rows) {
             if (row[2].includes(4) && /^被侵蝕的/.test(row[1])) excluded.add(row[0]);
         }
+        // 只限制正式服可替換的本體。武器與盾牌共用副手，依道具可用部位判定。
+        const levelCache = new Map();
+        const levelAllowed = (pi, id) => {
+            if (!ro || !id || lockItem[pi] || ![0, 1, 2, 5, 6, 7].includes(pi)) return true;
+            if (levelCache.has(id)) return levelCache.get(id);
+            const weapon = pi === 0 || (pi === 1 && rowOf.get(id)?.[2].includes(4));
+            const pattern = weapon ? /^武器等級\s*[:：︰]\s*5$/ : /^防具等級\s*[:：︰]\s*2$/;
+            const ok = (desc[id] || []).some(line => pattern.test(cleanLine(line)));
+            levelCache.set(id, ok);
+            return ok;
+        };
         const quick = ro && !!o.quickAffix;
         const skipRare = (ro || version === 'twroz') && o.skipRare !== false;
         const limit = Math.min(100, Math.max(0, Number(o.rareLimit ?? 30)));
@@ -402,7 +413,8 @@
             : holeLocked(pi, h) && (h === 0 || itemId === base[pi].id);
         // 排除清單裡、又沒鎖住的：裝備換成空、洞清空。搜尋從這個起點開始，結果也不會再出現
         const keptByLock = (s, pi, h) => (h == null ? !!lockItem[pi] : holeFixed(pi, s[pi].id, h));
-        const hasExcluded = (s) => SEARCH_PARTS.some(pi => (sanitized[pi] && s[pi].id === base[pi].id && !s[pi].affix) || (excluded.has(s[pi].id) && !keptByLock(s, pi) && !COSTUME_PARTS.includes(pi))
+        const hasExcluded = (s) => SEARCH_PARTS.some(pi => !levelAllowed(pi, s[pi].id)
+            || (sanitized[pi] && s[pi].id === base[pi].id && !s[pi].affix) || (excluded.has(s[pi].id) && !keptByLock(s, pi) && !COSTUME_PARTS.includes(pi))
             || s[pi].slots.some((id, h) => excluded.has(id) && !keptByLock(s, pi, h)));
         // 保留畫面基準作比較。僅搜尋起點排除現有未鎖、確定為低機率的欄。
         const sanitized = {};
@@ -418,7 +430,8 @@
         const start = {};
         for (const pi of SEARCH_PARTS) {
             let g = cloneItem(base[pi]);
-            if (excluded.has(g.id) && !lockItem[pi] && !COSTUME_PARTS.includes(pi)) g = emptyItem();
+            if (!levelAllowed(pi, g.id)) g = { ...emptyItem(), affix: [] };
+            else if (excluded.has(g.id) && !lockItem[pi] && !COSTUME_PARTS.includes(pi)) g = emptyItem();
             // 沒鎖住的裝備精煉改成設定值（跟換上的裝備一樣）；鎖住的維持頁面上的精煉
             if (g.id && !lockItem[pi]) g.refine = refineFor(pi, desc[g.id], Number(o.maxRefine));
             g.slots = g.slots.map((id, h) => (excluded.has(id) && !holeFixed(pi, g.id, h) ? 0 : id));
@@ -455,7 +468,8 @@
             if (lockItem[pi] || COSTUME_PARTS.includes(pi)) return [];
             const slot = GameEquip.PART_GAME_SLOT[pi];
             return rows.filter(r => {
-                if (!r[2].includes(slot) || GameEquip.isCostumeItem(r)) return false;
+                if (!r[2].includes(slot) || GameEquip.isCostumeItem(r) || !levelAllowed(pi, r[0])) return false;
+                if (ro && pi === 0 && lockItem[1] && base[1].id && isTwoHandRow(r)) return false;
                 // 多部位頭飾只放在最上面那格（頭上中下/頭上中 → 頭上；頭中下 → 頭中）
                 const occ = GameEquip.occupySlots(r[2]);
                 if (occ && slot !== occ[0]) return false;
@@ -1016,8 +1030,9 @@
                 const ids = new Set();
                 for (const pi of SEARCH_PARTS) {
                     const hosts = new Set(partCands[pi]);
-                    hosts.add(base[pi].id);
-                    for (const id of base[pi].slots) if (id) ids.add(id);
+                    const original = levelAllowed(pi, base[pi].id) ? base[pi] : start[pi];
+                    hosts.add(original.id);
+                    for (const id of original.slots) if (id) ids.add(id);
                     for (const id of hosts) {
                         if (id) ids.add(id);
                         // 正式服附魔表很大，僅查此輪實際可用的卡片與附魔。
@@ -1581,7 +1596,7 @@
     <div class="ae-setsum" @click="!running && (setVisible = true)">
       <span>{{ t('ui.autoequip.target', '目標') }} <b>{{ target === 'dps' ? 'DPS' : t('ui.autoequip.damage', '單下最大傷害') }}</b></span>
       <span>· {{ t('ui.autoequip.refineshort', '精煉') }} +{{ maxRefine }}</span>
-      <span v-if="app.gameEquipVersion === 'twro'">· 換裝以可升階者 A 階試算</span>
+      <span v-if="app.gameEquipVersion === 'twro'">· 五級武器、二級防具（頭上、衣服、披肩、靴子、盾牌）· 可升階者以 A 階試算</span>
       <span v-if="['twro','twroz'].includes(app.gameEquipVersion) && skipRare">· 略過 ≤{{ rareLimit }}% 詞條欄</span>
       <span v-if="app.gameEquipVersion === 'twro' && quickAffix">· 詞條裝快速搜尋</span>
       <span v-if="deep">· {{ t('ui.autoequip.deepshort', '深度搜尋') }}</span>
